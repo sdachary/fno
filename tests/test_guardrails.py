@@ -1,0 +1,250 @@
+import unittest
+from pathlib import Path
+
+from fno.guardrails import (
+    check_missing_data,
+    evaluate_live_approval,
+    evaluate_paper,
+    load_policy,
+    validate_policy,
+)
+
+
+class TestGuardrails(unittest.TestCase):
+
+    def _policy(self, overrides=None):
+        import copy
+        base = {
+            "mode": {"status": "paper", "live_trading": False, "order_placement": False, "missing_data_action": "NO_TRADE"},
+            "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "long"},
+            "evidence": {"min_trading_days": 50, "min_closed_trades": 30},
+            "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
+            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 2.0},
+            "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
+            "regimes": {"required": ["up", "down", "sideways"]},
+            "baseline": {"model_must_beat_rules_only_after_costs": True, "rules_only_remains_candidate_if_no_model_beats": True},
+            "live": {"default_total_loss_rupee_cap": None, "owner_approval_required": True, "missing_cap_makes_live_approval_fail_closed": True},
+        }
+        if overrides:
+            self._deep_update(base, overrides)
+        return base
+
+    def _deep_update(self, d, overrides):
+        for k, v in overrides.items():
+            if isinstance(v, dict) and isinstance(d.get(k), dict):
+                self._deep_update(d[k], v)
+            else:
+                d[k] = v
+
+    def test_policy_load(self):
+        policy = load_policy(Path(__file__).parents[1] / "config" / "policy.toml")
+        self.assertIn("mode", policy)
+        self.assertEqual(policy["mode"]["status"], "paper")
+
+    def test_valid_config(self):
+        policy = self._policy()
+        ok, reasons = validate_policy(policy)
+        self.assertTrue(ok)
+        self.assertEqual(reasons, [])
+
+    def test_invalid_instruments(self):
+        policy = self._policy(overrides={
+            "instruments": {"underlyings": ["Nifty"], "types": ["call", "put"], "direction": "long"},
+        })
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("underlyings" in r for r in reasons))
+
+        policy = self._policy(overrides={
+            "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call"], "direction": "long"},
+        })
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("types" in r for r in reasons))
+
+        policy = self._policy(overrides={
+            "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "short"},
+        })
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("direction" in r for r in reasons))
+
+    def test_policy_driven_no_trade(self):
+        policy = self._policy()
+        result = check_missing_data(policy)
+        self.assertEqual(result, "NO_TRADE")
+
+        policy = self._policy(overrides={"mode": {"missing_data_action": "TRADE"}})
+        result = check_missing_data(policy)
+        self.assertEqual(result, "TRADE")
+
+    def test_passing_rules_only_result(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            observed_regimes=["up", "down", "sideways"],
+            rules_only_expectancy=15.0,
+            model_expectancy=None,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reasons, [])
+
+    def test_failing_drawdown(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=15.0,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            observed_regimes=["up", "down", "sideways"],
+            rules_only_expectancy=15.0,
+            model_expectancy=None,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("drawdown" in r for r in reasons))
+
+    def test_failed_run_exactly_2_must_fail(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            failed_run_pct=2.0,
+            rule_violations=0,
+            observed_regimes=["up", "down", "sideways"],
+            rules_only_expectancy=15.0,
+            model_expectancy=None,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("failed run percentage" in r for r in reasons))
+
+    def test_missing_regime_fails(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            observed_regimes=["up", "down"],
+            rules_only_expectancy=15.0,
+            model_expectancy=None,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("missing required regimes" in r for r in reasons))
+
+    def test_model_equal_to_baseline_fails(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            observed_regimes=["up", "down", "sideways"],
+            rules_only_expectancy=15.0,
+            model_expectancy=15.0,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("strictly exceed" in r for r in reasons))
+
+    def test_model_above_baseline_passes(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=20.0,
+            drawdown_pct=5.0,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            observed_regimes=["up", "down", "sideways"],
+            rules_only_expectancy=15.0,
+            model_expectancy=20.0,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reasons, [])
+
+    def test_live_refusal_with_current_paper_config(self):
+        policy = self._policy()
+        ok, reasons = evaluate_live_approval(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("live execution does not exist" in r for r in reasons))
+
+    def test_unconditional_live_refusal_even_if_flags_cap_look_enabled(self):
+        policy = self._policy(overrides={
+            "mode": {"status": "paper", "live_trading": True, "order_placement": True, "missing_data_action": "NO_TRADE"},
+            "live": {"default_total_loss_rupee_cap": 50000.0, "owner_approval_required": True},
+        })
+        ok, reasons = evaluate_live_approval(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("live execution does not exist" in r for r in reasons))
+
+    def test_missing_data_action_enforced_in_validate(self):
+        policy = self._policy(overrides={"mode": {"missing_data_action": "TRADE"}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("missing_data_action" in r for r in reasons))
+
+    def test_risk_limits_enforced_in_validate(self):
+        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 15.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 2.0}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("drawdown" in r for r in reasons))
+
+        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 1.0, "max_daily_loss_stop_pct": 2.0}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("risk per trade" in r for r in reasons))
+
+        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 3.0}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("daily loss stop" in r for r in reasons))
+
+    def test_reliability_thresholds_enforced_in_validate(self):
+        policy = self._policy(overrides={"reliability": {"max_missed_or_failed_runs_pct": 3.0, "max_rule_violations": 0}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("missed or failed runs" in r for r in reasons))
+
+        policy = self._policy(overrides={"reliability": {"max_missed_or_failed_runs_pct": 1.0, "max_rule_violations": 1}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("rule violations" in r for r in reasons))
+
+    def test_regimes_enforced_in_validate(self):
+        policy = self._policy(overrides={"regimes": {"required": ["up", "down"]}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("regimes" in r for r in reasons))
+
+    def test_baseline_enforced_in_validate(self):
+        policy = self._policy(overrides={"baseline": {"model_must_beat_rules_only_after_costs": False}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("model_must_beat_rules_only_after_costs" in r for r in reasons))
+
+        policy = self._policy(overrides={"baseline": {"model_must_beat_rules_only_after_costs": True, "rules_only_remains_candidate_if_no_model_beats": False}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("rules_only_remains_candidate" in r for r in reasons))
+
+
+if __name__ == "__main__":
+    unittest.main()

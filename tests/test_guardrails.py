@@ -40,12 +40,88 @@ class TestGuardrails(unittest.TestCase):
         policy = load_policy(Path(__file__).parents[1] / "config" / "policy.toml")
         self.assertIn("mode", policy)
         self.assertEqual(policy["mode"]["status"], "paper")
+        ok, reasons = validate_policy(policy)
+        self.assertTrue(ok, reasons)
 
     def test_valid_config(self):
         policy = self._policy()
         ok, reasons = validate_policy(policy)
         self.assertTrue(ok)
         self.assertEqual(reasons, [])
+
+    def test_malformed_policy_fails_without_raising(self):
+        ok, reasons = validate_policy({})
+        self.assertFalse(ok)
+        self.assertTrue(any("missing or invalid" in reason for reason in reasons))
+
+    def test_non_integer_evidence_fails(self):
+        policy = self._policy(overrides={"evidence": {"min_trading_days": float("nan")}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("trading days" in reason for reason in reasons))
+
+    def test_live_policy_invariants_enforced(self):
+        policy = self._policy(overrides={"live": {"owner_approval_required": False}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("owner_approval_required" in reason for reason in reasons))
+
+        policy = self._policy(overrides={"live": {"missing_cap_makes_live_approval_fail_closed": False}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("missing_cap_makes_live_approval_fail_closed" in reason for reason in reasons))
+
+    def test_evaluator_rejects_invalid_policy(self):
+        policy = self._policy(overrides={"mode": {"missing_data_action": "TRADE"}})
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            regime_results={"up": True, "down": True, "sideways": True},
+            rules_only_expectancy=15.0,
+            model_expectancy=None,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("invalid policy" in reason for reason in reasons))
+
+    def test_invalid_metric_values_fail(self):
+        policy = self._policy()
+        cases = (
+            {"drawdown_pct": -1.0},
+            {"drawdown_pct": float("nan")},
+            {"failed_run_pct": -1.0},
+            {"failed_run_pct": 101.0},
+            {"failed_run_pct": float("inf")},
+        )
+        for override in cases:
+            with self.subTest(override=override):
+                metrics = {
+                    "trading_days": 60,
+                    "closed_trades": 40,
+                    "net_expectancy": 15.0,
+                    "drawdown_pct": 5.0,
+                    "daily_loss_pct": 1.0,
+                    "risk_per_trade_pct": 0.25,
+                    "failed_run_pct": 1.0,
+                    "rule_violations": 0,
+                    "regime_results": {
+                        "up": True,
+                        "down": True,
+                        "sideways": True,
+                    },
+                    "rules_only_expectancy": 15.0,
+                    "model_expectancy": None,
+                }
+                metrics.update(override)
+                ok, reasons = evaluate_paper(policy, **metrics)
+                self.assertFalse(ok)
+                self.assertTrue(any("invalid metric" in reason for reason in reasons))
 
     def test_invalid_instruments(self):
         policy = self._policy(overrides={
@@ -69,14 +145,8 @@ class TestGuardrails(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("direction" in r for r in reasons))
 
-    def test_policy_driven_no_trade(self):
-        policy = self._policy()
-        result = check_missing_data(policy)
-        self.assertEqual(result, "NO_TRADE")
-
-        policy = self._policy(overrides={"mode": {"missing_data_action": "TRADE"}})
-        result = check_missing_data(policy)
-        self.assertEqual(result, "TRADE")
+    def test_missing_data_is_always_no_trade(self):
+        self.assertEqual(check_missing_data(), "NO_TRADE")
 
     def test_passing_rules_only_result(self):
         policy = self._policy()
@@ -86,9 +156,11 @@ class TestGuardrails(unittest.TestCase):
             closed_trades=40,
             net_expectancy=15.0,
             drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
             failed_run_pct=1.0,
             rule_violations=0,
-            observed_regimes=["up", "down", "sideways"],
+            regime_results={"up": True, "down": True, "sideways": True},
             rules_only_expectancy=15.0,
             model_expectancy=None,
         )
@@ -103,14 +175,36 @@ class TestGuardrails(unittest.TestCase):
             closed_trades=40,
             net_expectancy=15.0,
             drawdown_pct=15.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
             failed_run_pct=1.0,
             rule_violations=0,
-            observed_regimes=["up", "down", "sideways"],
+            regime_results={"up": True, "down": True, "sideways": True},
             rules_only_expectancy=15.0,
             model_expectancy=None,
         )
         self.assertFalse(ok)
         self.assertTrue(any("drawdown" in r for r in reasons))
+
+    def test_observed_risk_limits_fail(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            daily_loss_pct=2.1,
+            risk_per_trade_pct=0.51,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            regime_results={"up": True, "down": True, "sideways": True},
+            rules_only_expectancy=15.0,
+            model_expectancy=None,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("daily loss" in reason for reason in reasons))
+        self.assertTrue(any("risk per trade" in reason for reason in reasons))
 
     def test_failed_run_exactly_2_must_fail(self):
         policy = self._policy()
@@ -120,9 +214,11 @@ class TestGuardrails(unittest.TestCase):
             closed_trades=40,
             net_expectancy=15.0,
             drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
             failed_run_pct=2.0,
             rule_violations=0,
-            observed_regimes=["up", "down", "sideways"],
+            regime_results={"up": True, "down": True, "sideways": True},
             rules_only_expectancy=15.0,
             model_expectancy=None,
         )
@@ -137,14 +233,35 @@ class TestGuardrails(unittest.TestCase):
             closed_trades=40,
             net_expectancy=15.0,
             drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
             failed_run_pct=1.0,
             rule_violations=0,
-            observed_regimes=["up", "down"],
+            regime_results={"up": True, "down": True},
             rules_only_expectancy=15.0,
             model_expectancy=None,
         )
         self.assertFalse(ok)
         self.assertTrue(any("missing required regimes" in r for r in reasons))
+
+    def test_failed_regime_fails(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            regime_results={"up": True, "down": True, "sideways": False},
+            rules_only_expectancy=15.0,
+            model_expectancy=None,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("sideways" in reason for reason in reasons))
 
     def test_model_equal_to_baseline_fails(self):
         policy = self._policy()
@@ -154,9 +271,11 @@ class TestGuardrails(unittest.TestCase):
             closed_trades=40,
             net_expectancy=15.0,
             drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
             failed_run_pct=1.0,
             rule_violations=0,
-            observed_regimes=["up", "down", "sideways"],
+            regime_results={"up": True, "down": True, "sideways": True},
             rules_only_expectancy=15.0,
             model_expectancy=15.0,
         )
@@ -171,14 +290,35 @@ class TestGuardrails(unittest.TestCase):
             closed_trades=40,
             net_expectancy=20.0,
             drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
             failed_run_pct=1.0,
             rule_violations=0,
-            observed_regimes=["up", "down", "sideways"],
+            regime_results={"up": True, "down": True, "sideways": True},
             rules_only_expectancy=15.0,
             model_expectancy=20.0,
         )
         self.assertTrue(ok)
         self.assertEqual(reasons, [])
+
+    def test_model_net_expectancy_mismatch_fails(self):
+        policy = self._policy()
+        ok, reasons = evaluate_paper(
+            policy,
+            trading_days=60,
+            closed_trades=40,
+            net_expectancy=15.0,
+            drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            regime_results={"up": True, "down": True, "sideways": True},
+            rules_only_expectancy=15.0,
+            model_expectancy=20.0,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("must match model_expectancy" in reason for reason in reasons))
 
     def test_live_refusal_with_current_paper_config(self):
         policy = self._policy()

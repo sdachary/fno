@@ -42,7 +42,7 @@ required before any rupee live cap or live mode can be enabled.
 
 | Gate | Value | Rationale |
 |---|---|---|
-| Maximum missed or failed scheduled runs | 2 percent | System must run reliably. |
+| Missed or failed scheduled runs | Below 2 percent | System must run reliably. |
 | Maximum rule violations | 0 | Any violation is a hard stop. |
 
 ## Regime requirement
@@ -54,18 +54,14 @@ single regime is a no-go.
 
 - **This repository cannot approve or execute live trading; any future live
   system would require a separate reviewed change after go/no-go.**
-- No live rupee cap is set.
+- No live rupee cap is set; the owner must still supply and approve one.
 - Live execution does not exist in this codebase.
 - Even a policy that looks fully enabled with a positive cap must still fail
-  because live order-placement is disabled.
+  because this repository is paper-only.
 
-## Owner sign-off required
+## Owner sign-off still required
 
-Before enabling live mode or any rupee live cap, the project owner must:
-
-1. Review all paper-trading results against every gate above.
-2. Explicitly set `mode.live_trading = true` and `mode.order_placement = true`.
-3. Set `live.default_total_loss_rupee_cap` to a concrete rupee amount.
-4. Confirm `live.owner_approval_required = true`.
-
-Until all four conditions are met, any live approval call returns `false`.
+The owner must review all paper results against every gate and provide a
+concrete total-loss rupee cap. Do not enable the live flags in this repository.
+A separate, reviewed implementation and deployment would be required before any
+live approval could return `true`.

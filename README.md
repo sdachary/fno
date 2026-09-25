@@ -1,6 +1,6 @@
 # fno — Options Signals Research
 
-**Status:** Phase 0 — repository initialized. Research and paper trading only.
+**Status:** Phase 0 — private repository and paper guardrails complete. Research and paper trading only.
 
 ## Scope
 

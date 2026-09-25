@@ -1,11 +1,13 @@
 # Phase 0 — Accounts and Guardrails
 
-**Status:** Repository creation complete. Numeric guardrail definition complete. Account, API, and data checks are OPEN.
+**Status:** Private repository and paper guardrails complete. Live-cap input, payment-method verification, account, API, and data checks are OPEN.
 
 ## Checklist
 
-- [x] Create a private GitHub repo and add no payment method
+- [x] Create a private GitHub repository
   - **DONE:** User-created private repo `sdachary/fno` is the origin.
+- [ ] Confirm no payment method is attached
+  - **OPEN:** Repository setting has not been verified.
 - [ ] Open the Fyers account and create an API app
   - **OPEN:** Requires account access.
 - [ ] Prove unattended Fyers login works (fallback: Angel One)
@@ -21,7 +23,8 @@
 - [ ] Create a Kaggle account for training notebooks
   - **OPEN:** Requires account creation.
 - [ ] Write the go-live gates and the total-loss cap with numbers
-  - **DONE:** Numeric thresholds documented in `docs/GUARDRAILS.md` and enforced in `config/policy.toml`. Owner approval required for any live cap.
+  - **DONE:** Paper gates are documented in `docs/GUARDRAILS.md`, enforced in `config/policy.toml`, and missing live-cap approval fails closed.
+  - **OPEN:** The owner must supply and approve a concrete total-loss rupee cap.
 
 ## Next phase
 

@@ -21,6 +21,7 @@ class TestGuardrails(unittest.TestCase):
             "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
             "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 2.0},
             "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
+            "discretionary": {"max_override_pct": 100.0},
             "regimes": {"required": ["up", "down", "sideways"]},
             "baseline": {"model_must_beat_rules_only_after_costs": True, "rules_only_remains_candidate_if_no_model_beats": True},
             "live": {"default_total_loss_rupee_cap": None, "owner_approval_required": True, "missing_cap_makes_live_approval_fail_closed": True},
@@ -373,6 +374,12 @@ class TestGuardrails(unittest.TestCase):
         ok, reasons = validate_policy(policy)
         self.assertFalse(ok)
         self.assertTrue(any("regimes" in r for r in reasons))
+
+    def test_override_cap_enforced_in_validate(self):
+        policy = self._policy(overrides={"discretionary": {"max_override_pct": 140.0}})
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("override rate" in r for r in reasons))
 
     def test_baseline_enforced_in_validate(self):
         policy = self._policy(overrides={"baseline": {"model_must_beat_rules_only_after_costs": False}})

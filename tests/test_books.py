@@ -1,0 +1,209 @@
+import unittest
+
+from fno.books import (
+    REASONS,
+    divergence_summary,
+    evaluate_config_segmentation,
+    evaluate_discipline,
+    system_book,
+    system_metrics,
+    validate_book,
+)
+
+
+def system(date, action, pnl, contract="NIFTY 19500 CE", config_version="v1"):
+    return {
+        "date": date,
+        "provenance": "system",
+        "suggestion": "TAKE",
+        "action": action,
+        "contract": contract,
+        "system_contract": contract,
+        "net_pnl_inr": pnl,
+        "config_version": config_version,
+    }
+
+
+def discretionary(date, suggestion, action, reason, pnl, config_version="v1"):
+    return {
+        "date": date,
+        "provenance": "discretionary",
+        "suggestion": suggestion,
+        "action": action,
+        "contract": "NIFTY 19600 CE",
+        "system_contract": "NIFTY 19500 CE",
+        "net_pnl_inr": pnl,
+        "reason": reason,
+        "config_version": config_version,
+    }
+
+
+class ValidationTest(unittest.TestCase):
+    def test_valid_books_pass(self):
+        book = [system("2026-09-01", "TAKE", 100.0), discretionary(
+            "2026-09-02", "NO_TRADE", "TAKE", "gut_call", -50.0
+        )]
+        ok, reasons = validate_book(book)
+        self.assertTrue(ok, reasons)
+
+    def test_discretionary_without_reason_is_rejected(self):
+        # The anti-excuse rule: an unexplained override is the row that most
+        # needs explaining, so it must not be quietly kept.
+        trade = discretionary("2026-09-02", "NO_TRADE", "TAKE", None, -50.0)
+        trade["reason"] = ""
+        ok, reasons = validate_book([trade])
+        self.assertFalse(ok)
+        self.assertIn("requires a reason code", reasons[0])
+
+    def test_cannot_skip_a_no_trade_suggestion(self):
+        ok, reasons = validate_book(
+            [discretionary("2026-09-02", "NO_TRADE", "SKIP", "other", None)]
+        )
+        self.assertFalse(ok)
+        self.assertIn("cannot skip a NO_TRADE", reasons[0])
+
+    def test_unknown_reason_code_is_not_counted(self):
+        summary = divergence_summary(
+            [discretionary("2026-09-02", "NO_TRADE", "TAKE", "because", 10.0)]
+        )
+        self.assertEqual(sum(summary["reasons"].values()), 0)
+
+    def test_non_finite_pnl_rejected(self):
+        trade = system("2026-09-01", "TAKE", float("nan"))
+        ok, reasons = validate_book([trade])
+        self.assertFalse(ok)
+        self.assertIn("finite", reasons[0])
+
+    def test_one_bad_row_fails_the_whole_book(self):
+        book = [system("2026-09-01", "TAKE", 10.0), {"date": "2026-09-02"}]
+        with self.assertRaises(ValueError):
+            system_book(book)
+
+
+class SegregationTest(unittest.TestCase):
+    def test_gate_metrics_ignore_discretionary_trades(self):
+        # The whole point: a big losing manual trade must not drag down the
+        # expectancy the gates judge.
+        book = [
+            system("2026-09-01", "TAKE", 100.0),
+            system("2026-09-02", "TAKE", 200.0),
+            discretionary("2026-09-03", "NO_TRADE", "TAKE", "gut_call", -5000.0),
+        ]
+        metrics = system_metrics(book)
+        self.assertEqual(metrics["closed_trades"], 2)
+        self.assertEqual(metrics["net_expectancy"], 150.0)
+        self.assertEqual(metrics["net_pnl_inr"], 300.0)
+        self.assertEqual(metrics["trading_days"], 2)
+
+    def test_both_books_are_still_reported(self):
+        book = [
+            system("2026-09-01", "TAKE", 100.0),
+            discretionary("2026-09-02", "NO_TRADE", "TAKE", "gut_call", -5000.0),
+        ]
+        summary = divergence_summary(book)
+        self.assertEqual(summary["system_expectancy"], 100.0)
+        self.assertEqual(summary["discretionary_expectancy"], -5000.0)
+
+    def test_open_trade_is_not_counted_as_closed(self):
+        metrics = system_metrics([system("2026-09-01", "TAKE", None)])
+        self.assertEqual(metrics["closed_trades"], 0)
+        self.assertIsNone(metrics["net_expectancy"])
+
+    def test_empty_book_yields_no_expectancy(self):
+        metrics = system_metrics([])
+        self.assertIsNone(metrics["net_expectancy"])
+        self.assertEqual(metrics["trading_days"], 0)
+
+
+class DivergenceTest(unittest.TestCase):
+    def test_all_five_categories_classify(self):
+        book = [
+            system("2026-09-01", "TAKE", 10.0),
+            {
+                **system("2026-09-02", "TAKE", 10.0),
+                "contract": "NIFTY 21000 CE",
+            },
+            system("2026-09-03", "SKIP", None),
+            discretionary("2026-09-04", "NO_TRADE", "TAKE", "gut_call", -10.0),
+            {
+                "date": "2026-09-05",
+                "provenance": "system",
+                "suggestion": "NO_TRADE",
+                "action": "NONE",
+                "net_pnl_inr": None,
+            },
+        ]
+        counts = divergence_summary(book)["counts"]
+        self.assertEqual(counts["followed"], 1)
+        self.assertEqual(counts["different_contract"], 1)
+        self.assertEqual(counts["skipped"], 1)
+        self.assertEqual(counts["added"], 1)
+        self.assertEqual(counts["aligned_no_trade"], 1)
+
+    def test_override_rate_counts_every_divergence(self):
+        book = [
+            system("2026-09-01", "TAKE", 10.0),
+            system("2026-09-02", "SKIP", None),
+            discretionary("2026-09-03", "NO_TRADE", "TAKE", "gut_call", -10.0),
+        ]
+        # 1 followed, 2 overrides => 2/3
+        self.assertAlmostEqual(divergence_summary(book)["override_rate_pct"], 200 / 3)
+
+    def test_no_trade_alignment_is_not_an_override(self):
+        book = [
+            {
+                "date": "2026-09-01",
+                "provenance": "system",
+                "suggestion": "NO_TRADE",
+                "action": "NONE",
+                "net_pnl_inr": None,
+            }
+        ]
+        summary = divergence_summary(book)
+        self.assertEqual(summary["override_rate_pct"], 0.0)
+        ok, reasons = evaluate_discipline(summary, 0.0)
+        self.assertTrue(ok, reasons)
+
+    def test_reason_tally_covers_the_whole_closed_set(self):
+        for reason in REASONS:
+            book = [discretionary("2026-09-01", "NO_TRADE", "TAKE", reason, 1.0)]
+            self.assertEqual(divergence_summary(book)["reasons"][reason], 1, reason)
+
+
+class DisciplineTest(unittest.TestCase):
+    def test_rate_over_cap_fails(self):
+        summary = {"override_rate_pct": 60.0}
+        ok, reasons = evaluate_discipline(summary, 50.0)
+        self.assertFalse(ok)
+        self.assertIn("exceeds maximum", reasons[0])
+
+    def test_rate_under_cap_passes(self):
+        ok, reasons = evaluate_discipline({"override_rate_pct": 40.0}, 50.0)
+        self.assertTrue(ok, reasons)
+
+
+class ConfigSegmentationTest(unittest.TestCase):
+    def test_single_version_passes(self):
+        book = [system("2026-09-01", "TAKE", 1.0, config_version="v1")]
+        ok, reasons = evaluate_config_segmentation(book)
+        self.assertTrue(ok, reasons)
+
+    def test_missing_version_is_tolerated_as_one(self):
+        book = [system("2026-09-01", "TAKE", 1.0, config_version=None)]
+        ok, _ = evaluate_config_segmentation(book)
+        self.assertTrue(ok)
+
+    def test_tuning_conditions_mid_window_is_refused(self):
+        # This is the rule that makes "learn from my mistakes" safe: a config
+        # change on the window being validated makes the result self-referencing.
+        book = [
+            system("2026-09-01", "TAKE", 1.0, config_version="v1"),
+            system("2026-09-02", "TAKE", 1.0, config_version="v2"),
+        ]
+        ok, reasons = evaluate_config_segmentation(book)
+        self.assertFalse(ok)
+        self.assertIn("restart the window or report it segmented", reasons[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

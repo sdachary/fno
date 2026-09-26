@@ -32,6 +32,19 @@ be enabled in this codebase.
 - **Live cap:** no default live total-loss rupee cap. A missing
   owner-approved cap makes any live approval fail closed.
 
+## Two books: suggested versus taken
+
+Every suggestion is recorded whether or not it was taken, and every owner-taken
+trade is recorded too. They are kept in separate books and the gates judge only
+the system book — see `docs/GUARDRAILS.md` and `src/fno/books.py`.
+
+The delta between the books is the learning signal: which signals you skipped,
+which trades you added with no signal at all, and which you took on a different
+strike. Each override carries a reason code, and each row carries the
+`config_version` that produced it, so conditions changed in response to a
+reviewed mistake are always validated on later data rather than retrofitted onto
+the window already being counted.
+
 ## Test command
 
 ```bash

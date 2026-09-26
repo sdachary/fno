@@ -44,11 +44,50 @@ required before any rupee live cap or live mode can be enabled.
 |---|---|---|
 | Missed or failed scheduled runs | Below 2 percent | System must run reliably. |
 | Maximum rule violations | 0 | Any violation is a hard stop. |
+| Owner override rate | report-only (100%) | Owner-taken trades never enter the gate metrics. Set a real cap once actual behaviour is known. |
 
 ## Regime requirement
 
 Results must hold in up, down, and sideways market regimes. Failing in any
 single regime is a no-go.
+
+## Two books, kept apart
+
+Every suggestion is recorded whether or not it was taken, and every owner-taken
+trade is recorded too — but they never mix.
+
+- **System book:** the only evidence the gates may judge. `books.system_metrics`
+  is the single sanctioned path into `evaluate_paper`, so a blended expectancy
+  cannot be passed by accident.
+- **Discretionary book:** what the owner actually did. Reported alongside the
+  system book, never inside the gate math.
+
+This separation is load-bearing. The gates require zero rule violations and
+judge the system, while an owner override *is* a rule violation by definition.
+Summing the books would measure "a human with override rights has an edge" while
+appearing to measure "the system has an edge".
+
+Each row is classified as `followed`, `skipped`, `added`, `different_contract`
+or `aligned_no_trade`. Every owner override carries a reason code, because the
+code decides the fix: `bad_setup` retunes a gate, `better_contract` fixes the
+contract selector, `late_entry` is a timing fault, `data_doubt` is a pipeline
+fault, and `gut_call` is a discipline problem rather than a logic problem. A
+discretionary trade with no reason is rejected, not quietly kept.
+
+Watch the `added` count: trades taken with no system signal at all. Each is
+either a missed opportunity or uncontrolled risk, never a validated result.
+
+## Config versioning
+
+Every row carries the `config_version` that produced it, and
+`evaluate_config_segmentation` refuses a window spanning more than one version.
+Either the window restarts, or the result is reported segmented and judged
+segment by segment.
+
+This is what makes learning from mistakes safe. Reviewing failures and then
+changing the conditions that produced them, on the same window being validated,
+makes the evidence self-referencing — so the change is surfaced instead of
+absorbed, and new conditions are always tested on later data.
 
 ## Live approval
 

@@ -26,6 +26,17 @@ max_daily_loss_stop_pct = 2.0
 max_missed_or_failed_runs_pct = 2.0
 max_rule_violations = 0
 
+# Discretionary (owner-taken) trades live in a separate book and never enter the
+# gate metrics. This cap governs how often the owner may override or skip a
+# system signal.
+#
+# 100.0 is report-only by default, so the discipline metric is visible from day
+# one without blocking the workflow. The owner should set a real number once the
+# actual override behaviour is known, the same way the live INR cap is owner
+# input rather than a value picked in advance.
+[discretionary]
+max_override_pct = 100.0
+
 [regimes]
 required = ["up", "down", "sideways"]
 

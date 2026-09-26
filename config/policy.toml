@@ -27,15 +27,19 @@ max_missed_or_failed_runs_pct = 2.0
 max_rule_violations = 0
 
 # Discretionary (owner-taken) trades live in a separate book and never enter the
-# gate metrics. This cap governs how often the owner may override or skip a
-# system signal.
+# gate metrics.
 #
-# 100.0 is report-only by default, so the discipline metric is visible from day
-# one without blocking the workflow. The owner should set a real number once the
-# actual override behaviour is known, the same way the live INR cap is owner
-# input rather than a value picked in advance.
+# This cap counts only `added` trades — those taken with no system signal at
+# all — as a percentage of trading days. Honest skips are deliberately NOT
+# capped: penalising caution would push the owner to take setups they distrust,
+# which destroys the skipped rows that expose false positives. Skips and
+# different-contract picks are reported, not capped.
+#
+# 10% means at most 5 such trades across a 50-day counted window. Tight enough
+# to catch a system becoming decorative, loose enough not to block learning.
+# Set by the owner; adjust once real behaviour is known.
 [discretionary]
-max_override_pct = 100.0
+max_added_trade_rate_pct = 10.0
 
 [regimes]
 required = ["up", "down", "sideways"]

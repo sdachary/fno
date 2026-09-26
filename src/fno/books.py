@@ -160,23 +160,35 @@ def divergence_summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
 
     overrides = counts["added"] + counts["skipped"] + counts["different_contract"]
     decided = counts["followed"] + overrides
+    trading_days = len({t["date"] for t in trades})
     return {
         "counts": counts,
         "reasons": reasons_tally,
         "system_expectancy": expectancy(book_pnl["system"]),
         "discretionary_expectancy": expectancy(book_pnl["discretionary"]),
         "override_rate_pct": (100.0 * overrides / decided) if decided else 0.0,
+        "added_rate_pct": (100.0 * counts["added"] / trading_days) if trading_days else 0.0,
+        "trading_days": trading_days,
     }
 
 
 def evaluate_discipline(
-    summary: dict[str, Any], max_override_pct: float
+    summary: dict[str, Any], max_added_rate_pct: float
 ) -> tuple[bool, list[str]]:
-    """Check the override rate against the owner's cap."""
-    rate = summary["override_rate_pct"]
-    if rate > max_override_pct:
+    """Cap trades taken with no system signal.
+
+    Only `added` is capped, and never the blended override rate. Capping skips
+    would penalise caution: the owner would start taking setups they distrust to
+    protect a score, which does not corrupt the system book (a taken suggestion
+    is recorded accurately either way) but destroys the honest `skipped` rows —
+    the very rows that expose false positives. `skipped` and
+    `different_contract` are reported, not capped.
+    """
+    rate = summary["added_rate_pct"]
+    if rate > max_added_rate_pct:
         return False, [
-            f"override rate {rate:.1f}% exceeds maximum {max_override_pct}%"
+            f"added-trade rate {rate:.1f}% of trading days exceeds maximum "
+            f"{max_added_rate_pct}%"
         ]
     return True, []
 

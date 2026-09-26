@@ -62,8 +62,8 @@ def validate_policy(policy: dict[str, Any]) -> tuple[bool, list[str]]:
             reasons.append("zero rule violations required")
 
         discretionary = policy["discretionary"]
-        if not 0 <= discretionary["max_override_pct"] <= 100.0:
-            reasons.append("maximum override rate must be between 0 and 100 percent")
+        if not 0 <= discretionary["max_added_trade_rate_pct"] <= 100.0:
+            reasons.append("maximum added-trade rate must be between 0 and 100 percent")
 
         if policy["regimes"]["required"] != ["up", "down", "sideways"]:
             reasons.append("required regimes must be up, down, and sideways")

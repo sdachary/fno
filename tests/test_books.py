@@ -171,14 +171,48 @@ class DivergenceTest(unittest.TestCase):
 
 
 class DisciplineTest(unittest.TestCase):
-    def test_rate_over_cap_fails(self):
-        summary = {"override_rate_pct": 60.0}
-        ok, reasons = evaluate_discipline(summary, 50.0)
+    def test_added_rate_over_cap_fails(self):
+        summary = {"added_rate_pct": 20.0}
+        ok, reasons = evaluate_discipline(summary, 10.0)
         self.assertFalse(ok)
         self.assertIn("exceeds maximum", reasons[0])
 
-    def test_rate_under_cap_passes(self):
-        ok, reasons = evaluate_discipline({"override_rate_pct": 40.0}, 50.0)
+    def test_added_rate_under_cap_passes(self):
+        ok, reasons = evaluate_discipline({"added_rate_pct": 5.0}, 10.0)
+        self.assertTrue(ok, reasons)
+
+    def test_honest_skips_are_never_capped(self):
+        # The flaw that split the metric: a heavy skip rate is caution, not
+        # misconduct, and capping it would push the owner to take setups they
+        # distrust. A book that skips 40 of 45 signals must still pass.
+        book = [system(f"2026-09-{day:02d}", "SKIP", None) for day in range(1, 41)]
+        book += [system(f"2026-10-{day:02d}", "TAKE", 10.0) for day in range(1, 6)]
+        summary = divergence_summary(book)
+        self.assertEqual(summary["counts"]["skipped"], 40)
+        self.assertGreater(summary["override_rate_pct"], 80.0)
+        self.assertEqual(summary["added_rate_pct"], 0.0)
+        ok, reasons = evaluate_discipline(summary, 0.0)
+        self.assertTrue(ok, reasons)
+
+    def test_added_rate_is_per_trading_day(self):
+        # One added trade on a day the system stayed quiet is the whole problem
+        # being measured, so the denominator is trading days, not decisions.
+        book = [
+            {
+                "date": "2026-09-01",
+                "provenance": "system",
+                "suggestion": "NO_TRADE",
+                "action": "NONE",
+                "net_pnl_inr": None,
+            },
+            discretionary("2026-09-02", "NO_TRADE", "TAKE", "gut_call", -10.0),
+        ]
+        summary = divergence_summary(book)
+        self.assertEqual(summary["trading_days"], 2)
+        self.assertEqual(summary["added_rate_pct"], 50.0)
+
+    def test_empty_book_passes(self):
+        ok, reasons = evaluate_discipline(divergence_summary([]), 0.0)
         self.assertTrue(ok, reasons)
 
 

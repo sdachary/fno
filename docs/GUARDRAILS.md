@@ -44,7 +44,8 @@ required before any rupee live cap or live mode can be enabled.
 |---|---|---|
 | Missed or failed scheduled runs | Below 2 percent | System must run reliably. |
 | Maximum rule violations | 0 | Any violation is a hard stop. |
-| Owner override rate | report-only (100%) | Owner-taken trades never enter the gate metrics. Set a real cap once actual behaviour is known. |
+| Owner override rate | report-only (100%) | Blended rate including honest skips. Reported for visibility, deliberately not capped. |
+| Trades added with no signal | 10% of trading days | The only discretionary behaviour that is capped. At most 5 across a 50-day window. |
 
 ## Regime requirement
 
@@ -76,6 +77,20 @@ discretionary trade with no reason is rejected, not quietly kept.
 
 Watch the `added` count: trades taken with no system signal at all. Each is
 either a missed opportunity or uncontrolled risk, never a validated result.
+
+### What is capped, and what is only reported
+
+The blended override rate is **reported, never capped**. Capping it would
+penalise caution: to protect a score, the owner would start taking setups they
+distrust. That does not corrupt the system book — a taken suggestion is recorded
+accurately either way — but it destroys the honest `skipped` rows, which are the
+rows that expose false positives. Gaming the metric would cost you the dataset.
+
+So the only capped behaviour is `added`: trades taken with no system signal,
+counted as a percentage of trading days. 10% means at most 5 across a 50-day
+window — tight enough to catch the system becoming decorative, loose enough not
+to block learning while the gates are still unproven. Honest skips and
+different-contract picks are reported only.
 
 ## Config versioning
 

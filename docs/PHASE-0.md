@@ -1,13 +1,13 @@
 # Phase 0 — Accounts and Guardrails
 
-**Status:** Private repository and paper guardrails complete. Live-cap input, payment-method verification, account, API, and data checks are OPEN.
+**Status:** Private repository, payment-method verification, and paper guardrails complete. Live-cap input, account, API, and data checks are OPEN.
 
 ## Checklist
 
 - [x] Create a private GitHub repository
   - **DONE:** User-created private repo `sdachary/fno` is the origin.
-- [ ] Confirm no payment method is attached
-  - **OPEN:** Repository setting has not been verified.
+- [x] Confirm no payment method is attached
+  - **DONE:** Verified GitHub Free, no payment method, no next payment due, and metered usage fully covered by included usage.
 - [ ] Open the Fyers account and create an API app
   - **OPEN:** Requires account access.
 - [ ] Prove unattended Fyers login works (fallback: Angel One)

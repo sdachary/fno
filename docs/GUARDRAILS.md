@@ -32,11 +32,58 @@ required before any rupee live cap or live mode can be enabled.
 
 ## Risk limits
 
+All three limits below are fractions of `capital.paper_capital_inr` (placeholder
+INR 1,00,000), so they read as 500 per trade, 2,000 per day, and 10,000 drawdown.
+That value is the denominator for every percentage in this file, must stay fixed
+for a counted window, and is owner-set: changing it rescales all three.
+
 | Gate | Value | Rationale |
 |---|---|---|
 | Maximum paper drawdown | 10 percent of paper capital | Preserves capital for continued testing. |
 | Maximum risk per trade | 0.5 percent of paper capital | Small exposure per trade. |
 | Maximum daily loss stop | 2 percent of paper capital | Caps single-day damage. |
+
+### Scope of each loss control
+
+The four loss controls apply over deliberately different spans, which is the
+point: each one is the only control that covers its own failure mode.
+
+| Control | Scope | Resets | Job |
+|---|---|---|---|
+| Risk per trade | one trade | no | size each bet |
+| Daily loss stop | one calendar trading day | **yes, next morning** | circuit breaker |
+| Paper drawdown | peak to trough, whole window | no | strategy is broken |
+| Total loss cap | **lifetime, absolute rupees** | **never** | **kill switch** |
+
+The total loss cap is the **overall** limit, not the daily one, and it is
+expressed in rupees rather than percent on purpose. "I will lose at most INR X"
+needs no denominator, so it cannot be reframed by a favourable mark to equity.
+It is also the only control that survives a bad regime: the daily stop resets
+each morning, so a systematically losing system can be stopped repeatedly and
+still bleed indefinitely, and drawdown is measured from peak, so it understates
+damage whenever a new high is never reached. The rupee cap is the backstop for
+exactly those two cases.
+
+`live.default_total_loss_rupee_cap` is unset (owner input) and must be set
+before live approval. `evaluate_live_approval` fails closed while it is unset,
+and live trading is refused unconditionally today regardless.
+
+### Cap coherence
+
+The rupee cap and the percentage limits describe the same money, so an
+incoherent pair is refused by `validate_policy` rather than merely reported. The
+cap must exceed:
+
+- one day's loss stop, or the cap always breaches first and the daily circuit
+  breaker can never fire;
+- per-trade risk, or a single ordinary losing loss breaches a limit that is
+  meant to be a backstop, not a stop;
+- the drawdown limit, or the kill switch fires before the gates would already
+  have failed the run for independent reasons.
+
+In practice the cap belongs well above the 10 percent drawdown limit, so it only
+engages on a gap, a bad fill, or a bug that the percentage gates cannot see.
+Options can gap through a stop, which is the case it exists for.
 
 ## Reliability
 

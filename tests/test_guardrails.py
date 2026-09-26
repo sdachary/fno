@@ -19,6 +19,7 @@ class TestGuardrails(unittest.TestCase):
             "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "long"},
             "evidence": {"min_trading_days": 50, "min_closed_trades": 30},
             "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
+            "capital": {"paper_capital_inr": 100000.0},
             "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 2.0},
             "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
             "discretionary": {"max_added_trade_rate_pct": 10.0},
@@ -380,6 +381,72 @@ class TestGuardrails(unittest.TestCase):
         ok, reasons = validate_policy(policy)
         self.assertFalse(ok)
         self.assertTrue(any("added-trade rate" in r for r in reasons))
+
+    def test_paper_capital_must_be_positive_finite(self):
+        for bad in (0, -1, float("inf"), float("nan"), True):
+            policy = self._policy(overrides={"capital": {"paper_capital_inr": bad}})
+            ok, reasons = validate_policy(policy)
+            self.assertFalse(ok, bad)
+            self.assertTrue(any("paper_capital_inr" in r for r in reasons), bad)
+
+    def test_live_cap_below_daily_stop_is_incoherent(self):
+        # 100000 base, 2% daily stop = 2000. A cap at or below that would always
+        # breach first, so the daily circuit breaker could never fire.
+        policy = self._policy(
+            overrides={"live": {"default_total_loss_rupee_cap": 2000.0}}
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("daily stop is unreachable" in r for r in reasons))
+
+    def test_live_cap_below_per_trade_risk_is_incoherent(self):
+        policy = self._policy(
+            overrides={"live": {"default_total_loss_rupee_cap": 500.0}}
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("one ordinary losing trade" in r for r in reasons))
+
+    def test_live_cap_below_drawdown_limit_is_incoherent(self):
+        # 100000 base, 10% drawdown = 10000. A kill switch under the drawdown
+        # limit fires before the gates would already have failed the run.
+        policy = self._policy(
+            overrides={"live": {"default_total_loss_rupee_cap": 9000.0}}
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("before the gates" in r for r in reasons))
+
+    def test_coherent_live_cap_passes(self):
+        policy = self._policy(
+            overrides={"live": {"default_total_loss_rupee_cap": 30000.0}}
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertTrue(ok, reasons)
+
+    def test_unset_live_cap_stays_valid_but_fails_live_closed(self):
+        # Absence is allowed (it is owner input) and must still block live.
+        policy = self._policy()
+        ok, _ = validate_policy(policy)
+        self.assertTrue(ok)
+        live_ok, live_reasons = evaluate_live_approval(policy)
+        self.assertFalse(live_ok)
+        self.assertTrue(any("no owner-approved total-loss" in r for r in live_reasons))
+
+    def test_cap_coherence_scales_with_paper_capital(self):
+        # Halving the base to 50000 halves the rupee thresholds: the daily stop
+        # becomes 1000 and the drawdown limit 5000, so a 6000 cap that was
+        # coherent at 100000 is now below the drawdown limit, and a 900 cap is
+        # below the daily stop.
+        policy = self._policy(
+            overrides={
+                "capital": {"paper_capital_inr": 50000.0},
+                "live": {"default_total_loss_rupee_cap": 4500.0},
+            }
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("before the gates" in r for r in reasons))
 
     def test_baseline_enforced_in_validate(self):
         policy = self._policy(overrides={"baseline": {"model_must_beat_rules_only_after_costs": False}})

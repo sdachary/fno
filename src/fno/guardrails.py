@@ -47,6 +47,15 @@ def validate_policy(policy: dict[str, Any]) -> tuple[bool, list[str]]:
         if expectancy["net_strictly_greater_than"] is not True:
             reasons.append("net_strictly_greater_than must be true")
 
+        capital = policy["capital"]
+        if (
+            isinstance(capital["paper_capital_inr"], bool)
+            or not isinstance(capital["paper_capital_inr"], (int, float))
+            or not isfinite(capital["paper_capital_inr"])
+            or capital["paper_capital_inr"] <= 0
+        ):
+            reasons.append("paper_capital_inr must be a positive finite number")
+
         risk = policy["risk"]
         if not 0 <= risk["max_paper_drawdown_pct"] <= 10.0:
             reasons.append("maximum paper drawdown must be between 0 and 10 percent")
@@ -88,6 +97,32 @@ def validate_policy(policy: dict[str, Any]) -> tuple[bool, list[str]]:
             or live_cap <= 0
         ):
             reasons.append("live.default_total_loss_rupee_cap must be positive")
+        elif live_cap is not None:
+            # The absolute cap and the percentage limits describe the same money,
+            # so an incoherent pair is refused rather than reported. A cap at or
+            # below one day's stop makes the daily stop unreachable: the cap
+            # would always breach first, so the daily circuit breaker could never
+            # do its job. A cap at or below one trade's risk means a single
+            # ordinary loss breaches it, which is a stop, not a backstop.
+            base = capital["paper_capital_inr"]
+            daily_stop_inr = base * risk["max_daily_loss_stop_pct"] / 100
+            per_trade_inr = base * risk["max_risk_per_trade_pct"] / 100
+            if live_cap <= daily_stop_inr:
+                reasons.append(
+                    f"live cap {live_cap} must exceed the daily loss stop "
+                    f"{daily_stop_inr}, otherwise the daily stop is unreachable"
+                )
+            if live_cap <= per_trade_inr:
+                reasons.append(
+                    f"live cap {live_cap} must exceed per-trade risk {per_trade_inr}, "
+                    "otherwise one ordinary losing trade breaches it"
+                )
+            if live_cap <= base * risk["max_paper_drawdown_pct"] / 100:
+                reasons.append(
+                    f"live cap {live_cap} must exceed the drawdown limit "
+                    f"{base * risk['max_paper_drawdown_pct'] / 100}, otherwise the "
+                    "kill switch fires before the gates would already have failed"
+                )
     except (KeyError, TypeError) as error:
         return False, [f"missing or invalid policy field: {error}"]
 

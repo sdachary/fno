@@ -17,6 +17,16 @@ min_closed_trades = 30
 net_min_inr = 0.0
 net_strictly_greater_than = true
 
+[capital]
+# Every percentage limit is a fraction of this notional paper capital. It is
+# the denominator for the risk limits and the ledger's starting balance, and it
+# must stay fixed for a counted window: changing it silently rescales every
+# percentage limit and makes two runs incomparable.
+#
+# Placeholder, owner-set: at 1,00,000 the limits read as 500 per trade,
+# 2,000 per day, 10,000 drawdown. Change it deliberately, never mid-window.
+paper_capital_inr = 100000.0
+
 [risk]
 max_paper_drawdown_pct = 10.0
 max_risk_per_trade_pct = 0.5

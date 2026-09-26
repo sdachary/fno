@@ -9,7 +9,7 @@
 - [x] Confirm no payment method is attached
   - **DONE:** Verified GitHub Free, no payment method, no next payment due, and metered usage fully covered by included usage.
 - [ ] Open the Fyers account and create an API app
-  - **OPEN:** Requires account access.
+  - **OPEN:** Requires account access. Fyers confirmed as the single provider (free, no payment method, minute history from 2017).
 - [ ] Prove unattended Fyers login works (fallback: Angel One)
   - **OPEN:** Requires account access.
 - [ ] Check Fyers option-chain fields: bid, ask, OI, IV, greeks

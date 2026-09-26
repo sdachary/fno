@@ -30,18 +30,81 @@ required before any rupee live cap or live mode can be enabled.
 |---|---|---|
 | Net expectancy after all costs | Strictly greater than INR 0 | Covers brokerage, STT, exchange fees, GST, slippage. |
 
+## Sizing at INR 40,000
+
+Paper capital is INR 40,000 and the limits are sized from **measured** NSE
+liquidity, not assumption. From the 05-Jul-2024 bhavcopy, using the contract
+sizes in force that day (NIFTY lot 50, BANKNIFTY lot 15), median daily volume
+by lot cost:
+
+| Lot cost | % of capital | NIFTY median volume | BANKNIFTY median volume |
+|---|---|---|---|
+| INR 0-200 | 0-0.5% | 68,534 | 4,009 |
+| **INR 200-450** | **0.5-1.1%** | **1,075** | **347** |
+| **INR 450-1,000** | **1.1-2.5%** | **1,056** | **39** |
+| INR 1,000-2,000 | 2.5-5% | 10 (illiquid) | 492 |
+| INR 2,000+ | 5%+ | 0 | 0 |
+
+21% of all strikes cost INR 2,000 or less per lot, so this capital is workable.
+But the liquid, tradeable band is **INR 200-1,000 per lot**, or 0.5-2.5% of
+capital. Above that, volume collapses.
+
+Volume, not open interest, is the liquidity test. The sub-INR-200 band shows
+very high open interest and volume but is far out of the money and is not where
+real money goes; the INR 1,000-2,000 NIFTY band holds 84%+ open interest yet
+trades a median of 10 contracts a day.
+
+### Why 2% per trade, not 0.5%
+
+The owner's net profit target is about INR 400 after roughly INR 50 of charges,
+from a gross target near INR 450. Charges were checked component by component:
+brokerage INR 20 x 2, STT 0.125% on the sell premium, exchange 0.035%, stamp
+0.015%, and 18% GST on the rest, which totals about INR 49. Two caveats: charges
+scale with premium, so a INR 4,000 position costs about INR 80 rather than
+INR 50, and at INR 40,000 the roughly INR 50 fixed cost is 12% of a INR 400
+profit. **Do not take a trade targeting under about INR 150 net.**
+
+Against an INR 800 position (2% of capital), INR 450 is a 56% gain, which is
+ordinary for a long option. Against the original 0.5% cap (INR 200) it would be
+a 225% gain, which forces a far out-of-the-money strike that must rise 2.25x.
+That is a lottery ticket, not a system, so the INR 450 target is only
+self-consistent at roughly 1.5-2% per trade.
+
+### The three limits are tied together
+
+Raising per-trade risk without raising the other two silently shrinks how many
+losses each can absorb. At 2% per trade with the old limits, the 2% daily stop
+was a single losing trade and the 10% drawdown only five, so an ordinary losing
+streak failed the run for bad luck. The shipped set:
+
+| Limit | Value | Rupees | Absorbs |
+|---|---|---|---|
+| Risk per trade | 2% | 800 | one trade |
+| Daily loss stop | 6% | 2,400 | 3 losing trades |
+| Paper drawdown | 25% | 10,000 | 12 losing trades |
+| Total loss cap | INR 12,000 | 12,000 | kill switch, above the drawdown limit |
+
+`validate_policy` refuses any set where the daily stop absorbs fewer than 3
+losses or the drawdown fewer than 10, so this cannot silently recur.
+
+Note that 30 closed trades at INR 400 net is INR 12,000, or +30% on INR 40,000
+in roughly two months. That is an aspiration, not a gate: the go/no-go gate
+stays "net expectancy strictly greater than zero" so the strategy is never
+tuned to hit a number.
+
 ## Risk limits
 
-All three limits below are fractions of `capital.paper_capital_inr` (placeholder
-INR 1,00,000), so they read as 500 per trade, 2,000 per day, and 10,000 drawdown.
-That value is the denominator for every percentage in this file, must stay fixed
-for a counted window, and is owner-set: changing it rescales all three.
+All three limits below are fractions of `capital.paper_capital_inr`, which the
+owner set to INR 40,000 on 2026-09-26. That value is the denominator for every
+percentage in this file, must stay fixed for a counted window, and rescales all
+three if changed. See "Sizing at INR 40,000" above for the measurement and
+reasoning behind the values.
 
 | Gate | Value | Rationale |
 |---|---|---|
-| Maximum paper drawdown | 10 percent of paper capital | Preserves capital for continued testing. |
-| Maximum risk per trade | 0.5 percent of paper capital | Small exposure per trade. |
-| Maximum daily loss stop | 2 percent of paper capital | Caps single-day damage. |
+| Maximum paper drawdown | 25 percent of paper capital | Preserves capital for continued testing. Absorbs 12 losing trades. |
+| Maximum risk per trade | 2 percent of paper capital | Buys into the liquid option band at this capital. |
+| Maximum daily loss stop | 6 percent of paper capital | Caps single-day damage. Absorbs 3 losing trades. |
 
 ### Scope of each loss control
 
@@ -64,9 +127,11 @@ still bleed indefinitely, and drawdown is measured from peak, so it understates
 damage whenever a new high is never reached. The rupee cap is the backstop for
 exactly those two cases.
 
-`live.default_total_loss_rupee_cap` is unset (owner input) and must be set
-before live approval. `evaluate_live_approval` fails closed while it is unset,
-and live trading is refused unconditionally today regardless.
+`live.default_total_loss_rupee_cap` is set to **INR 12,000** (owner, 2026-09-26),
+which is 30% of paper capital and sits above the 25% drawdown limit.
+`evaluate_live_approval` still returns False unconditionally: live execution
+does not exist in this repository and both `mode.live_trading` and
+`mode.order_placement` are false. Setting the cap cannot enable live trading.
 
 ### Cap coherence
 
@@ -81,7 +146,7 @@ cap must exceed:
 - the drawdown limit, or the kill switch fires before the gates would already
   have failed the run for independent reasons.
 
-In practice the cap belongs well above the 10 percent drawdown limit, so it only
+In practice the cap belongs well above the 25 percent drawdown limit, so it only
 engages on a gap, a bad fill, or a bug that the percentage gates cannot see.
 Options can gap through a stop, which is the case it exists for.
 
@@ -162,7 +227,10 @@ absorbed, and new conditions are always tested on later data.
 
 ## Owner sign-off still required
 
-The owner must review all paper results against every gate and provide a
-concrete total-loss rupee cap. Do not enable the live flags in this repository.
-A separate, reviewed implementation and deployment would be required before any
-live approval could return `true`.
+The owner must still review all paper results against every gate before any
+go/no-go decision, and the 50-day paper window has not run. The total-loss rupee
+cap is now set (INR 12,000). What remains is the go/no-go review itself.
+
+Do not enable the live flags in this repository. A separate, reviewed
+implementation and deployment would be required before any live approval could
+return `true`.

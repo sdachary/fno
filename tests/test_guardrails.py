@@ -19,8 +19,8 @@ class TestGuardrails(unittest.TestCase):
             "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "long"},
             "evidence": {"min_trading_days": 50, "min_closed_trades": 30},
             "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
-            "capital": {"paper_capital_inr": 100000.0},
-            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 2.0},
+            "capital": {"paper_capital_inr": 40000.0},
+            "risk": {"max_paper_drawdown_pct": 25.0, "max_risk_per_trade_pct": 2.0, "max_daily_loss_stop_pct": 6.0},
             "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
             "discretionary": {"max_added_trade_rate_pct": 10.0},
             "regimes": {"required": ["up", "down", "sideways"]},
@@ -176,7 +176,7 @@ class TestGuardrails(unittest.TestCase):
             trading_days=60,
             closed_trades=40,
             net_expectancy=15.0,
-            drawdown_pct=15.0,
+            drawdown_pct=30.0,
             daily_loss_pct=1.0,
             risk_per_trade_pct=0.25,
             failed_run_pct=1.0,
@@ -196,8 +196,8 @@ class TestGuardrails(unittest.TestCase):
             closed_trades=40,
             net_expectancy=15.0,
             drawdown_pct=5.0,
-            daily_loss_pct=2.1,
-            risk_per_trade_pct=0.51,
+            daily_loss_pct=6.1,
+            risk_per_trade_pct=2.1,
             failed_run_pct=1.0,
             rule_violations=0,
             regime_results={"up": True, "down": True, "sideways": True},
@@ -344,17 +344,17 @@ class TestGuardrails(unittest.TestCase):
         self.assertTrue(any("missing_data_action" in r for r in reasons))
 
     def test_risk_limits_enforced_in_validate(self):
-        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 15.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 2.0}})
+        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 26.0, "max_risk_per_trade_pct": 2.0, "max_daily_loss_stop_pct": 6.0}})
         ok, reasons = validate_policy(policy)
         self.assertFalse(ok)
         self.assertTrue(any("drawdown" in r for r in reasons))
 
-        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 1.0, "max_daily_loss_stop_pct": 2.0}})
+        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 25.0, "max_risk_per_trade_pct": 2.1, "max_daily_loss_stop_pct": 6.0}})
         ok, reasons = validate_policy(policy)
         self.assertFalse(ok)
         self.assertTrue(any("risk per trade" in r for r in reasons))
 
-        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.5, "max_daily_loss_stop_pct": 3.0}})
+        policy = self._policy(overrides={"risk": {"max_paper_drawdown_pct": 25.0, "max_risk_per_trade_pct": 2.0, "max_daily_loss_stop_pct": 6.1}})
         ok, reasons = validate_policy(policy)
         self.assertFalse(ok)
         self.assertTrue(any("daily loss stop" in r for r in reasons))
@@ -432,6 +432,46 @@ class TestGuardrails(unittest.TestCase):
         live_ok, live_reasons = evaluate_live_approval(policy)
         self.assertFalse(live_ok)
         self.assertTrue(any("no owner-approved total-loss" in r for r in live_reasons))
+
+    def test_shipped_policy_file_validates(self):
+        # Guards against the fixture drifting from config/policy.toml, which is
+        # how the real config went untested while the fixture said otherwise.
+        ok, reasons = validate_policy(load_policy(Path(__file__).resolve().parent.parent / "config" / "policy.toml"))
+        self.assertTrue(ok, reasons)
+
+    def test_shipped_policy_reads_total_loss_cap_without_keyerror(self):
+        # evaluate_live_approval indexes default_total_loss_rupee_cap directly,
+        # so a missing key used to raise KeyError instead of failing closed.
+        ok, reasons = evaluate_live_approval(load_policy(Path(__file__).resolve().parent.parent / "config" / "policy.toml"))
+        self.assertFalse(ok)
+        self.assertIn("live execution does not exist in this repository", reasons)
+
+    def test_set_b_absorbs_three_daily_and_twelve_drawdown_losses(self):
+        policy = self._policy()
+        risk = policy["risk"]
+        self.assertEqual(risk["max_daily_loss_stop_pct"] / risk["max_risk_per_trade_pct"], 3.0)
+        self.assertEqual(
+            risk["max_paper_drawdown_pct"] / risk["max_risk_per_trade_pct"], 12.5
+        )
+
+    def test_daily_stop_too_tight_for_per_trade_risk(self):
+        # The exact failure that produced Set B: 2% per trade left a 2% daily
+        # stop, so one losing trade halted the day.
+        policy = self._policy(
+            overrides={"risk": {"max_risk_per_trade_pct": 2.0, "max_daily_loss_stop_pct": 2.0}}
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("needs at least 3" in r for r in reasons))
+
+    def test_drawdown_too_shallow_for_per_trade_risk(self):
+        # 2% per trade with a 10% drawdown is only five losses deep.
+        policy = self._policy(
+            overrides={"risk": {"max_risk_per_trade_pct": 2.0, "max_paper_drawdown_pct": 10.0}}
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("needs at least 10" in r for r in reasons))
 
     def test_cap_coherence_scales_with_paper_capital(self):
         # Halving the base to 50000 halves the rupee thresholds: the daily stop

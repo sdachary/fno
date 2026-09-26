@@ -57,12 +57,12 @@ def validate_policy(policy: dict[str, Any]) -> tuple[bool, list[str]]:
             reasons.append("paper_capital_inr must be a positive finite number")
 
         risk = policy["risk"]
-        if not 0 <= risk["max_paper_drawdown_pct"] <= 25.0:
-            reasons.append("maximum paper drawdown must be between 0 and 25 percent")
-        if not 0 <= risk["max_risk_per_trade_pct"] <= 2.0:
-            reasons.append("maximum risk per trade must be between 0 and 2 percent")
-        if not 0 <= risk["max_daily_loss_stop_pct"] <= 6.0:
-            reasons.append("maximum daily loss stop must be between 0 and 6 percent")
+        if not 0 <= risk["max_paper_drawdown_pct"] <= 10.0:
+            reasons.append("maximum paper drawdown must be between 0 and 10 percent")
+        if not 0 <= risk["max_risk_per_trade_pct"] <= 0.8:
+            reasons.append("maximum risk per trade must be between 0 and 0.8 percent")
+        if not 0 <= risk["max_daily_loss_stop_pct"] <= 2.4:
+            reasons.append("maximum daily loss stop must be between 0 and 2.4 percent")
 
         # The three limits describe one position size, so they must stay tied to
         # each other. Raising per-trade risk without raising the daily stop and
@@ -70,6 +70,8 @@ def validate_policy(policy: dict[str, Any]) -> tuple[bool, list[str]]:
         # per trade a 2% daily stop is a single loss and a 10% drawdown is five,
         # so an ordinary losing streak fails the run for bad luck. These floors
         # are the loss counts the limits must tolerate.
+        # The epsilon matters: 2.4/0.8 is 2.9999999999999996 in binary floating
+        # point, so an exact comparison rejects a set that is exactly 3.
         # ponytail: 3 daily losses and 10 drawdown losses are heuristic floors;
         # if real loss-run statistics justify different counts, change the ratios.
         if risk["max_risk_per_trade_pct"] > 0:
@@ -79,13 +81,13 @@ def validate_policy(policy: dict[str, Any]) -> tuple[bool, list[str]]:
             losses_in_drawdown = (
                 risk["max_paper_drawdown_pct"] / risk["max_risk_per_trade_pct"]
             )
-            if losses_in_daily < 3:
+            if losses_in_daily < 3 - 1e-9:
                 reasons.append(
                     f"daily loss stop absorbs only {losses_in_daily:.1f} losses at "
                     f"{risk['max_risk_per_trade_pct']}% risk per trade, needs at "
                     "least 3"
                 )
-            if losses_in_drawdown < 10:
+            if losses_in_drawdown < 10 - 1e-9:
                 reasons.append(
                     f"drawdown limit absorbs only {losses_in_drawdown:.1f} losses at "
                     f"{risk['max_risk_per_trade_pct']}% risk per trade, needs at "

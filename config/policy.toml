@@ -23,24 +23,35 @@ net_strictly_greater_than = true
 # must stay fixed for a counted window: changing it silently rescales every
 # percentage limit and makes two runs incomparable.
 #
-# Owner-set (2026-09-26). The percentages below are the operating point AND the
-# policy ceiling: validate_policy refuses anything looser, so the ceilings and
-# the live values move together on purpose. Raise them deliberately, never to
-# make a run pass.
-paper_capital_inr = 40000.0
+# Owner-set (2026-09-26), raised from 40,000 to 1,00,000.
+#
+# The rupee size of a trade is bounded by the option market, not by capital: a
+# liquid lot costs INR 200-1,000 and above INR 1,000 NIFTY volume collapses to a
+# median 10 contracts/day. So raising capital did NOT raise the rupee risk per
+# trade - it lowered the percentages to keep the same INR 800 position inside
+# the liquid band. What the extra capital buys is drawdown runway before the
+# gates fail the run, not a more aggressive strategy.
+#
+# The percentages below are the operating point AND the policy ceiling:
+# validate_policy refuses anything looser, so ceilings and live values move
+# together on purpose. Raise them deliberately, never to make a run pass.
+paper_capital_inr = 100000.0
 
 [risk]
-# Sized from measured liquidity at this capital (docs/GUARDRAILS.md "Sizing at
-# INR 40,000"): a liquid option lot costs INR 200-1,000, so 2% per trade buys
-# into the tradeable band and matches the owner's INR 450 net profit target as
-# a ~56% gain on the option - ordinary for a long option. The daily stop and
-# drawdown are then set as multiples of the per-trade risk: 6% absorbs 3 losing
-# trades, 25% absorbs 12, so a routine losing streak cannot fail the run. They
-# cannot be left at the old 0.5/2/10 values, which at INR 800 per trade made
-# the daily stop a single loss and the drawdown only 5 losses deep.
-max_paper_drawdown_pct = 25.0
-max_risk_per_trade_pct = 2.0
-max_daily_loss_stop_pct = 6.0
+# Rupee sizing is held at the Set B amounts (800 / 2,400 / 10,000) while
+# capital doubled, so the percentages fall to 0.8 / 2.4 / 10.
+#
+# At 2% of 1,00,000 the INR 2,000 position would sit in the illiquid band, and
+# the old 12,000 cap would fall below the 25,000 drawdown limit - the kill
+# switch firing before the gates had already failed the run, which
+# validate_policy refuses.
+#
+# Loss counts are preserved: the daily stop still absorbs 3 losing trades and
+# the drawdown 12, which is what keeps a routine streak from failing a run for
+# bad luck.
+max_paper_drawdown_pct = 10.0
+max_risk_per_trade_pct = 0.8
+max_daily_loss_stop_pct = 2.4
 
 [reliability]
 max_missed_or_failed_runs_pct = 2.0
@@ -69,11 +80,13 @@ model_must_beat_rules_only_after_costs = true
 rules_only_remains_candidate_if_no_model_beats = true
 
 [live]
-# Overall, lifetime, absolute kill switch - NOT a daily limit. Set at 30% of
-# paper capital, above the 25% drawdown limit so it only engages on a gap, a
-# bad fill, or a bug the percentage gates cannot see. Options can gap through a
-# stop, which is the case it exists for. Setting it cannot enable live trading:
-# evaluate_live_approval returns False unconditionally.
-default_total_loss_rupee_cap = 12000.0
+# Overall, lifetime, absolute kill switch - NOT a daily limit. Held at 30% of
+# paper capital, as when it was set at 40,000, so the relationship the owner
+# chose is preserved and the cap stays well above the 10% drawdown limit with
+# real headroom. It engages only on a gap, a bad fill, or a bug the percentage
+# gates cannot see. Options can gap through a stop, which is the case it exists
+# for. Setting it cannot enable live trading: evaluate_live_approval returns
+# False unconditionally.
+default_total_loss_rupee_cap = 30000.0
 owner_approval_required = true
 missing_cap_makes_live_approval_fail_closed = true

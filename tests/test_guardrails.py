@@ -19,8 +19,8 @@ class TestGuardrails(unittest.TestCase):
             "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "long"},
             "evidence": {"min_trading_days": 50, "min_closed_trades": 30},
             "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
-            "capital": {"paper_capital_inr": 40000.0},
-            "risk": {"max_paper_drawdown_pct": 25.0, "max_risk_per_trade_pct": 2.0, "max_daily_loss_stop_pct": 6.0},
+            "capital": {"paper_capital_inr": 100000.0},
+            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.8, "max_daily_loss_stop_pct": 2.4},
             "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
             "discretionary": {"max_added_trade_rate_pct": 10.0},
             "regimes": {"required": ["up", "down", "sideways"]},
@@ -446,13 +446,38 @@ class TestGuardrails(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("live execution does not exist in this repository", reasons)
 
-    def test_set_b_absorbs_three_daily_and_twelve_drawdown_losses(self):
+    def test_limits_absorb_three_daily_and_twelve_drawdown_losses(self):
+        # Rupee sizing (800/2400/10000) is held fixed while capital doubled, so
+        # the percentages fall to 0.8/2.4/10 and the loss counts are preserved.
+        # assertAlmostEqual, not assertEqual: 2.4/0.8 is 2.9999999999999996.
         policy = self._policy()
         risk = policy["risk"]
-        self.assertEqual(risk["max_daily_loss_stop_pct"] / risk["max_risk_per_trade_pct"], 3.0)
-        self.assertEqual(
+        self.assertAlmostEqual(
+            risk["max_daily_loss_stop_pct"] / risk["max_risk_per_trade_pct"], 3.0
+        )
+        self.assertAlmostEqual(
             risk["max_paper_drawdown_pct"] / risk["max_risk_per_trade_pct"], 12.5
         )
+
+    def test_rupee_sizing_is_unchanged_by_the_capital_raise(self):
+        # The point of the raise: a liquid lot costs INR 200-1,000 whatever the
+        # capital, so per-trade rupees must NOT scale with capital.
+        policy = self._policy()
+        base = policy["capital"]["paper_capital_inr"]
+        self.assertEqual(base * policy["risk"]["max_risk_per_trade_pct"] / 100, 800.0)
+        self.assertEqual(
+            base * policy["risk"]["max_daily_loss_stop_pct"] / 100, 2400.0
+        )
+        self.assertEqual(
+            base * policy["risk"]["max_paper_drawdown_pct"] / 100, 10000.0
+        )
+
+    def test_exact_three_loss_daily_stop_is_not_rejected_by_float_error(self):
+        policy = self._policy(
+            overrides={"risk": {"max_risk_per_trade_pct": 0.8, "max_daily_loss_stop_pct": 2.4}}
+        )
+        ok, reasons = validate_policy(policy)
+        self.assertTrue(ok, reasons)
 
     def test_daily_stop_too_tight_for_per_trade_risk(self):
         # The exact failure that produced Set B: 2% per trade left a 2% daily

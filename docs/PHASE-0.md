@@ -29,3 +29,13 @@
 ## Next phase
 
 Phases overlap; Phase 1 (Data foundation) work may begin alongside open Phase 0 items. Account items are not a hard gate.
+
+## Data sources (decided 2026-09-26)
+
+- **Primary:** Fyers API — free, minute history from 2017-07-03, full option-chain greeks.
+- **Fallback:** NSE archives (`nsearchives.nseindia.com` bhavcopy / FO) — official, free, no API key. Used automatically when Fyers is unavailable so a broker maintenance window cannot create a gap in the paper-trading sample.
+- **Cross-check:** overlapping Fyers and NSE bars are compared; disagreements are flagged for review.
+- **Excluded:** TradingView. No official API — every client reverse-engineers its private WebSocket, anonymous access caps at 5,000 bars, and its ToS restrict automated collection. Not reproducible enough for evidence.
+- NSE's live `/api/option-chain-indices` JSON needs a cookie handshake and is ToS-restricted: occasional checks only, never the pipeline backbone.
+
+Phase 1 details live in the plan: `wiki/plans/fno/signals-plan.md`.

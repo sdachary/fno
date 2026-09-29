@@ -8,6 +8,15 @@ from fno.panel import divergence_panel, render_panel_html, write_panel
 
 CAP = 10.0
 
+# `width:` must not match the tail of `max-width:`, or a valid `60rem` reads as
+# a missing unit.
+_WIDTH = re.compile(r"(?<![-\w])width:\s*([0-9.]+)(%?)")
+
+
+def _declared_widths(html):
+    """Every CSS `width` in the document, as (value, unit) pairs."""
+    return _WIDTH.findall(html)
+
 
 def row(provenance, suggestion, action, date, reason=None, pnl=None, **extra):
     return {
@@ -130,12 +139,22 @@ class TestRenderedPage(unittest.TestCase):
         # 2 added over 3 trading days is 4x the cap, so an unclamped bar would
         # spill out of the card.
         html = render_panel_html(divergence_panel(mixed(), CAP))
-        widths = [float(w) for w in re.findall(r"width:\s*([0-9.]+)", html)]
+        widths = [float(value) for value, _ in _declared_widths(html)]
         self.assertTrue(widths)
         self.assertEqual(max(widths), 100.0)
         for width in widths:
             self.assertGreaterEqual(width, 0.0)
             self.assertLessEqual(width, 100.0)
+
+    def test_a_meter_width_carries_its_unit(self):
+        # A unitless non-zero width is invalid CSS and is dropped silently, so
+        # the meter renders empty and reads as "no override" rather than a bug.
+        html = render_panel_html(divergence_panel(mixed(), CAP))
+        widths = _declared_widths(html)
+        self.assertTrue(widths)
+        for value, unit in widths:
+            if float(value) != 0.0:
+                self.assertEqual(unit, "%", f"width {value} is missing its unit")
 
     def test_codes_are_rendered_as_words_not_identifiers(self):
         # `different_contract` on a page reads as a typo rather than a category.

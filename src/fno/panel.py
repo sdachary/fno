@@ -51,16 +51,12 @@ def divergence_panel(trades: list[dict[str, Any]], max_added_rate_pct: float) ->
     }
 
 
-def _rupees(value: float | None) -> str:
+def _signed_rupees(value: float | None) -> str:
     """Format money, or say plainly that there is no figure yet.
 
     A zero is a real result and a missing one is not, so they must not look the
     same. `None` becomes an em dash rather than a rupee zero.
     """
-    return "—" if value is None else f"₹{value:,.0f}"
-
-
-def _signed_rupees(value: float | None) -> str:
     if value is None:
         return "—"
     return f"{'+' if value >= 0 else '−'}₹{abs(value):,.0f}"
@@ -76,8 +72,12 @@ def _label(name: str) -> str:
 
 
 def _bar(ratio: float) -> str:
-    """A plain width for the CSS to colour. Clamped so a 100% rate cannot spill."""
-    return f"{min(max(ratio, 0.0), 100.0):.4f}"
+    """A width for the CSS to colour. Clamped so a 100% rate cannot spill.
+
+    The `%` is load-bearing: CSS rejects a non-zero unitless `width`, so without
+    it the declaration is dropped and the meter silently renders empty.
+    """
+    return f"{min(max(ratio, 0.0), 100.0):.4f}%"
 
 
 def render_panel_html(panel: dict[str, Any]) -> str:

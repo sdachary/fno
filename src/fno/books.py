@@ -17,8 +17,11 @@ Two invariants this module enforces, both fail-closed:
 1. Gate metrics come from the system book only. `system_metrics` is the single
    sanctioned path into `evaluate_paper`, so a blended expectancy cannot be
    passed by accident.
-2. A discretionary trade with no reason is rejected, not silently kept. "I just
-   felt like it" is exactly the row that needs explaining.
+2. Every divergence owes a reason from the closed set, not just the
+   discretionary ones. "I just felt like it" is exactly the row that needs
+   explaining, and a system row that was skipped or repriced is the one most
+   likely to go unexplained. A reason outside the set is rejected too, because
+   the tally skips unknown codes and would report the row as covered.
 
 The second invariant plus `evaluate_config_segmentation` is what makes it safe to
 learn from mistakes. Tuning conditions on the same window being validated is
@@ -54,6 +57,10 @@ DIVERGENCE = (
     "aligned_no_trade",
 )
 
+# The categories that owe a reason. `followed` and `aligned_no_trade` agreed with
+# the system, so there is nothing to explain.
+REASON_REQUIRED = ("skipped", "added", "different_contract")
+
 
 def _classify(trade: dict[str, Any]) -> str:
     """Map suggestion plus action onto one divergence category."""
@@ -79,8 +86,28 @@ def _validate(trade: dict[str, Any]) -> list[str]:
 
     if trade.get("action") == "SKIP" and trade.get("suggestion") == "NO_TRADE":
         reasons.append("cannot skip a NO_TRADE suggestion")
-    if trade.get("provenance") == "discretionary" and not trade.get("reason"):
+
+    # A reason that is not in the closed set is worse than no reason at all: it
+    # fails the tally silently, so the override looks explained in the record and
+    # absent in the audit.
+    if trade.get("reason") and trade.get("reason") not in REASONS:
+        reasons.append(f"reason must be one of {REASONS}")
+
+    # Every divergence owes a reason, not just the discretionary ones. A system
+    # row that was skipped or repriced is precisely the row the override audit
+    # has to explain, and it is the one most likely to be skipped by whoever is
+    # filling the log. Checked here rather than at tally time because a missing
+    # reason is only detectable while the row is still in hand.
+    if (
+        trade.get("provenance") not in PROVENANCES
+        or trade.get("suggestion") not in SUGGESTIONS
+        or trade.get("action") not in ACTIONS
+    ):
+        return reasons  # enums are wrong; the category is not yet meaningful
+    if trade["provenance"] == "discretionary" and not trade.get("reason"):
         reasons.append("discretionary trade requires a reason code")
+    elif not trade.get("reason") and _classify(trade) in REASON_REQUIRED:
+        reasons.append(f"{_classify(trade)} trade requires a reason code")
 
     pnl = trade.get("net_pnl_inr")
     if pnl is not None and (

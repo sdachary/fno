@@ -11,7 +11,7 @@ from fno.books import (
 )
 
 
-def system(date, action, pnl, contract="NIFTY 19500 CE", config_version="v1"):
+def system(date, action, pnl, contract="NIFTY 19500 CE", config_version="v1", reason=None):
     return {
         "date": date,
         "provenance": "system",
@@ -21,6 +21,7 @@ def system(date, action, pnl, contract="NIFTY 19500 CE", config_version="v1"):
         "system_contract": contract,
         "net_pnl_inr": pnl,
         "config_version": config_version,
+        "reason": reason,
     }
 
 
@@ -62,11 +63,45 @@ class ValidationTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("cannot skip a NO_TRADE", reasons[0])
 
-    def test_unknown_reason_code_is_not_counted(self):
-        summary = divergence_summary(
+    def test_unknown_reason_code_is_rejected(self):
+        # A reason outside the closed set is worse than none: the tally skips
+        # unknown codes, so the row would look explained in the record and
+        # missing from the audit. Reject at the row instead.
+        ok, reasons = validate_book(
             [discretionary("2026-09-02", "NO_TRADE", "TAKE", "because", 10.0)]
         )
-        self.assertEqual(sum(summary["reasons"].values()), 0)
+        self.assertFalse(ok)
+        self.assertIn("reason must be one of", reasons[0])
+
+    def test_empty_reason_reads_as_missing_not_as_a_bad_code(self):
+        trade = discretionary("2026-09-02", "NO_TRADE", "TAKE", None, -50.0)
+        trade["reason"] = ""
+        ok, reasons = validate_book([trade])
+        self.assertFalse(ok)
+        self.assertTrue(any("requires a reason code" in r for r in reasons), reasons)
+
+    def test_system_skip_owes_a_reason(self):
+        # A system row that was skipped is a divergence like any other, and it
+        # is the one most likely to be logged without explanation.
+        ok, reasons = validate_book([system("2026-09-01", "SKIP", None)])
+        self.assertFalse(ok)
+        self.assertIn("skipped trade requires a reason code", reasons[0])
+
+    def test_system_repriced_contract_owes_a_reason(self):
+        trade = system("2026-09-01", "TAKE", 10.0)
+        trade["contract"] = "NIFTY 21000 CE"
+        ok, reasons = validate_book([trade])
+        self.assertFalse(ok)
+        self.assertIn("different_contract trade requires a reason code", reasons[0])
+
+    def test_agreeing_system_rows_need_no_reason(self):
+        # Nothing to explain when the book did what the system said.
+        ok, reasons = validate_book([system("2026-09-01", "TAKE", 10.0)])
+        self.assertTrue(ok, reasons)
+        aligned = system("2026-09-02", "NONE", None)
+        aligned["suggestion"] = "NO_TRADE"
+        ok, reasons = validate_book([aligned])
+        self.assertTrue(ok, reasons)
 
     def test_non_finite_pnl_rejected(self):
         trade = system("2026-09-01", "TAKE", float("nan"))
@@ -122,8 +157,9 @@ class DivergenceTest(unittest.TestCase):
             {
                 **system("2026-09-02", "TAKE", 10.0),
                 "contract": "NIFTY 21000 CE",
+                "reason": "better_contract",
             },
-            system("2026-09-03", "SKIP", None),
+            system("2026-09-03", "SKIP", None, reason="late_entry"),
             discretionary("2026-09-04", "NO_TRADE", "TAKE", "gut_call", -10.0),
             {
                 "date": "2026-09-05",
@@ -143,7 +179,7 @@ class DivergenceTest(unittest.TestCase):
     def test_override_rate_counts_every_divergence(self):
         book = [
             system("2026-09-01", "TAKE", 10.0),
-            system("2026-09-02", "SKIP", None),
+            system("2026-09-02", "SKIP", None, reason="late_entry"),
             discretionary("2026-09-03", "NO_TRADE", "TAKE", "gut_call", -10.0),
         ]
         # 1 followed, 2 overrides => 2/3
@@ -185,7 +221,10 @@ class DisciplineTest(unittest.TestCase):
         # The flaw that split the metric: a heavy skip rate is caution, not
         # misconduct, and capping it would push the owner to take setups they
         # distrust. A book that skips 40 of 45 signals must still pass.
-        book = [system(f"2026-09-{day:02d}", "SKIP", None) for day in range(1, 41)]
+        book = [
+            system(f"2026-09-{day:02d}", "SKIP", None, reason="bad_setup")
+            for day in range(1, 41)
+        ]
         book += [system(f"2026-10-{day:02d}", "TAKE", 10.0) for day in range(1, 6)]
         summary = divergence_summary(book)
         self.assertEqual(summary["counts"]["skipped"], 40)

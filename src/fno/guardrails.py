@@ -3,6 +3,8 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
+from fno.books import system_metrics
+
 
 def load_policy(path: str | Path) -> dict[str, Any]:
     with open(path, "rb") as f:
@@ -305,6 +307,52 @@ def evaluate_paper(
         )
 
     return not reasons, reasons
+
+
+def evaluate_paper_from_books(
+    policy: dict[str, Any],
+    trades: list[dict[str, Any]],
+    *,
+    drawdown_pct: float,
+    daily_loss_pct: float,
+    risk_per_trade_pct: float,
+    failed_run_pct: float,
+    rule_violations: int,
+    regime_results: dict[str, bool],
+    rules_only_expectancy: float | None = None,
+    model_expectancy: float | None = None,
+) -> tuple[bool, list[str]]:
+    """Run the paper gate on a trade book rather than on pre-computed numbers.
+
+    `evaluate_paper` takes its evidence as bare numbers, so a caller can hand it
+    a blended expectancy and the two-book separation is quietly undone. The
+    metrics that come from the book are therefore derived here and cannot be
+    passed in at all; only the run-level facts that genuinely are not in the
+    book are supplied by the caller.
+
+    Discretionary rows are dropped by `system_metrics`, which is the point: the
+    gate judges what the rules would have done.
+    """
+    metrics = system_metrics(trades)
+    # A book with no closed system trades scores zero rather than None. Both are
+    # rejected downstream, but zero produces the reasons that explain the
+    # failure ("no closed trades", "expectancy not above zero") instead of a
+    # complaint that the number is not finite.
+    expectancy = metrics["net_expectancy"]
+    return evaluate_paper(
+        policy,
+        trading_days=metrics["trading_days"],
+        closed_trades=metrics["closed_trades"],
+        net_expectancy=expectancy if expectancy is not None else 0.0,
+        drawdown_pct=drawdown_pct,
+        daily_loss_pct=daily_loss_pct,
+        risk_per_trade_pct=risk_per_trade_pct,
+        failed_run_pct=failed_run_pct,
+        rule_violations=rule_violations,
+        regime_results=regime_results,
+        rules_only_expectancy=rules_only_expectancy,
+        model_expectancy=model_expectancy,
+    )
 
 
 def evaluate_live_approval(policy: dict[str, Any]) -> tuple[bool, list[str]]:

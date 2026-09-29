@@ -14,9 +14,10 @@ is optional extra detail.
 
 Two invariants this module enforces, both fail-closed:
 
-1. Gate metrics come from the system book only. `system_metrics` is the single
-   sanctioned path into `evaluate_paper`, so a blended expectancy cannot be
-   passed by accident.
+1. Gate metrics come from the system book only. `system_metrics` derives them
+   and `evaluate_paper_from_books` is the only entry point that takes a book, so
+   the book-derived numbers cannot be passed in by hand and a blended
+   expectancy is not reachable.
 2. Every divergence owes a reason from the closed set, not just the
    discretionary ones. "I just felt like it" is exactly the row that needs
    explaining, and a system row that was skipped or repriced is the one most
@@ -145,8 +146,9 @@ def system_book(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def system_metrics(trades: list[dict[str, Any]]) -> dict[str, Any]:
     """Build gate-ready metrics from the system book only.
 
-    This is the single sanctioned path into `evaluate_paper`. Discretionary
-    rows are excluded here, so mixing books is not reachable by accident.
+    Discretionary rows are excluded here. Reach the gate through
+    `evaluate_paper_from_books`, which takes this book's numbers rather than
+    accepting them, so mixing books is not reachable by accident.
     """
     rows = system_book(trades)
     closed = [r for r in rows if r["action"] == "TAKE" and r.get("net_pnl_inr") is not None]

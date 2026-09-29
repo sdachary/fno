@@ -204,9 +204,10 @@ single regime is a no-go.
 Every suggestion is recorded whether or not it was taken, and every owner-taken
 trade is recorded too — but they never mix.
 
-- **System book:** the only evidence the gates may judge. `books.system_metrics`
-  is the single sanctioned path into `evaluate_paper`, so a blended expectancy
-  cannot be passed by accident.
+- **System book:** the only evidence the gates may judge. Reach the gate through
+  `guardrails.evaluate_paper_from_books`, which takes the book and derives the
+  metrics itself; `evaluate_paper` accepts bare numbers, so calling it directly
+  would allow a blended expectancy to be handed in.
 - **Discretionary book:** what the owner actually did. Reported alongside the
   system book, never inside the gate math.
 

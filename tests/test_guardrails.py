@@ -5,6 +5,7 @@ from fno.guardrails import (
     check_missing_data,
     evaluate_live_approval,
     evaluate_paper,
+    evaluate_paper_from_books,
     load_policy,
     validate_policy,
 )
@@ -523,6 +524,101 @@ class TestGuardrails(unittest.TestCase):
         ok, reasons = validate_policy(policy)
         self.assertFalse(ok)
         self.assertTrue(any("rules_only_remains_candidate" in r for r in reasons))
+
+
+class TestBookSeparation(unittest.TestCase):
+    """The gate must judge the system book alone, and be unable to do otherwise."""
+
+    def _policy(self):
+        import copy
+        return {
+            "mode": {"status": "paper", "live_trading": False, "order_placement": False, "missing_data_action": "NO_TRADE"},
+            "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "long"},
+            "evidence": {"min_trading_days": 50, "min_closed_trades": 30},
+            "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
+            "capital": {"paper_capital_inr": 100000.0},
+            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.8, "max_daily_loss_stop_pct": 2.4},
+            "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
+            "discretionary": {"max_added_trade_rate_pct": 10.0},
+            "regimes": {"required": ["up", "down", "sideways"]},
+            "baseline": {"model_must_beat_rules_only_after_costs": True, "rules_only_remains_candidate_if_no_model_beats": True},
+            "live": {"default_total_loss_rupee_cap": 30000.0, "owner_approval_required": True, "missing_cap_makes_live_approval_fail_closed": True},
+        }
+
+    def _run(self, trades, model=None, rules_only=None):
+        # The gate cross-checks net_expectancy against the model, so the declared
+        # model expectancy has to be the one the system book actually earned.
+        return evaluate_paper_from_books(
+            self._policy(),
+            trades,
+            drawdown_pct=5.0,
+            daily_loss_pct=1.0,
+            risk_per_trade_pct=0.25,
+            failed_run_pct=1.0,
+            rule_violations=0,
+            regime_results={"up": True, "down": True, "sideways": True},
+            rules_only_expectancy=rules_only,
+            model_expectancy=model,
+        )
+
+    def _system(self, date, pnl):
+        return {
+            "date": date,
+            "provenance": "system",
+            "suggestion": "TAKE",
+            "action": "TAKE",
+            "contract": "NIFTY 19500 CE",
+            "system_contract": "NIFTY 19500 CE",
+            "net_pnl_inr": pnl,
+            "config_version": "v1",
+        }
+
+    def _discretionary(self, date, pnl):
+        return {
+            "date": date,
+            "provenance": "discretionary",
+            "suggestion": "NO_TRADE",
+            "action": "TAKE",
+            "contract": "NIFTY 24000 CE",
+            "system_contract": "NIFTY 19500 CE",
+            "net_pnl_inr": pnl,
+            "reason": "gut_call",
+            "config_version": "v1",
+        }
+
+    def test_a_losing_system_book_stays_losing_however_gutsy_the_owner_is(self):
+        # 60 days, 40 closed system trades, all losing. The gate must fail on
+        # expectancy, and a discretionary winner must not rescue it.
+        losing = [self._system(f"2026-01-{d:02d}", -10.0) for d in range(1, 41)]
+        for d in range(41, 61):
+            losing.append(self._system(f"2026-01-{d:02d}", -10.0))
+        ok, reasons = self._run(losing, model=-10.0, rules_only=-20.0)
+        self.assertFalse(ok)
+        self.assertTrue(any("net expectancy" in r for r in reasons), reasons)
+
+        gutsy = losing + [self._discretionary(f"2026-02-{d:02d}", 900.0) for d in range(1, 21)]
+        ok_after, reasons_after = self._run(gutsy, model=-10.0, rules_only=-20.0)
+        self.assertEqual(ok_after, ok)
+        self.assertEqual(reasons_after, reasons)
+
+    def test_discretionary_rows_do_not_inflate_the_sample_size(self):
+        # Counting them would let a 20-trade sample pass a 30-trade minimum.
+        trades = [self._system(f"2026-01-{d:02d}", 10.0) for d in range(1, 21)]
+        trades += [self._discretionary(f"2026-02-{d:02d}", 500.0) for d in range(1, 31)]
+        ok, reasons = self._run(trades, model=10.0, rules_only=5.0)
+        self.assertFalse(ok)
+        self.assertTrue(any("closed trades 20 below minimum 30" in r for r in reasons), reasons)
+
+    def test_a_clean_system_book_passes(self):
+        trades = [self._system(f"2026-01-{d:02d}", 25.0) for d in range(1, 61)]
+        ok, reasons = self._run(trades, model=25.0, rules_only=20.0)
+        self.assertTrue(ok, reasons)
+
+    def test_an_empty_book_fails_with_reasons_that_explain_why(self):
+        ok, reasons = self._run([], model=0.0, rules_only=0.0)
+        self.assertFalse(ok)
+        self.assertTrue(any("closed trades 0 below minimum" in r for r in reasons), reasons)
+        self.assertTrue(any("trading days 0 below minimum" in r for r in reasons), reasons)
 
 
 if __name__ == "__main__":

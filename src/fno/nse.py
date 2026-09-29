@@ -242,17 +242,30 @@ def classify_gaps(
     The F&O bhavcopy is absent for three unrelated reasons, and conflating them
     hides real data loss:
 
-    * ``weekend``  - Saturday or Sunday, never a trading day.
+    * ``weekend``  - Saturday or Sunday, and no index close, so no session ran.
     * ``holiday``  - a weekday with no index close either, so no session ran.
-    * ``unpublished`` - a weekday the index confirms as a session but NSE never
-      archived. The archive was discontinued after 2024-07-05, so everything
-      after that lands here and is only obtainable from the broker API.
-    * ``gap``      - a session the index has, that a retry could still recover.
+    * ``gap``      - a confirmed session that the F&O manifest never records an
+      attempt for, so a retry may still recover it.
+    * ``unpublished`` - a confirmed session that no free source can supply:
+      either dated after NSE stopped publishing, or already attempted and
+      answered 404 (NSE had a full-day outage on 2021-03-30, so a session can
+      exist with no bhavcopy even before the cutoff).
 
-    ``holiday`` and ``unpublished`` are both permanent absences, but for
-    different reasons: one needs a calendar, the other needs a data source.
+    The index archive decides holiday vs. missing, never the cutoff. The cutoff
+    alone would misfile a pre-cutoff outage as recoverable; the manifest's own
+    404 answers are what prove a session is permanently gone.
+
+    Raises ValueError without index records. With no session oracle every
+    uncollected date would look like a holiday, which would silently erase
+    real data loss, so this fails closed instead.
     """
+    if not index_records:
+        raise ValueError(
+            "classify_gaps needs index records: without the session oracle a "
+            "missing bhavcopy cannot be told apart from a holiday"
+        )
     fo_have = collected_dates(fo_records)
+    attempted = {r["date"] for r in fo_records}
     idx_have = has_session(index_records)
     out: dict[str, list[str]] = {
         "weekend": [],
@@ -268,14 +281,17 @@ def classify_gaps(
         # occasional weekend sessions (Muhurat trading), so a Saturday or Sunday
         # with a published index close is a real trading day, not a weekend.
         if key in idx_have:
-            out["gap"].append(key)
+            if day > FO_ARCHIVE_LAST_DAY or key in attempted:
+                out["unpublished"].append(key)
+            else:
+                out["gap"].append(key)
         elif day.weekday() >= 5:
             out["weekend"].append(key)
-        elif day > FO_ARCHIVE_LAST_DAY:
-            out["unpublished"].append(key)
         else:
             out["holiday"].append(key)
     return out
+
+
 
 
 def main(argv: list[str] | None = None) -> int:

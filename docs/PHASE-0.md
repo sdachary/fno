@@ -59,8 +59,30 @@ continues to the present. So:
 
 Consequence: the backtest window is fixed at 2021-01-01 to 2024-07-05, and the
 50-day paper forward test *requires* Fyers credentials. Fyers is therefore load
-bearing for anything after 2024-07-05, not merely preferred. `classify_gaps` in
-`src/fno/nse.py` sorts every uncollected date into `weekend`, `holiday`,
-`unpublished`, or recoverable `gap` so this distinction cannot be lost again.
+bearing for anything after 2024-07-05, not merely preferred.
+
+### Verified backfill classification (2026-09-26)
+
+The index close archive was pulled for the same 2,095 calendar dates and used as
+the session oracle. Every uncollected date is now accounted for:
+
+| Bucket | Count | Meaning |
+| --- | --- | --- |
+| collected | 869 | bhavcopy on disk |
+| weekend | 593 | no session, never a gap |
+| holiday | 80 | weekday, no index close, no session |
+| unpublished | 553 | confirmed session, no free source (552 post-cutoff + 2021-03-30) |
+| **gap** | **0** | **recoverable — none remain** |
+
+1,421 confirmed sessions = 869 collected + 552 post-cutoff. **Zero recoverable
+gaps**, so the 2021-01-01 to 2024-07-05 option chain is complete as a free
+source can make it. The single pre-cutoff absence is 2021-03-30, the date of
+NSE's full-day technical outage: the index close was published but no bhavcopy
+was ever filed, confirmed 404 on retry.
+
+`classify_gaps` in `src/fno/nse.py` reports `gap` only for a confirmed session the
+F&O manifest has no attempt record for, so "retryable" means never tried rather
+than "tried and failed". Without index records it raises rather than guessing,
+because otherwise every gap would look like a holiday.
 
 Phase 1 details live in the plan: `wiki/plans/fno/signals-plan.md`.

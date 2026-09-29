@@ -74,15 +74,49 @@ sub-INR-200 band
 shows high OI and volume but is far out of the money and is not where real money
 goes.
 
+## Fill and cost model
+
+A paper P&L is only evidence if the fill is realistic, so `src/fno/ledger.py`
+prices every trade through three steps rather than assuming the mid:
+
+- **You pay the ask.** A long option is bought lifted and sold into the bid, so
+  entry fills at `ask + slippage` and exit at `bid - slippage`. `slippage` is a
+  per-point rupee amount, the unit a trader can reason about, and it is a
+  required argument rather than a default of zero — a zero-slippage assumption
+  is not a simplification, it is a claim that fills are free.
+- **Charges are a full round trip**, itemised so the ledger can be checked
+  against a broker statement when the two disagree. See the breakdown above.
+- **The lot is the one in force that day**, resolved from the derived timeline
+  via `settle_on`. NIFTY was 75, then 50, then 25 across the backtest window, so
+  booking today's lot would misprice every 2022 cost by 2x. A date the timeline
+  does not cover is refused, not guessed.
+
+`max_loss_inr` is reported per trade because it is the figure the risk rules are
+supposed to bound: the premium paid plus the charges to enter and leave it. A
+long option cannot lose more than that, which is what makes it the only position
+shape the limits can price in advance. It is computed from the fill rather than
+from the INR 800 target, which is a decision and not a limit.
+
+The charge rates are the discounts defaults already documented above, not a
+broker statement. When a real account's contract notes differ, the account wins.
+
 ### Why the rupee size is held at INR 800
 
 The owner's net profit target is about INR 400 after roughly INR 50 of charges,
 from a gross target near INR 450. Charges were checked component by component:
-brokerage INR 20 x 2, STT 0.125% on the sell premium, exchange 0.035%, stamp
-0.015%, and 18% GST on the rest, which totals about INR 49. Two caveats: charges
-scale with premium, so a INR 4,000 position costs about INR 80 rather than
-INR 50, and the roughly INR 50 fixed cost is 12% of a INR 400
-profit. **Do not take a trade targeting under about INR 150 net.**
+brokerage INR 20 x 2, STT 0.125% on the sell premium only, exchange 0.035% on
+premium both sides, stamp 0.015% on the buy side only, and 18% GST on the
+charges rather than the premium, which totals INR 49.18 on an INR 800 position.
+These are implemented in `src/fno/ledger.py` and pinned by tests, so the target
+arithmetic below cannot drift away from them.
+
+The cost is much more punishing on small positions than a straight "charges
+scale with premium" would suggest, because the brokerage is flat per order and
+dominates a small trade: an INR 100 position pays INR 47.45, which is **47% of
+its turnover**; INR 800 pays INR 49.18, 6.2%; INR 4,000 pays INR 57.11, 1.4%.
+So charges do rise with size, but far more slowly than size does, and the
+roughly INR 49 on a INR 800 trade is already 12% of a INR 400 profit.
+**Do not take a trade targeting under about INR 150 net.**
 
 Against an INR 800 position, INR 450 is a 56% gain, which is ordinary for a long
 option. Against INR 200 it would be a 225% gain, which forces a far

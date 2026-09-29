@@ -1,6 +1,9 @@
+import csv
+import io
 import json
 import tempfile
 import unittest
+import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -9,11 +12,67 @@ from fno.nse import (
     append_manifest,
     classify_gaps,
     collected_dates,
+    expiry_calendar,
     fo_url,
+    implied_lot_size,
     index_url,
     load_manifest,
+    lot_size_on,
+    lot_size_timeline,
     missing_dates,
+    read_fo_rows,
 )
+
+_FO_HEADER = [
+    "INSTRUMENT",
+    "SYMBOL",
+    "EXPIRY_DT",
+    "STRIKE_PR",
+    "OPTION_TYP",
+    "OPEN",
+    "HIGH",
+    "LOW",
+    "CLOSE",
+    "SETTLE_PR",
+    "CONTRACTS",
+    "VAL_INLAKH",
+    "OPEN_INT",
+    "CHG_IN_OI",
+    "TIMESTAMP",
+]
+
+
+def _fut(symbol, expiry, close, contracts, lot):
+    """A futures row whose traded value encodes `lot`, as NSE publishes it."""
+    return {
+        "INSTRUMENT": f"{symbol}FUT",
+        "SYMBOL": symbol,
+        "EXPIRY_DT": expiry,
+        "STRIKE_PR": "0",
+        "OPTION_TYP": "XX",
+        "OPEN": str(close),
+        "HIGH": str(close),
+        "LOW": str(close),
+        "CLOSE": str(close),
+        "SETTLE_PR": str(close),
+        "CONTRACTS": str(contracts),
+        "VAL_INLAKH": str(close * contracts * lot / 100000.0),
+        "OPEN_INT": "0",
+        "CHG_IN_OI": "0",
+        "TIMESTAMP": "",
+    }
+
+
+def _write_fo(dest, day, rows, member=None):
+    dest.mkdir(parents=True, exist_ok=True)
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=_FO_HEADER, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(rows)
+    name = f"fo{day.day:02d}{['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][day.month-1]}{day.year}bhav.csv.zip"
+    with zipfile.ZipFile(dest / name, "w") as archive:
+        archive.writestr(member or f"fo{day.day:02d}{day.month:02d}{day.year}bhav.csv", buf.getvalue())
+    return dest / name
 
 
 class FoUrlTest(unittest.TestCase):
@@ -189,6 +248,175 @@ class ClassifyGapsTest(unittest.TestCase):
         )
         self.assertEqual(
             sum(len(v) for v in out.values()), 0
+        )
+
+
+class LotSizeTest(unittest.TestCase):
+    def test_lot_size_recovered_from_traded_value(self):
+        # NSE values the day at the close, so the ratio lands on the lot size.
+        rows = [_fut("NIFTY", "25-Jul-2024", 24379.4, 230381, 25)]
+        self.assertAlmostEqual(implied_lot_size(rows, "NIFTY"), 25.0, places=6)
+
+    def test_all_expiries_agree_on_the_lot_size(self):
+        rows = [
+            _fut("NIFTY", "25-Jul-2024", 24379.4, 230381, 25),
+            _fut("NIFTY", "29-Aug-2024", 24497.2, 19025, 25),
+            _fut("NIFTY", "26-Sep-2024", 24624.5, 3964, 25),
+        ]
+        self.assertAlmostEqual(implied_lot_size(rows, "NIFTY"), 25.0, places=2)
+
+    def test_option_rows_are_not_used_to_derive_lot_size(self):
+        # Option premiums are not index-level, so valuing the day at the close
+        # is far looser there; a row with a bad value must not move the answer.
+        opt = _fut("NIFTY", "25-Jul-2024", 100.0, 50000, 3)
+        opt["INSTRUMENT"] = "NIFTY25JUL202424000CE"
+        opt["OPTION_TYP"] = "CE"
+        rows = [_fut("NIFTY", "25-Jul-2024", 24379.4, 230381, 25), opt]
+        self.assertAlmostEqual(implied_lot_size(rows, "NIFTY"), 25.0, places=6)
+
+    def test_thin_volume_is_ignored(self):
+        rows = [_fut("NIFTY", "25-Jul-2024", 24379.4, 10, 3)]
+        self.assertIsNone(implied_lot_size(rows, "NIFTY"))
+
+    def test_unknown_symbol_yields_nothing(self):
+        rows = [_fut("NIFTY", "25-Jul-2024", 24379.4, 230381, 25)]
+        self.assertIsNone(implied_lot_size(rows, "FINNIFTY"))
+
+    def test_timeline_reports_the_real_revision_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            # lot 50 for four sessions, then lot 25 from 2024-04-26
+            for day in (date(2024, 4, 23), date(2024, 4, 24), date(2024, 4, 25)):
+                _write_fo(dest, day, [_fut("NIFTY", "30-May-2024", 22000, 200000, 50)])
+            for day in (date(2024, 4, 26), date(2024, 4, 29), date(2024, 4, 30)):
+                _write_fo(dest, day, [_fut("NIFTY", "30-May-2024", 22300, 200000, 25)])
+            timeline = lot_size_timeline(dest, ("NIFTY",))
+        self.assertEqual(
+            timeline,
+            [
+                {"symbol": "NIFTY", "from": "2024-04-23", "lot": 50},
+                {"symbol": "NIFTY", "from": "2024-04-26", "lot": 25},
+            ],
+        )
+
+    def test_one_bad_day_cannot_fake_a_revision(self):
+        # A single file at 30 must not create a regime, or a corrupt download
+        # would silently reprice every later option cost.
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            for day, lot in (
+                (date(2024, 4, 23), 50),
+                (date(2024, 4, 24), 50),
+                (date(2024, 4, 25), 30),
+                (date(2024, 4, 26), 50),
+                (date(2024, 4, 29), 50),
+            ):
+                _write_fo(dest, day, [_fut("NIFTY", "30-May-2024", 22000, 200000, lot)])
+            timeline = lot_size_timeline(dest, ("NIFTY",))
+        self.assertEqual(timeline, [{"symbol": "NIFTY", "from": "2024-04-23", "lot": 50}])
+
+    def test_a_lot_size_just_past_the_half_is_not_outvoted(self):
+        # Rounding the median would turn one 50.51 day into a fake lot 51; the
+        # surrounding days must decide.
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            for day, lot in (
+                (date(2024, 4, 23), 50.02),
+                (date(2024, 4, 24), 49.98),
+                (date(2024, 4, 25), 50.51),
+                (date(2024, 4, 26), 50.03),
+            ):
+                _write_fo(dest, day, [_fut("NIFTY", "30-May-2024", 22000, 200000, lot)])
+            timeline = lot_size_timeline(dest, ("NIFTY",))
+        self.assertEqual(timeline[0]["lot"], 50)
+
+    def test_lot_size_on_resolves_the_regime_in_force(self):
+        timeline = [
+            {"symbol": "NIFTY", "from": "2024-01-01", "lot": 50},
+            {"symbol": "NIFTY", "from": "2024-04-26", "lot": 25},
+        ]
+        self.assertEqual(lot_size_on(timeline, "NIFTY", date(2024, 4, 25)), 50)
+        self.assertEqual(lot_size_on(timeline, "NIFTY", date(2024, 4, 26)), 25)
+        self.assertIsNone(lot_size_on(timeline, "NIFTY", date(2023, 12, 29)))
+        self.assertIsNone(lot_size_on(timeline, "BANKNIFTY", date(2024, 5, 1)))
+
+
+class ExpiryCalendarTest(unittest.TestCase):
+    def test_expiries_and_dte_come_from_the_bhavcopy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            day = date(2024, 7, 5)
+            rows = [
+                _fut("NIFTY", "25-Jul-2024", 24379, 1000, 25),
+                _fut("NIFTY", "29-Aug-2024", 24497, 1000, 25),
+            ]
+            _write_fo(dest, day, rows)
+            out = expiry_calendar(dest, ("NIFTY",))
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["date"], "2024-07-05")
+        self.assertEqual(out[0]["expiries"], ["2024-07-25", "2024-08-29"])
+        self.assertEqual(out[0]["dte"], [20, 55])
+
+    def test_expiries_are_sorted_and_deduplicated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            day = date(2024, 7, 5)
+            rows = [
+                _fut("NIFTY", "29-Aug-2024", 24497, 1000, 25),
+                _fut("NIFTY", "25-Jul-2024", 24379, 1000, 25),
+                _fut("NIFTY", "25-Jul-2024", 24379, 900, 25),
+            ]
+            _write_fo(dest, day, rows)
+            out = expiry_calendar(dest, ("NIFTY",))
+        self.assertEqual(out[0]["expiries"], ["2024-07-25", "2024-08-29"])
+
+    def test_malformed_expiry_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            day = date(2024, 7, 5)
+            bad = _fut("NIFTY", "not-a-date", 24379, 1000, 25)
+            good = _fut("NIFTY", "25-Jul-2024", 24379, 1000, 25)
+            _write_fo(dest, day, [bad, good])
+            out = expiry_calendar(dest, ("NIFTY",))
+        self.assertEqual(out[0]["expiries"], ["2024-07-25"])
+
+
+class ReadFoRowsTest(unittest.TestCase):
+    def test_archive_member_is_found_by_position_not_name(self):
+        # NSE has shipped both cased member names; a hard-coded name breaks on
+        # whichever variant it stops using.
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            path = _write_fo(dest, date(2024, 7, 5), [_fut("NIFTY", "25-Jul-2024", 24379, 1000, 25)], member="weird_name.csv")
+            rows = read_fo_rows(path)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["SYMBOL"], "NIFTY")
+
+    def test_bom_is_stripped_so_the_header_reads_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            path = _write_fo(dest, date(2024, 7, 5), [_fut("NIFTY", "25-Jul-2024", 24379, 1000, 25)])
+            raw = path.read_bytes()
+            buf = io.BytesIO()
+            with zipfile.ZipFile(io.BytesIO(raw)) as src, zipfile.ZipFile(buf, "w") as dst:
+                for info in src.infolist():
+                    dst.writestr(info.filename, b"\xef\xbb\xbf" + src.read(info.filename))
+            path.write_bytes(buf.getvalue())
+            rows = read_fo_rows(path)
+        self.assertIn("SYMBOL", rows[0])
+
+
+    def test_calendar_is_chronological_not_glob_order(self):
+        # Filenames sort by month name, so April sorts before December. A
+        # calendar handed over in glob order is a trap for anything that walks
+        # it in order.
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            for day in (date(2021, 12, 1), date(2021, 4, 1), date(2021, 8, 2)):
+                _write_fo(dest, day, [_fut("NIFTY", "28-Jan-2022", 17000, 1000, 75)])
+            out = expiry_calendar(dest, ("NIFTY",))
+        self.assertEqual(
+            [r["date"] for r in out], ["2021-04-01", "2021-08-02", "2021-12-01"]
         )
 
 

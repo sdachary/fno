@@ -12,12 +12,16 @@ instead of being skipped.
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
+import statistics
 import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import date, timedelta
+import zipfile
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -38,6 +42,25 @@ DEFAULT_DELAY = 1.0
 # archive still returns 200 for dates through the present. So the option chain is
 # free only to 2024-07-05 and anything later needs the broker API.
 FO_ARCHIVE_LAST_DAY = date(2024, 7, 5)
+
+# Contract reference data is derived from the bhavcopy itself rather than from a
+# hand-kept list or a separate instrument master, so it stays consistent with the
+# very files the backtest reads.
+#
+# The bhavcopy publishes traded value (VAL_INLAKH, in lakhs) for every contract.
+# For a futures row that value is CLOSE * CONTRACTS * market_lot, so the lot size
+# is recoverable without any external source. It is a ratio, not an integer, and
+# the residual noise comes from NSE valuing the day at the close rather than at
+# each trade, so a day lands within ~1.5% of the true integer.
+#
+# A lot size is a step function with changes announced by circular and in force
+# for weeks, so a single day is never treated as a change: a new value has to
+# persist before it is believed. Otherwise one bad file would invent a regime
+# that silently misprices every option cost downstream.
+LOT_SNAP_PCT = 0.02
+LOT_REGIME_MIN_DAYS = 3
+# Below this, a futures row's volume makes the ratio too noisy to trust.
+LOT_MIN_VOLUME = 1000
 
 
 def fo_url(day: date) -> str:
@@ -183,6 +206,182 @@ def fetch_index_day(
         timeout=timeout,
     )
 
+def read_fo_rows(path: Path) -> list[dict[str, str]]:
+    """Read one stored bhavcopy zip into row dicts.
+
+    The archive member is read by position rather than by name: NSE has used
+    both `fo05JUL2024bhav.csv` and lowercase variants, and a hard-coded member
+    name would fail on whichever one it stopped using.
+    """
+    with zipfile.ZipFile(path) as archive:
+        body = archive.read(archive.namelist()[0])
+    return list(csv.DictReader(io.StringIO(body.decode("utf-8-sig", errors="replace"))))
+
+
+def implied_lot_size(rows: list[dict[str, str]], symbol: str) -> float | None:
+    """Recover the market lot size for `symbol` from traded value.
+
+    Uses futures only: their price is an index-level number, so valuing the day
+    at the close is accurate and the ratio resolves cleanly to the lot size.
+    Option rows are excluded because the same approximation is far looser on a
+    single premium.
+    """
+    samples: list[float] = []
+    for row in rows:
+        if row.get("SYMBOL") != symbol or "FUT" not in row.get("INSTRUMENT", ""):
+            continue
+        try:
+            close = float(row["CLOSE"])
+            volume = float(row["CONTRACTS"])
+            value = float(row["VAL_INLAKH"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if volume < LOT_MIN_VOLUME or close <= 0:
+            continue
+        samples.append(value * 100000.0 / (close * volume))
+    if not samples:
+        return None
+    return statistics.median(samples)
+
+
+def _regime_lot(values: list[float]) -> int:
+    """Snap a regime's samples to the lot size they agree on.
+
+    The mode of the rounded samples, not the rounded median: a day landing on
+    exactly 50.51 must not outvote the surrounding days at 50.
+    """
+    counts: dict[int, int] = {}
+    for value in values:
+        counts[round(value)] = counts.get(round(value), 0) + 1
+    return max(counts, key=lambda k: (counts[k], -abs(k - statistics.median(values))))
+
+
+def lot_size_timeline(
+    dest: Path, symbols: tuple[str, ...] = ("NIFTY", "BANKNIFTY")
+) -> list[dict[str, Any]]:
+    """Derive the lot-size change points for each symbol from the local archive.
+
+    Returns one record per regime start: the first date the size was in force
+    and the size itself. Days that continue a regime are not emitted.
+    """
+    by_symbol: dict[str, list[tuple[date, float]]] = {s: [] for s in symbols}
+    for path in sorted(dest.glob("fo*bhav.csv.zip")):
+        day = _fo_stamp_to_date(path.name)
+        if day is None:
+            continue
+        try:
+            rows = read_fo_rows(path)
+        except (zipfile.BadZipFile, OSError, IndexError):
+            continue
+        for symbol in symbols:
+            implied = implied_lot_size(rows, symbol)
+            if implied is not None:
+                by_symbol[symbol].append((day, implied))
+
+    timeline: list[dict[str, Any]] = []
+    for symbol in symbols:
+        samples = sorted(by_symbol[symbol])
+        if not samples:
+            continue
+        current: list[float] = []
+        pending: list[tuple[date, float]] = []
+        for day, value in samples:
+            if not current:
+                current = [value]
+                timeline.append(
+                    {"symbol": symbol, "from": day.isoformat(), "lot": _regime_lot(current)}
+                )
+                continue
+            if abs(value - statistics.median(current)) <= LOT_SNAP_PCT * statistics.median(current):
+                current.append(value)
+                pending.clear()
+                continue
+            pending.append((day, value))
+            if len(pending) < LOT_REGIME_MIN_DAYS:
+                continue
+            current = [v for _, v in pending]
+            timeline.append(
+                {
+                    "symbol": symbol,
+                    "from": pending[0][0].isoformat(),
+                    "lot": _regime_lot(current),
+                }
+            )
+            pending.clear()
+    return sorted(timeline, key=lambda r: (r["symbol"], r["from"]))
+
+
+def lot_size_on(
+    timeline: list[dict[str, Any]], symbol: str, day: date
+) -> int | None:
+    """Resolve the lot size in force for `symbol` on `day`."""
+    hits = [
+        r
+        for r in timeline
+        if r["symbol"] == symbol and date.fromisoformat(r["from"]) <= day
+    ]
+    return hits[-1]["lot"] if hits else None
+
+
+def _fo_stamp_to_date(name: str) -> date | None:
+    """Parse the `fo05Jul2024bhav` stamp out of a stored filename."""
+    stamp = name[2:11]
+    for fmt in ("%d%b%Y", "%d%b%y"):
+        try:
+            return datetime.strptime(stamp, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def expiry_calendar(
+    dest: Path, symbols: tuple[str, ...] = ("NIFTY", "BANKNIFTY")
+) -> list[dict[str, Any]]:
+    """Build the expiry calendar for each stored session.
+
+    The bhavcopy lists every live contract for the day, so the expiries traded
+    that day and their distance are read straight out of it. This is the
+    historical calendar only; expiries for sessions after the archive ends are
+    not derivable here and belong to the broker feed.
+    """
+    stamps = []
+    for path in sorted(dest.glob("fo*bhav.csv.zip")):
+        day = _fo_stamp_to_date(path.name)
+        if day is not None:
+            stamps.append((day, path))
+    out: list[dict[str, Any]] = []
+    # Chronological, not glob order: the filenames sort by month name, so
+    # "fo01Apr" precedes "fo01Dec" and the calendar would come out scrambled.
+    for day, path in sorted(stamps):
+        try:
+            rows = read_fo_rows(path)
+        except (zipfile.BadZipFile, OSError, IndexError):
+            continue
+        seen: dict[str, set[int]] = {s: set() for s in symbols}
+        for row in rows:
+            symbol = row.get("SYMBOL")
+            if symbol not in seen:
+                continue
+            try:
+                expiry = datetime.strptime(row["EXPIRY_DT"], "%d-%b-%Y").date()
+            except (KeyError, TypeError, ValueError):
+                continue
+            seen[symbol].add(expiry.toordinal())
+        for symbol in symbols:
+            expiries = sorted(date.fromordinal(o) for o in seen[symbol])
+            if not expiries:
+                continue
+            out.append(
+                {
+                    "date": day.isoformat(),
+                    "symbol": symbol,
+                    "expiries": [e.isoformat() for e in expiries],
+                    "dte": [(e - day).days for e in expiries],
+                }
+            )
+    return out
+
+
 def load_manifest(path: Path) -> list[dict[str, Any]]:
     """Read a JSONL manifest, skipping any truncated final line."""
     records: list[dict[str, Any]] = []
@@ -296,8 +495,8 @@ def classify_gaps(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Download NSE F&O bhavcopy.")
-    parser.add_argument("--start", required=True, type=date.fromisoformat)
-    parser.add_argument("--end", required=True, type=date.fromisoformat)
+    parser.add_argument("--start", type=date.fromisoformat, help="first day (fetch modes)")
+    parser.add_argument("--end", type=date.fromisoformat, help="last day (fetch modes)")
     parser.add_argument(
         "--dest", type=Path, default=Path("data/nse/fo"), help="raw archive directory"
     )
@@ -310,14 +509,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--delay", type=float, default=DEFAULT_DELAY)
     parser.add_argument(
         "--kind",
-        choices=("fo", "index"),
+        choices=("fo", "index", "lots", "expiries"),
         default="fo",
-        help="fo = option chain bhavcopy; index = index closes (session oracle)",
+        help="fo = option chain bhavcopy; index = index closes (session oracle); "
+        "lots = derive the market lot size history; expiries = expiry calendar",
+    )
+    parser.add_argument(
+        "--out", type=Path, help="write JSON here instead of stdout (lots, expiries)"
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="report gaps without downloading"
     )
     args = parser.parse_args(argv)
+
+    if args.kind in {"lots", "expiries"}:
+        result = (
+            lot_size_timeline(args.dest)
+            if args.kind == "lots"
+            else expiry_calendar(args.dest)
+        )
+        body = json.dumps(result, indent=2)
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(body + "\n", encoding="utf-8")
+            print(f"wrote {len(result)} rows to {args.out}")
+        else:
+            print(body)
+        return 0
 
     records = load_manifest(args.manifest)
 
@@ -328,6 +546,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     fetch = fetch_fo_day if args.kind == "fo" else fetch_index_day
+    if args.start is None or args.end is None:
+        parser.error("--start and --end are required to download")
     for day in daterange(args.start, args.end):
         record = fetch(day, args.dest)
         append_manifest(args.manifest, record)

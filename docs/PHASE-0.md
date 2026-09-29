@@ -86,3 +86,49 @@ than "tried and failed". Without index records it raises rather than guessing,
 because otherwise every gap would look like a holiday.
 
 Phase 1 details live in the plan: `wiki/plans/fno/signals-plan.md`.
+### Lot sizes and expiry calendar, derived from the bhavcopy (2026-09-26)
+
+The bhavcopy carries no lot-size column, so the sizes were previously taken from
+recollection. They are now **derived from the archive itself**. NSE publishes
+traded value for every row, and for a futures row that value is
+`CLOSE x CONTRACTS x market_lot`, so the lot size falls out of the file already
+on disk:
+
+```
+lot = VAL_INLAKH x 100000 / (CLOSE x CONTRACTS)
+```
+
+Futures rows only. Their price is an index-level number, so valuing the day at
+the close is accurate; on an option premium the same approximation is far
+looser. The result is a ratio rather than an integer, landing within ~1.5% of
+the true size, so a value is only believed as a change once it has persisted for
+three consecutive sessions — otherwise one corrupt download would invent a
+regime and silently reprice every option cost downstream.
+
+Run over all 869 stored days, all expiries within a day agreeing to 0.01:
+
+| Symbol | In force from | Lot size |
+| --- | --- | --- |
+| NIFTY | 2021-01-01 | 75 |
+| NIFTY | 2021-05-28 | 50 |
+| NIFTY | 2024-04-26 | 25 |
+| BANKNIFTY | 2021-01-01 | 25 |
+| BANKNIFTY | 2023-05-26 | 15 |
+
+This corrected a real error. The July 2024 liquidity analysis had assumed NIFTY
+lot 50, but the size in force from 2024-04-26 was **25**, so every NIFTY lot cost
+in that analysis was overstated by 2x. `docs/GUARDRAILS.md` has been
+recomputed. The sizing conclusion survives and in fact strengthens, because an
+INR 800 position at lot 25 buys a premium of up to INR 32, deep inside the
+liquid band.
+
+The expiry calendar is read the same way, from `EXPIRY_DT`: 869 sessions per
+symbol, every session listing its live expiries, 203 distinct NIFTY expiries over
+the window, on a 7-day weekly cadence with long-dated calendars alongside. This
+covers the backtest window only. Expiries for sessions after 2024-07-05 are not
+derivable from the archive and belong to the broker feed.
+
+```sh
+PYTHONPATH=src python3 -m fno.nse --kind lots
+PYTHONPATH=src python3 -m fno.nse --kind expiries --out data/nse/expiries.json
+```

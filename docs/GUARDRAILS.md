@@ -33,28 +33,44 @@ required before any rupee live cap or live mode can be enabled.
 ## Sizing at INR 1,00,000
 
 Paper capital is INR 1,00,000 (raised from 40,000 on 2026-09-26) and the limits
-are sized from **measured** NSE liquidity, not assumption. From the 05-Jul-2024 bhavcopy, using the contract
-sizes in force that day (NIFTY lot 50, BANKNIFTY lot 15), median daily volume
-by lot cost:
+are sized from **measured** NSE liquidity, not assumption. From the 05-Jul-2024 bhavcopy, median daily
+volume by lot cost:
 
-| Lot cost | % of 40,000 | % of 1,00,000 | NIFTY median volume | BANKNIFTY median volume |
+| Lot cost | NIFTY (lot 25) % of strikes | NIFTY median volume | BANKNIFTY (lot 15) % of strikes | BANKNIFTY median volume |
 |---|---|---|---|---|
-| INR 0-200 | 0-0.5% | 0-0.2% | 68,534 | 4,009 |
-| **INR 200-450** | **0.5-1.1%** | **0.2-0.45%** | **1,075** | **347** |
-| **INR 450-1,000** | **1.1-2.5%** | **0.45-1%** | **1,056** | **39** |
-| INR 1,000-2,000 | 2.5-5% | 1-2% | 10 (illiquid) | 492 |
-| INR 2,000+ | 5%+ | 2%+ | 0 | 0 |
+| INR 0-200 | 11.0% | **9,224** | 9.7% | **3,914** |
+| **INR 200-450** | **4.6%** | **1,033** | **3.7%** | **304** |
+| INR 450-1,000 | 5.6% | 36 | 4.6% | 44 |
+| INR 1,000-2,000 | 5.5% | 40 | 3.9% | 492 |
+| INR 2,000+ | 73.3% | 0 | 78.2% | 0 |
 
-21% of all strikes cost INR 2,000 or less per lot, so this capital is workable.
-But the liquid, tradeable band is **INR 200-1,000 per lot**, and note that band
-is expressed in **rupees, not percent**. It does not move when capital moves.
-Above INR 1,000, NIFTY volume collapses to a median 10 contracts a day.
+The lot sizes are **derived, not assumed**: NSE publishes traded value for every
+row, so the lot size is recoverable from the file itself
+(`lot = VAL_INLAKH x 100000 / (CLOSE x CONTRACTS)` on futures rows). That matters
+because an earlier version of this file assumed NIFTY lot 50 for July 2024 when
+it was actually **25**, which overstated every NIFTY lot cost by 2x. The
+derivation over the full archive gives NIFTY 75 until 2021-05-28, then 50, then
+**25 from 2024-04-26**; BANKNIFTY 25 until 2023-05-26, then 15. See
+`docs/PHASE-0.md`.
+
+With the correct lot, **26.7% of NIFTY option strikes and 21.9% of BANKNIFTY
+strikes cost INR 2,000 or less per lot**, so this capital is workable. But the
+liquid, tradeable band is **INR 0-450 per lot**, and note that band is expressed
+in **rupees, not percent**. It does not move when capital moves. Above INR 450,
+NIFTY volume collapses to a median 36-40 contracts a day, and above INR 2,000 it
+is zero.
+
+An INR 800 position at NIFTY lot 25 buys a premium of up to INR 32, which is a
+lot cost of 0-800 and sits in the two deepest bands. That is why INR 800 is
+comfortably liquid for NIFTY even though the *absolute* premium is small.
 
 Volume, not open interest, is the liquidity test. Open interest is misleading
-for a long premium: the INR 1,000-2,000 NIFTY band carries a median open
-interest of 4,150 contracts and holds a large share of the chain's OI, yet only
-60% of its strikes trade at all and the median traded volume is 10 contracts a
-day. Deep OI in a strike nobody transacts is not liquidity. The sub-INR-200 band
+for a long premium: the INR 1,000-2,000 NIFTY band holds 11.6% of the chain's
+open interest at a median of 2,800 contracts, yet only 61% of its strikes trade
+at all and the median traded volume is 40 contracts a day. The INR 450-1,000
+band is the sharper case: median OI 9,762, higher than the band above it, but
+median volume of 36. Deep OI in a strike nobody transacts is not liquidity. The
+sub-INR-200 band
 shows high OI and volume but is far out of the money and is not where real money
 goes.
 

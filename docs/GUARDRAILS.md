@@ -60,9 +60,30 @@ in **rupees, not percent**. It does not move when capital moves. Above INR 450,
 NIFTY volume collapses to a median 36-40 contracts a day, and above INR 2,000 it
 is zero.
 
-An INR 800 position at NIFTY lot 25 buys a premium of up to INR 32, which is a
-lot cost of 0-800 and sits in the two deepest bands. That is why INR 800 is
+An INR 800 position at NIFTY lot 25 buys a premium of up to **INR 30**, which is
+a lot cost of 0-750 and sits in the two deepest bands. That is why INR 800 is
 comfortably liquid for NIFTY even though the *absolute* premium is small.
+
+**The premium cap is 30, not 32, and the difference is the charges.** A ticket
+priced at exactly INR 800 (premium 32 x lot 25) has a maximum loss of **INR
+849.18**, because getting in and out costs about INR 49 more. For a long option
+the risk *is* the maximum loss — the premium plus the round trip, since it can go
+to zero — so a risk limit stated as INR 800 has to bound that, not the ticket
+cost. Sizing to the cost overshoots the limit by 6% on every trade. Under the
+correct reading the affordable premium at lot 25 is about **INR 30.04**, which
+is what `contract.max_affordable_premium` computes.
+
+The lot size in force also moves this number, and it changed three times inside
+the backtest window: the same INR 800 reaches a premium of about 15 at a lot of
+50 and about 10 at a lot of 75. So the cap is not a constant and must be resolved
+from the lot timeline for the day being traded.
+
+**Owner decision, still open (2026-09-29):** keep 0.8% and accept the INR 30
+cap, or raise the per-trade limit to about 0.85% to keep buying the INR 32
+premium. The code takes the conservative reading and bounds the maximum loss.
+The liquidity conclusion does not depend on the answer — both premiums sit
+inside the liquid band — so this changes position size, not whether the strategy
+is tradeable.
 
 Volume, not open interest, is the liquidity test. Open interest is misleading
 for a long premium: the INR 1,000-2,000 NIFTY band holds 11.6% of the chain's
@@ -146,7 +167,7 @@ streak failed the run for bad luck. The shipped set:
 
 | Limit | Value | Rupees | Absorbs |
 |---|---|---|---|
-| Risk per trade | 0.8% | 800 | one trade |
+| Risk per trade | 0.8% | 800 | one trade. Binds the **maximum loss** (premium + round trip), not the ticket cost — see the premium cap above. |
 | Daily loss stop | 2.4% | 2,400 | 3 losing trades |
 | Paper drawdown | 10% | 10,000 | 12 losing trades |
 | Total loss cap | INR 30,000 | 30,000 | kill switch, above the drawdown limit |
@@ -171,7 +192,7 @@ reasoning behind the values.
 | Gate | Value | Rationale |
 |---|---|---|
 | Maximum paper drawdown | 10 percent of paper capital | Preserves capital for continued testing. Absorbs 12 losing trades. |
-| Maximum risk per trade | 0.8 percent of paper capital | Buys into the liquid option band at this capital. |
+| Maximum risk per trade | 0.8 percent of paper capital, as maximum loss | Buys into the liquid option band at this capital. Bounding the max loss rather than the cost is what makes this limit enforceable. |
 | Maximum daily loss stop | 2.4 percent of paper capital | Caps single-day damage. Absorbs 3 losing trades. |
 
 ### Scope of each loss control

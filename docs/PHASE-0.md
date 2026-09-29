@@ -38,4 +38,29 @@ Phases overlap; Phase 1 (Data foundation) work may begin alongside open Phase 0 
 - **Excluded:** TradingView. No official API — every client reverse-engineers its private WebSocket, anonymous access caps at 5,000 bars, and its ToS restrict automated collection. Not reproducible enough for evidence.
 - NSE's live `/api/option-chain-indices` JSON needs a cookie handshake and is ToS-restricted: occasional checks only, never the pipeline backbone.
 
+### NSE F&O bhavcopy ends 2024-07-05 (verified 2026-09-26)
+
+The fallback is **not** a substitute for the broker at recent dates. Live probe:
+
+| Archive | 2024-07-05 | 2024-07-08 | 2026-09-25 |
+| --- | --- | --- | --- |
+| `fo{DD}{Mon}{YYYY}bhav.csv.zip` | 200 | **404** | **404** |
+| `ind_close_all_{DDMMYYYY}.csv` | 200 | 200 | 200 |
+
+NSE discontinued the daily F&O bhavcopy after 2024-07-05; the index close archive
+continues to the present. So:
+
+- **2021-01-01 to 2024-07-05** — 869 trading days of free option chain, enough for
+  the backtest. This range is complete: the fetcher touched all 2,095 calendar
+  dates in 2021-01-01 to 2026-09-26 and collected every session the archive
+  offers.
+- **2024-07-08 onward** — ~560 trading days of option chain exist nowhere free.
+  The broker API is the only source.
+
+Consequence: the backtest window is fixed at 2021-01-01 to 2024-07-05, and the
+50-day paper forward test *requires* Fyers credentials. Fyers is therefore load
+bearing for anything after 2024-07-05, not merely preferred. `classify_gaps` in
+`src/fno/nse.py` sorts every uncollected date into `weekend`, `holiday`,
+`unpublished`, or recoverable `gap` so this distinction cannot be lost again.
+
 Phase 1 details live in the plan: `wiki/plans/fno/signals-plan.md`.

@@ -50,10 +50,13 @@ But the liquid, tradeable band is **INR 200-1,000 per lot**, and note that band
 is expressed in **rupees, not percent**. It does not move when capital moves.
 Above INR 1,000, NIFTY volume collapses to a median 10 contracts a day.
 
-Volume, not open interest, is the liquidity test. The sub-INR-200 band shows
-very high open interest and volume but is far out of the money and is not where
-real money goes; the INR 1,000-2,000 NIFTY band holds 84%+ open interest yet
-trades a median of 10 contracts a day.
+Volume, not open interest, is the liquidity test. Open interest is misleading
+for a long premium: the INR 1,000-2,000 NIFTY band carries a median open
+interest of 4,150 contracts and holds a large share of the chain's OI, yet only
+60% of its strikes trade at all and the median traded volume is 10 contracts a
+day. Deep OI in a strike nobody transacts is not liquidity. The sub-INR-200 band
+shows high OI and volume but is far out of the money and is not where real money
+goes.
 
 ### Why the rupee size is held at INR 800
 
@@ -102,10 +105,10 @@ streak failed the run for bad luck. The shipped set:
 losses or the drawdown fewer than 10, so this cannot silently recur.
 
 Note that 30 closed trades at INR 400 net is INR 12,000, or +12% on INR 1,00,000
-in roughly two months (it was +30% at the earlier 40,000 capital). That is an
-aspiration, not a gate: the go/no-go gate
-stays "net expectancy strictly greater than zero" so the strategy is never
-tuned to hit a number.
+over the 50-trading-day observation window (roughly 10 weeks, not two months; it
+was +30% at the earlier 40,000 capital). That is an aspiration, not a gate: the
+go/no-go gate stays "net expectancy strictly greater than zero" so the strategy is
+never tuned to hit a number.
 
 ## Risk limits
 

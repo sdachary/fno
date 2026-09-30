@@ -1,0 +1,85 @@
+name: fno
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 06:20 UTC, after the 18:20 IST close and well clear of NSE's publication.
+    # Deliberately not :00 — every scheduled job in the world fires then, and the
+    # index file is occasionally a few minutes late as the archive settles.
+    - cron: "20 6 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fno-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test
+        run: PYTHONPATH=src python -m unittest discover -s tests -q
+
+  daily:
+    # Only on the schedule or a manual trigger: a push to main should not publish
+    # a page, because the page is a dated session report, not a build artifact.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # The archive is gitignored — 869 option-chain zips and 1,420 index files is
+      # not something to commit. The index feed is still published live, so the
+      # runner rebuilds what it needs and the cache stops it refetching history
+      # every morning.
+      - name: Restore index archive
+        uses: actions/cache@v4
+        with:
+          path: data/nse/index
+          key: nse-index-${{ github.run_id }}
+          restore-keys: nse-index-
+
+      - name: Fetch index history
+        # 200 calendar days is comfortably more than the 60 sessions the features
+        # need, so a cold cache still reaches a computable session on day one.
+        run: |
+          PYTHONPATH=src python -m fno.nse --kind index --dest data/nse/index \
+            --manifest data/nse/manifest.jsonl \
+            --start "$(date -u -d '200 days ago' +%Y-%m-%d)" \
+            --end "$(date -u +%Y-%m-%d)"
+
+      - name: Run the daily job
+        run: python scripts/daily_job.py --fetch
+
+      - name: Keep the page as an artifact
+        # Uploaded whether or not a deploy is configured, so a failure to publish
+        # is never also a loss of the day's output.
+        uses: actions/upload-artifact@v4
+        with:
+          name: fno-page
+          path: public/
+          retention-days: 30
+
+      - name: Deploy to Cloudflare Pages
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy public --project-name=fno --branch=main
+
+      - name: Report an unconfigured deploy
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' }}
+        run: echo "::notice::Cloudflare secrets absent — page built and archived, not published."

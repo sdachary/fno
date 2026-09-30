@@ -125,6 +125,19 @@ def contract_card(outcome: dict[str, Any] | NoViableContract) -> dict[str, Any]:
     }
 
 
+def undecided_card(refusal: str) -> dict[str, Any]:
+    """The state where the inputs never arrived, so no decision was possible.
+
+    Distinct from the no-trade state on purpose. A no-trade means the system had
+    a chain, priced the risk, and declined — declining is a result. An undecided
+    day means there was nothing to judge, and rendering it as "declined on risk
+    grounds" would credit the system with discipline it never exercised. It also
+    carries no rejection counts, because no candidate was examined; a count here
+    would be a number nobody measured.
+    """
+    return {"state": "undecided", "refusal": refusal, "no_trade_note": NO_TRADE_NOTE}
+
+
 def ledger_card(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Build the ledger from `ledger.settle` rows.
 
@@ -284,6 +297,14 @@ def _bar(ratio: float) -> str:
 
 def _contract_body(card: dict[str, Any]) -> str:
     """The contract card, or the No-trade state with the reason it declined."""
+    if card["state"] == "undecided":
+        return f"""<section class="card">
+  <h2>Undecided</h2>
+  <p class="fig">{html.escape(card['refusal'])}</p>
+  <p class="note">No candidate was examined, so nothing was rejected and no
+  expectancy exists for this session.</p>
+</section>"""
+
     if card["state"] == "no_trade":
         reasons = "".join(
             f"<tr><th scope=\"row\">{_label(code)}</th>"

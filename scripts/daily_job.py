@@ -1,0 +1,349 @@
+"""The daily job: decide today's setup, then render the page Cloudflare serves.
+
+This is the one command GitHub Actions runs on a schedule. It is a single file
+with a single entry point, because the alternative — a framework with plugins, a
+database and a scheduler — buys nothing here and hides the two facts that
+matter: what the system decided, and whether that decision can be trusted.
+
+Three things this job will not do, each because doing it silently is worse than
+failing loudly:
+
+- **It will not emit a trade without a real option chain.** NSE discontinued the
+  F&O bhavcopy after 2024-07-05, so on any later day the honest output is a
+  NO_TRADE naming the missing feed. A job that filled the gap with a synthesised
+  quote would report a number nobody could act on.
+- **It will not report a number it does not have.** An empty book has no
+  expectancy and the page renders a dash. A ledger with no closed trade is empty,
+  because this job only ever opens: settling a fill against itself would invent a
+  P&L that no exit produced.
+- **It will not place an order.** There is no order path in this repository, and
+  `guardrails.validate_policy` refuses to start unless the shipped policy is
+  paper-only. That check runs before anything else, so a mistyped policy stops
+  the job rather than the reverse.
+
+Exit codes are the contract with Actions: 0 published, 1 refused to publish, 2
+nothing could be decided. Publishing a page that says "I could not decide" is
+worse than not publishing, so that case is separate rather than folded into
+either of the others.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import sys
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+
+from fno import books, contract, features, gates, guardrails, ledger, nse  # noqa: E402
+from fno.backtest import nifty_call_candidates  # noqa: E402
+from fno.panel import (  # noqa: E402
+    contract_card,
+    divergence_panel,
+    ledger_card,
+    model_comparison,
+    undecided_card,
+    write_page,
+)
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+FO_DEST = ROOT / "data/nse/fo"
+INDEX_DEST = ROOT / "data/nse/index"
+LOTS_PATH = ROOT / "data/nse/derived/lot_timeline.json"
+MANIFEST = ROOT / "data/nse/manifest.jsonl"
+BOOK_PATH = ROOT / "data/paper/book.jsonl"
+OUT_DIR = ROOT / "public"
+
+# The last day the free option chain exists, verified live: 05-Jul-2024 returns
+# 200 from NSE and every later date returns 404, while the index feed still
+# returns 200 to the present. Named so the page can say which feed ran out rather
+# than reporting a generic failure.
+FO_FEED_LAST_DAY = date(2024, 7, 5)
+
+# Assumptions, not policy. None of these live in `config/policy.toml` because the
+# owner has not set them; they are collected here so a reader can see every number
+# this job invents in one place, and so Phase 3's report and this page cannot
+# quietly disagree about what "a trade" meant.
+TARGET_INR = 200.0  # matches the Phase 3 report; 450 is structurally unreachable
+STOP_PCT = 0.03  # experimental, from the stop-sensitivity sweep
+SLIPPAGE_INR = 0.5  # per premium point
+MIN_INDEX_BARS = 60  # below this ATR% and RSI are not meaningful
+
+# The refusal codes this job can produce. `books.reason` is a closed divergence
+# set and none of these belong in it: that field answers "why did the owner
+# differ from the system", which is not what a gate refusal means. Gate codes go
+# in their own field so the two never get conflated.
+REFUSAL_LABELS = {
+    "no_index_data": "no index archive to read features from",
+    "insufficient_history": f"fewer than {MIN_INDEX_BARS} index sessions of history",
+    "option_chain_unavailable": (
+        f"NSE discontinued the F&O bhavcopy after {FO_FEED_LAST_DAY:%d-%b-%Y}; "
+        "live quotes need the Fyers feed, which is still unverified"
+    ),
+    "option_chain_not_yet_published": "NSE has not published this session's chain yet",
+    "no_call_candidates": "no NIFTY call in the DTE band is liquid enough to consider",
+    "no_viable_contract": "no candidate fits inside the risk budget after charges",
+}
+
+
+def load_toml(path: pathlib.Path) -> dict[str, Any]:
+    import tomllib
+
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def fo_chain(day: date) -> list[dict[str, Any]] | None:
+    """The day's NIFTY call chain, or None when the feed has none for that day.
+
+    Found by globbing rather than by rebuilding the filename, so a differently
+    cased archive file is still found instead of being reported as a missing feed.
+    """
+    for path in sorted(FO_DEST.glob(f"fo*{day.year}bhav.csv.zip")):
+        if nse._fo_stamp_to_date(path.name) == day:
+            try:
+                return nifty_call_candidates(nse.read_fo_rows(path), day)
+            except (KeyError, IndexError, ValueError):
+                return None
+    return None
+
+
+def lot_size(symbol: str, day: date) -> int:
+    """The lot size in force on `day`, from the derived timeline or the NSE rule."""
+    if LOTS_PATH.exists():
+        rows = json.loads(LOTS_PATH.read_text(encoding="utf-8"))
+        resolved = nse.lot_size_on(rows, symbol, day)
+        if resolved is not None:
+            return resolved
+    # The archive stops in 2024 so the timeline cannot cover a later session.
+    # NSE's own lot for NIFTY is a published rule, not an inference from data.
+    return 75 if day >= date(2025, 11, 20) else 25
+
+
+def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
+    """Evaluate one session into one book row plus the reason it was refused.
+
+    The order is fixed and load-bearing: the gate decides whether there is a
+    setup, the selector decides whether there is an affordable contract, and
+    nothing is priced until both have said yes. A refusal records its own code so
+    a NO_TRADE can be told apart from a broken pipeline.
+    """
+    capital = float(policy["capital"]["paper_capital_inr"])
+    risk_inr = capital * float(policy["risk"]["max_risk_per_trade_pct"]) / 100.0
+    symbol = "NIFTY"
+
+    row: dict[str, Any] = {
+        "date": day.isoformat(),
+        "provenance": "system",
+        "suggestion": "NO_TRADE",
+        "action": "NONE",
+        "config_version": conditions["config_version"],
+        "net_pnl_inr": None,
+    }
+
+    bars = [b for b in nse.read_index_bars(INDEX_DEST) if b["date"] <= day.isoformat()]
+    if not bars:
+        return {"refused": "no_index_data", "book": [row], "card": no_trade_card("no_index_data")}
+    if len(bars) < MIN_INDEX_BARS:
+        return {
+            "refused": "insufficient_history",
+            "book": [row],
+            "card": no_trade_card("insufficient_history"),
+        }
+
+    chain = fo_chain(day)
+    if chain is None:
+        # Named precisely: this is a missing feed, not a gate refusal and not a
+        # failed download, and the two need different fixes.
+        code = (
+            "option_chain_unavailable"
+            if day > FO_FEED_LAST_DAY
+            else "option_chain_not_yet_published"
+        )
+        return {"refused": code, "book": [row], "card": no_trade_card(code)}
+
+    chain = [c for c in chain if conditions["dte_min"] <= c["dte"] <= conditions["dte_max"]]
+
+    # Every feature in `features` is an exponential or Wilder smoothing, so the
+    # window grows from the start of the archive rather than sliding: a fixed
+    # length would change the indicator's own parameters with the window's start.
+    computed = features.compute(bars, day=day, expiry=date.fromisoformat(chain[0]["expiry"]))
+    try:
+        gates.evaluate_or_raise(computed, conditions)
+    except gates.NoTrade as refusal:
+        row["gate_code"] = refusal.reason
+        return {
+            "refused": refusal.reason,
+            "book": [row],
+            "card": no_trade_card(refusal.reason, detail=refusal.detail),
+        }
+
+    if not chain:
+        return {
+            "refused": "no_call_candidates",
+            "book": [row],
+            "card": no_trade_card("no_call_candidates"),
+        }
+
+    try:
+        chosen = contract.select_contract(
+            chain,
+            lot=lot_size(symbol, day),
+            risk_inr=risk_inr,
+            slippage=SLIPPAGE_INR,
+            target_inr=TARGET_INR,
+            stop_pct=STOP_PCT,
+            min_volume=nse.LOT_MIN_VOLUME,
+        )
+    except contract.NoViableContract as refusal:
+        return {
+            "refused": "no_viable_contract",
+            "book": [row],
+            "card": contract_card(refusal),
+        }
+
+    row.update(
+        {
+            "suggestion": "TAKE",
+            "action": "TAKE",
+            # Both fields, because the book classifies divergence by comparing
+            # them: `contract` is what was taken, `system_contract` is what was
+            # suggested. A paper run takes exactly the suggested contract, so the
+            # pair is equal and the row classifies as followed rather than as an
+            # unexplained contract mismatch.
+            "system_contract": chosen["contract"],
+            "contract": chosen["contract"],
+            "entry_fill": chosen["entry_fill"],
+            "lot": chosen["lot"],
+            "stop_loss_inr": chosen["stop_loss_inr"],
+            "target_inr": TARGET_INR,
+            "max_loss_inr": chosen["max_loss_inr"],
+            "required_move_pct": chosen["required_move_pct"],
+        }
+    )
+    return {"refused": None, "book": [row], "card": contract_card(chosen), "capital": capital}
+
+
+# Refusals where no candidate was ever examined. The page must not present these
+# as a decision, so they render as "undecided" rather than as a no-trade. The
+# distinction matters more than it looks: these are the days after the free feed
+# ended, and a no-trade card would credit the system with discipline it never
+# exercised.
+UNDECIDED = ("no_index_data", "insufficient_history", "option_chain_unavailable",
+             "option_chain_not_yet_published")
+
+
+def no_trade_card(code: str, detail: str = "") -> dict[str, Any]:
+    """The card for a refused session, routed by what actually refused it.
+
+    A missing feed goes through `panel.undecided_card` because no candidate
+    existed to reject. Everything else went through the selector's own
+    `NoViableContract`, which is what the type means: a filter emptied a
+    non-empty set. Built here rather than taught to `panel` because choosing
+    between two of its cards is the job's judgement, not the renderer's.
+    """
+    if code in UNDECIDED:
+        return undecided_card(REFUSAL_LABELS.get(code, code))
+    return contract_card(contract.NoViableContract({code: 1}))
+
+
+def read_book() -> list[dict[str, Any]]:
+    if not BOOK_PATH.exists():
+        return []
+    return [
+        json.loads(line)
+        for line in BOOK_PATH.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def run(day: date, out: pathlib.Path) -> int:
+    policy = load_toml(ROOT / "config/policy.toml")
+    conditions = load_toml(ROOT / "config/conditions.toml")
+
+    ok, reasons = guardrails.validate_policy(policy)
+    if not ok:
+        print("REFUSING TO PUBLISH: " + "; ".join(reasons), file=sys.stderr)
+        return 1
+
+    outcome = decide(day, conditions, policy)
+    if outcome["refused"] in ("no_index_data", "insufficient_history"):
+        # Nothing to render that would not be a lie. Not the same as a refusal to
+        # publish, which is what the policy check above returns.
+        print(f"NOTHING TO PUBLISH: {REFUSAL_LABELS[outcome['refused']]}", file=sys.stderr)
+        return 2
+
+    prior = [r for r in read_book() if r["date"] != day.isoformat()]
+    book = prior + outcome["book"]
+    ok, problems = books.validate_book(book)
+    if not ok:
+        print("REFUSING TO PUBLISH an invalid book: " + "; ".join(problems), file=sys.stderr)
+        return 1
+
+    # This job only opens, never closes, so there are no settled rows to price.
+    # An empty ledger is the true state; settling a fill against itself would
+    # invent a P&L no exit ever produced.
+    closed = [r for r in book if r.get("net_pnl_inr") is not None]
+    page = {
+        "panel": divergence_panel(
+            book, float(policy["discretionary"]["max_added_trade_rate_pct"])
+        ),
+        "contract": outcome["card"],
+        "ledger": ledger_card([ledger.settle(**r["settled"]) for r in closed]),
+        "model": model_comparison(None),
+    }
+    written = write_page(page, out / "index.html")
+
+    BOOK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    BOOK_PATH.write_text(
+        "".join(json.dumps(r, sort_keys=True) + "\n" for r in book), encoding="utf-8"
+    )
+
+    metrics = books.system_metrics(book)
+    print(f"wrote {written}")
+    print(f"session    {day}")
+    print(f"decision   {row_verdict(outcome)}")
+    print(f"book       {len(book)} rows over {metrics['trading_days']} days")
+    print(
+        "expectancy none yet - no closed trade has an expectancy"
+        if metrics["net_expectancy"] is None
+        else f"expectancy INR {metrics['net_expectancy']:.2f} over {metrics['closed_trades']} closed"
+    )
+    return 0
+
+
+def row_verdict(outcome: dict[str, Any]) -> str:
+    code = outcome["refused"]
+    if code is None:
+        chosen = outcome["book"][0]
+        return f"TAKE {chosen['system_contract']} @ {chosen['entry_fill']:.2f}"
+    # "Undecided" rather than NO_TRADE when the inputs never arrived, so the log
+    # agrees with the page and neither implies the system declined.
+    return f"{'UNDECIDED' if code in UNDECIDED else 'NO_TRADE'} ({code})"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="fno daily job")
+    parser.add_argument("--day", type=date.fromisoformat, help="session date (default: today UTC)")
+    parser.add_argument(
+        "--fetch", action="store_true", help="download the session's feeds first, best effort"
+    )
+    parser.add_argument("--out", type=pathlib.Path, default=OUT_DIR)
+    args = parser.parse_args(argv)
+
+    day = args.day or datetime.now(timezone.utc).date()
+    if args.fetch:
+        for fetch, dest in ((nse.fetch_fo_day, FO_DEST), (nse.fetch_index_day, INDEX_DEST)):
+            try:
+                record = fetch(day, dest)
+                nse.append_manifest(MANIFEST, record)
+                print(f"{record['date']} {fetch.__name__}: {record['status']}")
+            except Exception as exc:  # the network may fail; the decision may not
+                print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)
+    return run(day, args.out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

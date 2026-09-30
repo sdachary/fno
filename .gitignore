@@ -19,6 +19,10 @@ build/
 **/output/
 **/logs/
 
+# The daily job's rendered page. Build output, not source: Actions publishes it
+# from the artifact, so committing it would only create a second copy to drift.
+public/
+
 .idea/
 .vscode/
 *.swp

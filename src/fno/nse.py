@@ -104,6 +104,30 @@ _MONTHS = {
 _MONTHS_TITLE = {n: m.title() for n, m in _MONTHS.items()}
 
 
+def read_index_bars(dest: Path) -> list[dict[str, Any]]:
+    """The continuous Nifty 50 OHLCV series, de-duplicated across yearly files.
+
+    The files are yearly and each one re-lists the whole index table, so the same
+    date can appear in several; the dict keeps the last write per date, which is
+    a re-statement of the same numbers rather than a different reading.
+    """
+    seen: dict[date, dict[str, float]] = {}
+    for path in sorted(dest.glob("ind_close_all_*.csv")):
+        with path.open(encoding="utf-8-sig") as handle:
+            for row in csv.DictReader(handle):
+                if row.get("Index Name") != "Nifty 50":
+                    continue
+                day = datetime.strptime(row["Index Date"], "%d-%m-%Y").date()
+                seen[day] = {
+                    "open": float(row["Open Index Value"]),
+                    "high": float(row["High Index Value"]),
+                    "low": float(row["Low Index Value"]),
+                    "close": float(row["Closing Index Value"]),
+                    "volume": float(row["Volume"]),
+                }
+    return [{"date": day.isoformat(), **bars} for day, bars in sorted(seen.items())]
+
+
 def daterange(start: date, end: date) -> Iterator[date]:
     """Yield every calendar date from `start` to `end` inclusive."""
     if end < start:
@@ -539,6 +563,11 @@ def main(argv: list[str] | None = None) -> int:
 
     records = load_manifest(args.manifest)
 
+    # The date check comes before both branches: `--dry-run` reports gaps in a
+    # range, so it needs the range as much as a download does.
+    if args.start is None or args.end is None:
+        parser.error("--start and --end are required, with or without --dry-run")
+
     if args.dry_run:
         gaps = missing_dates(args.start, args.end, records)
         print(f"collected {len(collected_dates(records))} dates")
@@ -546,8 +575,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     fetch = fetch_fo_day if args.kind == "fo" else fetch_index_day
-    if args.start is None or args.end is None:
-        parser.error("--start and --end are required to download")
     for day in daterange(args.start, args.end):
         record = fetch(day, args.dest)
         append_manifest(args.manifest, record)

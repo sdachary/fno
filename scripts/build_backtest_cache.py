@@ -14,7 +14,6 @@ derived data, not evidence: `derivation` records the archive it came from, and
 from __future__ import annotations
 
 import argparse
-import csv
 import pathlib
 import pickle
 import sys
@@ -48,28 +47,6 @@ FIELDS = (
 )
 
 
-def index_bars(dest: pathlib.Path) -> list[dict[str, Any]]:
-    """The continuous Nifty 50 OHLCV series, de-duplicated across yearly files."""
-    seen: dict[Any, dict[str, float]] = {}
-    for path in sorted(dest.glob("ind_close_all_*.csv")):
-        with path.open() as handle:
-            for row in csv.DictReader(handle):
-                if row.get("Index Name") != "Nifty 50":
-                    continue
-                day = datetime.strptime(row["Index Date"], "%d-%m-%Y").date()
-                seen[day] = {
-                    "open": float(row["Open Index Value"]),
-                    "high": float(row["High Index Value"]),
-                    "low": float(row["Low Index Value"]),
-                    "close": float(row["Closing Index Value"]),
-                    "volume": float(row["Volume"]),
-                }
-    return [
-        {"date": day.isoformat(), **bars}
-        for day, bars in sorted(seen.items())
-    ]
-
-
 def build(dest: pathlib.Path, symbol: str = "NIFTY") -> dict[str, Any]:
     """Every session shared by the index series and the bhavcopy.
 
@@ -77,7 +54,7 @@ def build(dest: pathlib.Path, symbol: str = "NIFTY") -> dict[str, Any]:
     produce features, and a day with an index bar but no chain has nothing to
     trade, so including either would report coverage the archive does not have.
     """
-    bars = index_bars(dest / "index")
+    bars = nse.read_index_bars(dest / "index")
     fo = {
         nse._fo_stamp_to_date(path.name): path
         for path in sorted((dest / "fo").glob("fo*bhav.csv.zip"))

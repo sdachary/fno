@@ -39,9 +39,28 @@ LOT_25 = [{"symbol": "NIFTY", "from": "2020-01-01", "lot": 25}]
 # so the accounting tests do not each pay for an archive read.
 _CACHE = None
 
+# The archive is gitignored - 869 option-chain zips and 1,420 index files is not
+# something to commit - so a fresh CI checkout has none of it. These tests read
+# real bars on purpose (a synthetic ramp has RSI 100 and only exercises the
+# refusal path), which means without the archive they fail rather than skip.
+#
+# So the archive-dependent tests are skipped explicitly when it is absent. The
+# alternative, fetching it during CI, would add minutes to every push to run
+# tests a local checkout already covers; the schedule job still runs the full
+# suite against a fetched archive.
+NEEDS_ARCHIVE = unittest.skipUnless(
+    (pathlib.Path(__file__).resolve().parents[1] / "data/nse/derived/backtest_sessions.pkl").exists(),
+    "archive not present (gitignored; run scripts/build_backtest_cache.py)",
+)
+
 
 def real_window(offset=40, length=150):
     """A real Nifty 50 window that passes the starter gate.
+
+    Raises `unittest.SkipTest` when the archive is absent, because most classes
+    in this file reach the archive through `session()` rather than calling this
+    directly. Guarding here covers them all, and a test that skips loudly is
+    better than one that fails on an empty directory.
 
     Real bars, not a synthetic ramp. The first version of this file used a
     straight rising line, and it was refused by `rsi_max` on all ten sessions
@@ -53,7 +72,12 @@ def real_window(offset=40, length=150):
     if _CACHE is None:
         import build_backtest_cache as cache_builder
 
-        _CACHE = cache_builder.load()
+        try:
+            _CACHE = cache_builder.load()
+        except FileNotFoundError:
+            raise unittest.SkipTest(
+                "archive not present (gitignored; run scripts/build_backtest_cache.py)"
+            ) from None
     bars = _CACHE["bars"][offset : offset + length]
     return [
         {k: b[k] for k in ("open", "high", "low", "close", "volume")} for b in bars
@@ -117,6 +141,7 @@ def run(sessions, **kwargs):
     return backtest.run_backtest(sessions=sessions, **defaults)
 
 
+@NEEDS_ARCHIVE
 class TestFeatureParity(unittest.TestCase):
     """The plan's hard prerequisite: the backtest does not reimplement features."""
 
@@ -350,6 +375,7 @@ class TestSpreadSweep(unittest.TestCase):
             self.assertIn("net_pnl_inr", row)
 
 
+@NEEDS_ARCHIVE
 class TestSplit(unittest.TestCase):
     def test_windows_are_contiguous_and_cover_the_archive(self):
         # 2021-01-01, not 2021-01-04: that is the first shared FO/index session
@@ -411,6 +437,7 @@ class TestDteWindow(unittest.TestCase):
         self.assertEqual(result["refusals"].get("no_expiry_in_window"), 1)
 
 
+@NEEDS_ARCHIVE
 class TestControls(unittest.TestCase):
     def test_random_entry_control_actually_trades(self):
         """A control that gets refused by the gate it is meant to replace measures nothing."""

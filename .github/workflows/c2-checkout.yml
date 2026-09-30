@@ -1,7 +1,0 @@
-name: c2-checkout
-on: [push]
-jobs:
-  t:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4

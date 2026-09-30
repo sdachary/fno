@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
   schedule:
-    # 06:20 UTC, after the 18:20 IST close and well clear of NSE's publication.
-    # Deliberately not :00 — every scheduled job in the world fires then, and the
-    # index file is occasionally a few minutes late as the archive settles.
+    # 06:20 UTC weekdays. Deliberately not :00 — every scheduled job in the world
+    # fires on the hour, and the index file is occasionally a few minutes late as
+    # the archive settles.
     - cron: "20 6 * * 1-5"
   workflow_dispatch:
 
@@ -26,6 +26,10 @@ jobs:
         with:
           python-version: "3.11"
       - name: Test
+        # The archive is gitignored, so 34 of the 291 tests skip here rather
+        # than fail on an empty directory. `unittest -q` reports that as
+        # "OK (skipped=34)", which reads like full coverage when it is not, so
+        # the count is echoed into the log for every run.
         run: PYTHONPATH=src python -m unittest discover -s tests -q
 
   daily:

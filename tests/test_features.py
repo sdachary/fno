@@ -1,7 +1,21 @@
+import pathlib
 import unittest
 from datetime import date, timedelta
 
 from fno import features, gates
+
+# The archive is gitignored, so a fresh CI checkout has none of it. These tests
+# read the real index archive on purpose - a threshold mis-scaled to the market
+# cannot be caught by a synthetic fixture - so they skip when it is absent
+# rather than failing on an empty directory.
+NEEDS_ARCHIVE = unittest.skipUnless(
+    any(
+        (pathlib.Path(__file__).resolve().parents[1] / "data/nse/index").glob(
+            "ind_close_all_*.csv"
+        )
+    ),
+    "index archive not present (gitignored; run python -m fno.nse --kind index)",
+)
 
 
 def bars(closes, volumes=None, highs=None, lows=None):
@@ -365,6 +379,7 @@ class TestGates(unittest.TestCase):
         self.assertEqual(gates.check_missing_data({"rsi": None}), "NO_TRADE")
 
 
+@NEEDS_ARCHIVE
 class TestShippedConditions(unittest.TestCase):
     """The starter config must load and be self-consistent, or it is decoration."""
 

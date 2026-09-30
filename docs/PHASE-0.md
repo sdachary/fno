@@ -119,7 +119,7 @@ This corrected a real error. The July 2024 liquidity analysis had assumed NIFTY
 lot 50, but the size in force from 2024-04-26 was **25**, so every NIFTY lot cost
 in that analysis was overstated by 2x. `docs/GUARDRAILS.md` has been
 recomputed. The sizing conclusion survives and in fact strengthens, because an
-INR 800 position at lot 25 buys a premium of up to INR 32, deep inside the
+INR 850 position at lot 25 buys a premium of up to INR 31.53, deep inside the
 liquid band.
 
 The expiry calendar is read the same way, from `EXPIRY_DT`: 869 sessions per

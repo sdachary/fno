@@ -7,9 +7,13 @@ that difference is the reason this module exists.
 A position costing exactly the INR 800 limit has a maximum loss of INR 849.18,
 because the round trip costs about INR 49 more on top of the premium. So sizing
 to the ticket cost overshoots the stated limit by 6% on every trade. This module
-sizes so the maximum loss fits the limit, which lowers the affordable premium
-from INR 32 to about INR 30 on a NIFTY lot of 25. The owner should know that
-rather than discover it as a rule violation later.
+sizes so the maximum loss fits the limit, which is what `max_affordable_premium`
+solves for. The owner should know that rather than discover it as a rule
+violation later: at the current 0.85% / INR 850 limit the affordable premium on a
+NIFTY lot of 25 is INR 32.03 with no slippage and INR 31.53 with 0.5 of slippage
+charged. Slippage is why the second number is the one to plan against - it is
+asserted to be free by defaulting it to zero, which is the assumption that makes
+a paper backtest lie.
 
 Two other choices are made here rather than left to the caller, because both come
 from evidence already in this repo:

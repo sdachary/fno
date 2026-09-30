@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 
+from fno.contract import max_affordable_premium
 from fno.guardrails import (
     check_missing_data,
     evaluate_live_approval,
@@ -9,6 +10,38 @@ from fno.guardrails import (
     load_policy,
     validate_policy,
 )
+
+POLICY_PATH = Path(__file__).resolve().parent.parent / "config" / "policy.toml"
+
+
+class TestPolicySizeIsWhatTheContractSelectorBuys(unittest.TestCase):
+    """The risk limit and the selector must describe the same trade.
+
+    `policy.toml` states a percentage and the selector takes rupees, so nothing
+    in the code connects them. The two can drift apart silently - the policy
+    would still validate and the selector would still work, while the page
+    would quote a risk nobody is actually authorising.
+    """
+
+    def test_the_shipped_policy_validates(self):
+        ok, reasons = validate_policy(load_policy(POLICY_PATH))
+        self.assertTrue(ok, reasons)
+
+    def test_the_policy_risk_is_what_the_selector_bounds_the_premium_by(self):
+        policy = load_policy(POLICY_PATH)
+        risk_inr = policy["capital"]["paper_capital_inr"] * policy["risk"]["max_risk_per_trade_pct"] / 100
+        self.assertAlmostEqual(risk_inr, 850.0)
+        premium = max_affordable_premium(risk_inr, 25, slippage=0.5)
+        # The premium one can actually buy at the current NIFTY lot, with
+        # slippage charged. This is the number the docs have to quote, and it is
+        # lower than the zero-slippage figure because slippage is a real cost.
+        self.assertAlmostEqual(premium, 31.53, places=2)
+        # One paisa more than the affordable premium must breach the limit, so
+        # the two figures are consistent rather than merely close.
+        from fno.ledger import settle
+
+        over = settle(entry_ask=premium + 0.01, exit_bid=premium + 0.01, lot=25, slippage=0.5)
+        self.assertGreater(over["max_loss_inr"], risk_inr)
 
 
 class TestGuardrails(unittest.TestCase):
@@ -21,7 +54,7 @@ class TestGuardrails(unittest.TestCase):
             "evidence": {"min_trading_days": 50, "min_closed_trades": 30},
             "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
             "capital": {"paper_capital_inr": 100000.0},
-            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.8, "max_daily_loss_stop_pct": 2.4},
+            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.85, "max_daily_loss_stop_pct": 2.55},
             "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
             "discretionary": {"max_added_trade_rate_pct": 10.0},
             "regimes": {"required": ["up", "down", "sideways"]},
@@ -447,31 +480,55 @@ class TestGuardrails(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("live execution does not exist in this repository", reasons)
 
-    def test_limits_absorb_three_daily_and_twelve_drawdown_losses(self):
-        # Rupee sizing (800/2400/10000) is held fixed while capital doubled, so
-        # the percentages fall to 0.8/2.4/10 and the loss counts are preserved.
-        # assertAlmostEqual, not assertEqual: 2.4/0.8 is 2.9999999999999996.
+    def test_limits_absorb_three_daily_losses_and_enough_drawdown(self):
+        # Rupee sizing (850/2550/10000) is held near-fixed while capital
+        # doubled, so the percentages fall to 0.85/2.55/10.
+        # assertAlmostEqual, not assertEqual: these ratios are not exact in
+        # binary floating point (2.4/0.8 was 2.9999999999999996).
+        #
+        # Raising per-trade risk to 0.85% cost the drawdown limit about 0.7 of
+        # a loss of headroom - it absorbed 12.5 losses at 0.8% and absorbs 11.76
+        # now. It stays well above the floor of 10 that validate_policy enforces,
+        # which is the point worth pinning: the ratio is a real consequence of
+        # the change, not a rounding detail.
         policy = self._policy()
         risk = policy["risk"]
         self.assertAlmostEqual(
             risk["max_daily_loss_stop_pct"] / risk["max_risk_per_trade_pct"], 3.0
         )
         self.assertAlmostEqual(
-            risk["max_paper_drawdown_pct"] / risk["max_risk_per_trade_pct"], 12.5
+            risk["max_paper_drawdown_pct"] / risk["max_risk_per_trade_pct"], 11.764705882352942
+        )
+        self.assertGreaterEqual(
+            risk["max_paper_drawdown_pct"] / risk["max_risk_per_trade_pct"], 10.0
         )
 
-    def test_rupee_sizing_is_unchanged_by_the_capital_raise(self):
-        # The point of the raise: a liquid lot costs INR 200-1,000 whatever the
-        # capital, so per-trade rupees must NOT scale with capital.
+    def test_rupee_sizing_is_near_fixed_while_capital_doubled(self):
+        # The point of the capital raise: a liquid lot costs INR 200-1,000
+        # whatever the capital, so per-trade rupees must NOT scale with capital.
+        # They are held deliberately near the Set B amounts; the 0.8 -> 0.85
+        # move (800 -> 850) is an owner decision about position size, not a
+        # consequence of capital.
         policy = self._policy()
         base = policy["capital"]["paper_capital_inr"]
-        self.assertEqual(base * policy["risk"]["max_risk_per_trade_pct"] / 100, 800.0)
-        self.assertEqual(
-            base * policy["risk"]["max_daily_loss_stop_pct"] / 100, 2400.0
+        # assertAlmostEqual because the rupee amounts are exact in decimal but
+        # not in binary floating point: 100000 * 2.55 / 100 is 2550.0 while
+        # 0.0255 * 100000 is 2549.9999999999995.
+        self.assertAlmostEqual(base * policy["risk"]["max_risk_per_trade_pct"] / 100, 850.0)
+        self.assertAlmostEqual(base * policy["risk"]["max_daily_loss_stop_pct"] / 100, 2550.0)
+        self.assertAlmostEqual(base * policy["risk"]["max_paper_drawdown_pct"] / 100, 10000.0)
+
+    def test_raising_per_trade_risk_alone_would_shrink_the_daily_stop(self):
+        # The guardrail that forced the daily stop to move with the per-trade
+        # risk. 0.85% risk with a 2.4% daily stop absorbs only 2.8 losses, so an
+        # ordinary two-and-a-bit-loss day would have halted one trade early.
+        # Without this the set would validate but mean something different.
+        policy = self._policy(
+            overrides={"risk": {"max_risk_per_trade_pct": 0.85, "max_daily_loss_stop_pct": 2.4}}
         )
-        self.assertEqual(
-            base * policy["risk"]["max_paper_drawdown_pct"] / 100, 10000.0
-        )
+        ok, reasons = validate_policy(policy)
+        self.assertFalse(ok)
+        self.assertTrue(any("daily loss stop absorbs" in r for r in reasons), reasons)
 
     def test_exact_three_loss_daily_stop_is_not_rejected_by_float_error(self):
         policy = self._policy(
@@ -537,7 +594,7 @@ class TestBookSeparation(unittest.TestCase):
             "evidence": {"min_trading_days": 50, "min_closed_trades": 30},
             "expectancy": {"net_min_inr": 0.0, "net_strictly_greater_than": True},
             "capital": {"paper_capital_inr": 100000.0},
-            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.8, "max_daily_loss_stop_pct": 2.4},
+            "risk": {"max_paper_drawdown_pct": 10.0, "max_risk_per_trade_pct": 0.85, "max_daily_loss_stop_pct": 2.55},
             "reliability": {"max_missed_or_failed_runs_pct": 2.0, "max_rule_violations": 0},
             "discretionary": {"max_added_trade_rate_pct": 10.0},
             "regimes": {"required": ["up", "down", "sideways"]},

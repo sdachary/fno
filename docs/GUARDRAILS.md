@@ -60,30 +60,45 @@ in **rupees, not percent**. It does not move when capital moves. Above INR 450,
 NIFTY volume collapses to a median 36-40 contracts a day, and above INR 2,000 it
 is zero.
 
-An INR 800 position at NIFTY lot 25 buys a premium of up to **INR 30**, which is
-a lot cost of 0-750 and sits in the two deepest bands. That is why INR 800 is
+An INR 850 position at NIFTY lot 25 buys a premium of up to **INR 31.53**, which is
+a lot cost of 0-790 and sits in the two deepest bands. That is why the position is
 comfortably liquid for NIFTY even though the *absolute* premium is small.
 
-**The premium cap is 30, not 32, and the difference is the charges.** A ticket
-priced at exactly INR 800 (premium 32 x lot 25) has a maximum loss of **INR
-849.18**, because getting in and out costs about INR 49 more. For a long option
-the risk *is* the maximum loss — the premium plus the round trip, since it can go
-to zero — so a risk limit stated as INR 800 has to bound that, not the ticket
-cost. Sizing to the cost overshoots the limit by 6% on every trade. Under the
-correct reading the affordable premium at lot 25 is about **INR 30.04**, which
-is what `contract.max_affordable_premium` computes.
+**The risk limit bounds the MAXIMUM LOSS, not the ticket cost, and the difference
+is the charges.** A ticket priced at exactly INR 800 (premium 32 x lot 25) has a
+maximum loss of **INR 849.18**, because getting in and out costs about INR 49 more.
+For a long option the risk *is* the maximum loss — the premium plus the round trip,
+since it can go to zero — so a risk limit stated as INR 800 has to bound that, not
+the ticket cost. Sizing to the cost overshoots the limit by 6% on every trade.
+`contract.max_affordable_premium` solves for the real number rather than deriving
+it, so it stays correct if the charge rates change.
+
+| Per-trade risk | Premium at lot 25, no slippage | with 0.5 slippage |
+|---|---|---|
+| INR 800 (0.80%) | 30.04 | 29.54 |
+| **INR 850 (0.85%)** | **32.03** | **31.53** |
 
 The lot size in force also moves this number, and it changed three times inside
-the backtest window: the same INR 800 reaches a premium of about 15 at a lot of
-50 and about 10 at a lot of 75. So the cap is not a constant and must be resolved
+the backtest window: the same INR 850 reaches a premium of about 15.52 at a lot
+of 50 and 10.18 at a lot of 75. So the cap is not a constant and must be resolved
 from the lot timeline for the day being traded.
 
-**Owner decision, still open (2026-09-29):** keep 0.8% and accept the INR 30
-cap, or raise the per-trade limit to about 0.85% to keep buying the INR 32
-premium. The code takes the conservative reading and bounds the maximum loss.
-The liquidity conclusion does not depend on the answer — both premiums sit
-inside the liquid band — so this changes position size, not whether the strategy
-is tradeable.
+**Owner decision, taken (2026-09-30): raise the per-trade limit to 0.85% (INR
+850).** Note the earlier framing of this choice was slightly wrong: it was
+described as "raise to 0.85% to keep buying the INR 32 premium", but the INR 32
+figure came from a **zero-slippage** calculation. `ledger.settle` requires
+`slippage` to be passed precisely because defaulting it to zero asserts fills are
+free, so the honest figure at 0.85% is **INR 31.53**. A premium of exactly INR
+32.00 would need INR 861.67 of risk (0.8617%). The gap is 47 paise and both
+premiums sit inside the same liquid band, so it changes position size, not
+whether the strategy is tradeable.
+
+The daily loss stop had to move with it: 2.4% of 1,00,000 against a 0.85% per-trade
+risk absorbs only 2.8 losses, so the day would have halted one trade earlier than
+intended. It is now **2.55% (INR 2,550)**, which is exactly 3 losses. The 10%
+drawdown limit needed no change — it absorbs 11.76 losses at the new per-trade
+risk, down from 12.5, comfortably above the floor of 10 that `validate_policy`
+enforces. That ratio check is why the three numbers cannot drift apart silently.
 
 Volume, not open interest, is the liquidity test. Open interest is misleading
 for a long premium: the INR 1,000-2,000 NIFTY band holds 11.6% of the chain's
@@ -121,13 +136,13 @@ from the INR 800 target, which is a decision and not a limit.
 The charge rates are the discounts defaults already documented above, not a
 broker statement. When a real account's contract notes differ, the account wins.
 
-### Why the rupee size is held at INR 800
+### Why the rupee size is held near INR 850
 
 The owner's net profit target is about INR 400 after roughly INR 50 of charges,
 from a gross target near INR 450. Charges were checked component by component:
 brokerage INR 20 x 2, STT 0.125% on the sell premium only, exchange 0.035% on
 premium both sides, stamp 0.015% on the buy side only, and 18% GST on the
-charges rather than the premium, which totals INR 49.18 on an INR 800 position.
+charges rather than the premium, which totals about INR 49 on an INR 850 position.
 These are implemented in `src/fno/ledger.py` and pinned by tests, so the target
 arithmetic below cannot drift away from them.
 
@@ -136,10 +151,10 @@ scale with premium" would suggest, because the brokerage is flat per order and
 dominates a small trade: an INR 100 position pays INR 47.45, which is **47% of
 its turnover**; INR 800 pays INR 49.18, 6.2%; INR 4,000 pays INR 57.11, 1.4%.
 So charges do rise with size, but far more slowly than size does, and the
-roughly INR 49 on a INR 800 trade is already 12% of a INR 400 profit.
+roughly INR 49 on a INR 850 trade is already 12% of a INR 400 profit.
 **Do not take a trade targeting under about INR 150 net.**
 
-Against an INR 800 position, INR 450 is a 56% gain, which is ordinary for a long
+Against an INR 850 position, INR 450 is a 53% gain, which is ordinary for a long
 option. Against INR 200 it would be a 225% gain, which forces a far
 out-of-the-money strike that must rise 2.25x. That is a lottery ticket, not a
 system.
@@ -147,16 +162,19 @@ system.
 **This is why raising capital from 40,000 to 1,00,000 lowered the percentages
 instead of raising the rupee size.** At 2% of 1,00,000 the position would be
 INR 2,000, squarely in the illiquid band, so the strategy would have become
-untradeable to buy a bigger position. The per-trade amount stays INR 800 and
+untradeable to buy a bigger position. The per-trade amount stays near INR 850 and
 the percentages fall to match:
 
 | Capital | Per trade | Daily stop | Drawdown |
 |---|---|---|---|
 | INR 40,000 | 2% = 800 | 6% = 2,400 | 25% = 10,000 |
-| **INR 1,00,000** | **0.8% = 800** | **2.4% = 2,400** | **10% = 10,000** |
+| INR 1,00,000 | 0.8% = 800 | 2.4% = 2,400 | 10% = 10,000 |
+| **INR 1,00,000 (owner, 2026-09-30)** | **0.85% = 850** | **2.55% = 2,550** | **10% = 10,000** |
 
 Same strategy, same economics, same INR 450 target. The extra capital buys
 drawdown runway before the gates fail the run, not a more aggressive strategy.
+The last row is the per-trade raise the owner took; the drawdown column is
+unchanged, and the daily stop moved only to keep absorbing three losses.
 
 ### The three limits are tied together
 
@@ -168,7 +186,7 @@ streak failed the run for bad luck. The shipped set:
 | Limit | Value | Rupees | Absorbs |
 |---|---|---|---|
 | Risk per trade | 0.8% | 800 | one trade. Binds the **maximum loss** (premium + round trip), not the ticket cost — see the premium cap above. |
-| Daily loss stop | 2.4% | 2,400 | 3 losing trades |
+| Daily loss stop | 2.55% | 2,550 | 3 losing trades |
 | Paper drawdown | 10% | 10,000 | 12 losing trades |
 | Total loss cap | INR 30,000 | 30,000 | kill switch, above the drawdown limit |
 
@@ -193,7 +211,7 @@ reasoning behind the values.
 |---|---|---|
 | Maximum paper drawdown | 10 percent of paper capital | Preserves capital for continued testing. Absorbs 12 losing trades. |
 | Maximum risk per trade | 0.8 percent of paper capital, as maximum loss | Buys into the liquid option band at this capital. Bounding the max loss rather than the cost is what makes this limit enforceable. |
-| Maximum daily loss stop | 2.4 percent of paper capital | Caps single-day damage. Absorbs 3 losing trades. |
+| Maximum daily loss stop | 2.55 percent of paper capital | Caps single-day damage. Absorbs 3 losing trades. |
 
 ### Scope of each loss control
 

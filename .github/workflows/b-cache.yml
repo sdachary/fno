@@ -1,0 +1,13 @@
+name: b-cache
+on: [push]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: data/nse/index
+          key: nse-index-${{ github.run_id }}
+          restore-keys: nse-index-

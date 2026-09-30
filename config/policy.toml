@@ -57,9 +57,12 @@ paper_capital_inr = 100000.0
 # 10. validate_policy refuses a set where the ratios fall below those counts, so
 # raising one number in isolation cannot quietly shrink the others.
 #
-# Loss counts are preserved: the daily stop still absorbs 3 losing trades and
-# the drawdown 12, which is what keeps a routine streak from failing a run for
-# bad luck.
+# Loss counts: the daily stop absorbs exactly 3 losing trades, which is what
+# keeps a routine streak from failing a run for bad luck. The drawdown no longer
+# absorbs a whole 12 - at 11.8 it takes the cap in the middle of the twelfth
+# loss, so the 10% ceiling now binds slightly before twelve trades do. It still
+# has comfortable headroom above its floor of 10, which is the count that must
+# not be crossed.
 max_paper_drawdown_pct = 10.0
 max_risk_per_trade_pct = 0.85
 max_daily_loss_stop_pct = 2.55

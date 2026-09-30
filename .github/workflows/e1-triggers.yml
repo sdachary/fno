@@ -1,0 +1,17 @@
+name: e1
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "20 6 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fno-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

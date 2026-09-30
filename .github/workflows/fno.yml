@@ -78,7 +78,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy public --project-name=fno --branch=main
+          command: pages deploy public --project-name=fno-signals --branch=main
 
       - name: Report an unconfigured deploy
         if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' }}

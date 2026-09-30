@@ -38,6 +38,10 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
+    env:
+      # See the note on the deploy step: secrets are unreadable from a step
+      # `if:`, so the presence test happens once here.
+      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -84,8 +88,14 @@ jobs:
       #
       # `npx --yes` because the action was also installing wrangler with npx and
       # prompting; being explicit keeps the runner non-interactive.
+      #
+      # The gate reads `env`, not `secrets`. A step-level `if:` cannot reference
+      # the secrets context - GitHub rejects the whole workflow at parse time,
+      # which is how the publisher spent a week failing with zero jobs and no
+      # error. Booting the token into the job environment and testing that is
+      # the supported form.
       - name: Deploy to Cloudflare Pages
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        if: env.HAS_TOKEN == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -94,5 +104,5 @@ jobs:
             --project-name=fno-signals --branch=main
 
       - name: Report an unconfigured deploy
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' }}
+        if: env.HAS_TOKEN != 'true'
         run: echo "::notice::Cloudflare secrets absent — page built and archived, not published."

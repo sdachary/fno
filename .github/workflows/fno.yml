@@ -4,10 +4,11 @@ on:
   push:
     branches: [main]
   schedule:
-    # 06:20 UTC weekdays. Deliberately not :00 — every scheduled job in the world
-    # fires on the hour, and the index file is occasionally a few minutes late as
-    # the archive settles.
-    - cron: "20 6 * * 1-5"
+    # 14:20 UTC = 19:50 IST. NSE publishes the bhavcopy after the 15:30 close and
+    # the file is occasionally a few minutes late as the archive settles, so an
+    # earlier slot reads an incomplete day and reports UNDECIDED for the wrong
+    # reason. Deliberately not on the hour — every scheduled job fires at :00.
+    - cron: "20 14 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -59,6 +60,21 @@ jobs:
           key: nse-index-${{ github.run_id }}
           restore-keys: nse-index-
 
+      # The ledger is the one piece of state that cannot be rebuilt. Every other
+      # input is a market file the archive republishes; the paper book is what we
+      # decided and what it cost, and it lives under gitignored `data/` so each
+      # fresh runner would otherwise start the account from zero every morning
+      # and report "no trades recorded" on a live account.
+      #
+      # Same save-once-per-run shape as the index cache: unique key, prefix
+      # restore, so each run banks the state it inherited plus today's row.
+      - name: Restore the paper ledger
+        uses: actions/cache@v4
+        with:
+          path: data/paper/book.jsonl
+          key: fno-paper-${{ github.run_id }}
+          restore-keys: fno-paper-
+
       - name: Fetch index history
         # 200 calendar days is comfortably more than the 60 sessions the features
         # need, so a cold cache still reaches a computable session on day one.
@@ -69,11 +85,23 @@ jobs:
             --end "$(date -u +%Y-%m-%d)"
 
       - name: Run the daily job
-        run: python scripts/daily_job.py --fetch
+        id: daily
+        # exit 2 is the script's own "nothing to publish" verdict: a holiday, or
+        # the session's file not yet in the archive. That is a correct outcome,
+        # not a broken workflow, so it must not turn the whole run red — and the
+        # deploy below is skipped because there is no page to publish.
+        run: |
+          python scripts/daily_job.py --fetch; rc=$?
+          if [ "$rc" -gt 2 ]; then exit "$rc"; fi
+          if [ "$rc" -eq 2 ]; then
+            echo "::notice::Nothing to publish — no complete session in the archive."
+          fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
       - name: Keep the page as an artifact
         # Uploaded whether or not a deploy is configured, so a failure to publish
         # is never also a loss of the day's output.
+        if: steps.daily.outputs.published == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: fno-page
@@ -95,7 +123,7 @@ jobs:
       # error. Booting the token into the job environment and testing that is
       # the supported form.
       - name: Deploy to Cloudflare Pages
-        if: env.HAS_TOKEN == 'true'
+        if: steps.daily.outputs.published == 'true' && env.HAS_TOKEN == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -104,5 +132,5 @@ jobs:
             --project-name=fno-signals --branch=main
 
       - name: Report an unconfigured deploy
-        if: env.HAS_TOKEN != 'true'
+        if: steps.daily.outputs.published == 'true' && env.HAS_TOKEN != 'true'
         run: echo "::notice::Cloudflare secrets absent — page built and archived, not published."

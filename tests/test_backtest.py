@@ -11,7 +11,7 @@ is what breaks them.
 import pathlib
 import sys
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
@@ -280,6 +280,208 @@ class TestNoLookahead(unittest.TestCase):
         result = run([session(self.DAY, next_rows=[neither])])
         taken = [t for t in result["trades"] if t["action"] == "TAKE"]
         self.assertEqual(taken[0]["exit_reason"], "hold_close")
+
+
+class TestMultiDayHold(unittest.TestCase):
+    """The 'hold longer' experiment: a position spanning more than one session.
+
+    `book()` builds sessions whose `next_rows` is the following session's `rows`,
+    the way `build_backtest_cache` assembles them. The older `session()` helper
+    lets the two diverge, and a hold reads `rows` directly — so a fixture that
+    set only `next_rows` was describing a market where the contract's own bar
+    disagreed with what the previous day claimed it would be, and the engine
+    correctly exited on a stop that fixture had never intended.
+    """
+
+    DAY = date(2024, 7, 1)
+    # Measured, not guessed. The selector sizes at lot 25 and the entry fills at
+    # open + half-spread + slippage, so an entry on a 15.0 open lands at 16.5 and
+    # the levels are 16.5 * 0.97 = 16.005 and 16.5 + 200/25 = 24.5. The first
+    # version of these fixtures assumed a 12.5 entry, which put the stop at
+    # 12.125 and made every "quiet" bar a stop — the engine was right and the
+    # fixture was describing a different trade.
+    QUIET = dict(CHAIN_ROW, OPEN="15.0", HIGH="19.0", LOW="16.5", CLOSE="18.0")
+    TARGET = dict(CHAIN_ROW, OPEN="18.0", HIGH="26.0", LOW="18.0", CLOSE="25.0")
+    STOP = dict(CHAIN_ROW, OPEN="18.0", HIGH="19.0", LOW="14.0", CLOSE="15.0")
+    BOTH = dict(CHAIN_ROW, OPEN="15.0", HIGH="99.0", LOW="9.0", CLOSE="50.0")
+
+    def book(self, *bars, first=date(2024, 7, 1)):
+        """`bars[0]` is the signal day; entry is at `bars[1]`'s open."""
+        days = [first + timedelta(days=i) for i in range(len(bars))]
+        return [
+            {
+                "date": days[i],
+                "index": real_window(),
+                "rows": [b],
+                "next_rows": [bars[i + 1]] if i + 1 < len(bars) else [b],
+            }
+            for i, b in enumerate(bars)
+        ]
+
+    def first_take(self, result):
+        takes = [t for t in result["trades"] if t["suggestion"] == "TAKE"]
+        self.assertTrue(takes, "no trade was taken; the fixture failed the gate")
+        return takes[0]
+
+    def test_a_position_survives_a_session_that_touches_neither_level(self):
+        """The whole experiment: a quiet bar does not end the hold.
+
+        If this closed on the first bar the hold never happened, and a green
+        suite would be reporting that "hold longer" is byte-identical to "hold
+        one day" — the one result that would make the comparison meaningless.
+        """
+        result = run(
+            self.book(CHAIN_ROW, self.QUIET, self.QUIET), max_hold_sessions=2
+        )
+        taken = self.first_take(result)
+        self.assertEqual(taken["exit_reason"], "horizon_close")
+        self.assertEqual(taken["hold_sessions"], 2)
+        self.assertIsNotNone(taken["net_pnl_inr"])
+
+    def test_a_target_on_a_later_session_is_kept_rather_than_left_on_the_table(self):
+        """The mechanism that could make holding longer pay.
+
+        The entry session is quiet; the session after it reaches the target. Under
+        the daily hold the position was already closed before the target existed.
+        """
+        result = run(
+            self.book(CHAIN_ROW, self.QUIET, self.TARGET), max_hold_sessions=2
+        )
+        taken = self.first_take(result)
+        self.assertEqual(taken["exit_reason"], "target")
+        self.assertGreater(taken["net_pnl_inr"], 0.0)
+
+    def test_the_same_book_closes_at_the_quiet_close_under_the_daily_hold(self):
+        """The comparison the experiment rests on, on identical data.
+
+        Same sessions, same entry, same levels — only the horizon differs. This
+        is the whole claim: the longer hold keeps an exit open that the daily
+        one gives up. If the two agreed, holding longer would have changed
+        nothing and the Phase 3 rejection would stand unchanged.
+        """
+        sessions = self.book(CHAIN_ROW, self.QUIET, self.TARGET)
+        daily = self.first_take(run(sessions))
+        held = self.first_take(run(sessions, max_hold_sessions=2))
+        self.assertEqual(daily["exit_reason"], "hold_close")
+        self.assertEqual(held["exit_reason"], "target")
+        self.assertGreater(held["net_pnl_inr"], daily["net_pnl_inr"])
+
+    def test_a_stop_on_a_later_session_still_stops_the_position(self):
+        """Holding longer must not mean tolerating a loss to reach the target."""
+        result = run(
+            self.book(CHAIN_ROW, self.QUIET, self.STOP), max_hold_sessions=2
+        )
+        taken = self.first_take(result)
+        self.assertEqual(taken["exit_reason"], "stop")
+        self.assertLess(taken["net_pnl_inr"], 0.0)
+
+    def test_stop_wins_over_target_on_a_later_session_too(self):
+        """The pessimistic order has to survive being wrapped in a loop."""
+        result = run(self.book(CHAIN_ROW, self.BOTH), max_hold_sessions=4)
+        taken = self.first_take(result)
+        self.assertEqual(taken["exit_reason"], "stop")
+        self.assertLess(taken["net_pnl_inr"], 0.0)
+
+    def test_the_hold_blocks_a_second_entry_and_is_booked_as_held(self):
+        """One position at a time, and the held days stay in the book.
+
+        The risk budget is sized per trade, so a second entry taken while the
+        first is open risks twice the limit the policy authorises. And the held
+        days must be rows: a book missing them divides by a shorter trading year
+        than the one it traded, overstating selectivity.
+        """
+        result = run(
+            self.book(CHAIN_ROW, self.QUIET, self.QUIET, self.QUIET),
+            max_hold_sessions=3,
+        )
+        takes = [t for t in result["trades"] if t["suggestion"] == "TAKE"]
+        self.assertEqual(len(takes), 1)
+        holds = [t for t in result["trades"] if t["action"] == "HOLD"]
+        self.assertEqual(len(holds), 3)
+        for row in holds:
+            # A day in the market is not a day the gate refused.
+            self.assertIsNone(row.get("no_trade_reason"))
+        self.assertEqual(result["metrics"]["trading_days"], 4)
+
+    def test_a_held_session_is_excluded_from_the_refusal_counts(self):
+        """`refusals` counts gate decisions. A hold is not one."""
+        result = run(
+            self.book(CHAIN_ROW, self.QUIET, self.QUIET, self.QUIET),
+            max_hold_sessions=3,
+        )
+        self.assertEqual(sum(result["refusals"].values()), 0)
+
+    def test_an_open_position_at_the_end_of_the_archive_books_no_pnl(self):
+        """Running out of data is not a result.
+
+        The archive ends while the hold is still open. Booking the last observed
+        price as an exit would invent a close the market never made, and would
+        make the final trade's expectancy depend on where the archive stops.
+        """
+        result = run(self.book(CHAIN_ROW, self.QUIET), max_hold_sessions=6)
+        open_rows = [
+            t
+            for t in result["trades"]
+            if t["suggestion"] == "TAKE" and t["exit_reason"] == "open"
+        ]
+        self.assertEqual(len(open_rows), 1)
+        self.assertIsNone(open_rows[0]["net_pnl_inr"])
+        self.assertEqual(result["metrics"]["closed_trades"], 0)
+        self.assertIsNone(result["metrics"]["net_expectancy"])
+
+    def test_the_hold_cannot_outlive_the_contract(self):
+        """A hold stops at expiry even when a later bar would have paid.
+
+        `CHAIN_ROW` expires 20-Jul-2024. The signal is 17-Jul so DTE is 3 and
+        the gate admits it — a signal on 19-Jul would be refused by `dte_min`, and
+        the first version of this test started there, so it failed on the gate
+        rather than on anything about the hold. The bar after the expiry clears
+        the target, which is precisely the mistake being pinned: an option that
+        has expired cannot be sold into a rally, and a walk without an expiry cap
+        would book that target as though it had.
+        """
+        result = run(
+            self.book(*[CHAIN_ROW] + [self.QUIET] * 3 + [self.TARGET], first=date(2024, 7, 17)),
+            max_hold_sessions=4,
+        )
+        taken = self.first_take(result)
+        self.assertEqual(taken["exit_reason"], "expiry_close")
+        self.assertIsNotNone(taken["net_pnl_inr"])
+        self.assertLess(taken["exit_premium"], 24.5)
+
+    def test_a_longer_horizon_is_not_safely_better(self):
+        """The asymmetry, stated as a test so nobody assumes the opposite.
+
+        More sessions on the clock means more bars on which the stop is live, so
+        a longer hold can lose more than a shorter one on identical data. That is
+        the actual cost of "hold longer" and it is why the horizon is a swept
+        parameter rather than "as long as possible".
+        """
+        sessions = self.book(
+            CHAIN_ROW, self.QUIET, self.QUIET, self.STOP, self.QUIET
+        )
+        short = self.first_take(run(sessions, max_hold_sessions=2))
+        long = self.first_take(run(sessions, max_hold_sessions=4))
+        self.assertEqual(short["exit_reason"], "horizon_close")
+        self.assertEqual(long["exit_reason"], "stop")
+        self.assertLess(long["net_pnl_inr"], short["net_pnl_inr"])
+
+    def test_a_one_session_hold_settles_identically_to_the_daily_engine(self):
+        """`max_hold_sessions=1` must reproduce the rejected Phase 3 baseline.
+
+        Without this the walk could drift from `_exit_for` and every "holding
+        longer helps" claim would be measured against a baseline nobody re-ran.
+        The two call the same event by different names — `hold_close` and
+        `horizon_close` are both "neither level was reached, take the close" — so
+        the assertion is on the settled numbers, which are what the comparison
+        actually rests on.
+        """
+        sessions = self.book(CHAIN_ROW, self.QUIET, self.TARGET)
+        daily = self.first_take(run(sessions))
+        one = self.first_take(run(sessions, max_hold_sessions=1))
+        self.assertEqual(one["exit_premium"], daily["exit_premium"])
+        self.assertEqual(one["net_pnl_inr"], daily["net_pnl_inr"])
+        self.assertEqual(one["charges_inr"], daily["charges_inr"])
 
 
 class TestCosts(unittest.TestCase):

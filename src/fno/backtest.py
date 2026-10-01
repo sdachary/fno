@@ -202,6 +202,7 @@ def run_backtest(
     min_volume: int = nse.LOT_MIN_VOLUME,
     symbol: str = "NIFTY",
     bypass_gate: bool = False,
+    max_hold_sessions: int = 1,
 ) -> dict[str, Any]:
     """Walk the archive day by day and return the system book plus metrics.
 
@@ -219,9 +220,26 @@ def run_backtest(
     sizing, affordability, the entry gap check and every exit rule still apply,
     so the control isolates the gate's contribution instead of also discarding
     the risk management that any honest book would keep.
+
+    `max_hold_sessions` is the length of the experiment, not a detail. At 1 the
+    position closes on the session after entry and this reproduces the rejected
+    Phase 3 result exactly, which is the only way the longer hold can be said to
+    have fixed anything. Above 1 a position stays open across sessions, and while
+    it is open no new entry is taken: `sessions` are walked in order and a book
+    that opened a second position mid-hold would be holding two contracts at once
+    against a risk budget sized for one. The sessions an open position spans
+    record `HOLD` rows, not `NO_TRADE` — a day the system was in the market is
+    not a day it refused, and counting it as a refusal would report discipline
+    that never happened.
     """
     trades: list[dict[str, Any]] = []
     refusal_counts: dict[str, int] = {}
+    # The position carried between iterations, or None. `entry` is the row to
+    # backfill the exit onto, because the book is ordered by decision date: a
+    # trade decided on day T must not appear in the book on the day it closed,
+    # or every metric that walks the rows in order silently becomes a metric of
+    # exit dates.
+    open_position: dict[str, Any] | None = None
     # Two different units live in refusals: a gate refuses one *session* per day,
     # while the selector rejects *candidates*, of which a session may hold
     # hundreds. Summing both into one flat dict produced numbers like 797
@@ -234,7 +252,7 @@ def run_backtest(
         if candidates:
             refusal_candidates[reason] = refusal_candidates.get(reason, 0) + candidates
 
-    for session in sessions:
+    for idx, session in enumerate(sessions):
         day = session["date"]
         day_iso = day.isoformat()
         config_version = conditions.get("config_version", "")
@@ -246,6 +264,59 @@ def run_backtest(
             "config_version": config_version,
             "net_pnl_inr": None,
         }
+
+        # A session the position is open for belongs to the position, and only
+        # once it has closed does the session become eligible to open the next
+        # one. The gate is skipped for the same reason the selector is: the
+        # risk budget is already committed.
+        if open_position is not None:
+            pos = open_position
+            reason, exit_bid, mark, bars_left = _walk_step(
+                sessions,
+                pos["cursor"],
+                pos["contract"],
+                pos["sizing"],
+                stop_pct,
+                target_inr,
+                pos["mark"],
+                pos["bars_left"],
+            )
+            pos["cursor"] += 1
+            pos["mark"] = mark
+            pos["bars_left"] = bars_left
+            # Recorded whatever the outcome: the system was in the market for
+            # this session. Dropping the row would shorten the trading year the
+            # metrics divide by.
+            trades.append(
+                {
+                    **base,
+                    "suggestion": "HOLD",
+                    "action": "HOLD",
+                    "holding_contract": pos["contract"]["contract"],
+                }
+            )
+            if reason != "holding":
+                settled = settle_on(
+                    lot_timeline,
+                    symbol,
+                    pos["entry_date"],
+                    entry_ask=pos["entry_ask"],
+                    exit_bid=exit_bid,
+                    slippage=slippage,
+                )
+                pos["entry"].update(
+                    {
+                        "exit_reason": reason,
+                        "exit_premium": exit_bid,
+                        "hold_sessions": max_hold_sessions - bars_left,
+                        "net_pnl_inr": settled["net_pnl_inr"],
+                        "cost_inr": settled["cost_inr"],
+                        "max_loss_inr": settled["max_loss_inr"],
+                        "charges_inr": settled["charges"]["total"],
+                    }
+                )
+                open_position = None
+            continue
 
         chain = nifty_call_candidates(session["rows"], day)
         # DTE belongs to a contract, not to the index, so `compute` can only
@@ -332,35 +403,63 @@ def run_backtest(
             trades.append({**base, "no_trade_reason": "entry_over_risk"})
             continue
 
-        exit_reason, exit_premium = _exit_for(
-            session["next_rows"], chosen, sizing, stop_pct, target_inr
-        )
-        settled = settle_on(
-            lot_timeline,
-            symbol,
-            day_iso,
-            entry_ask=entry_ask,
-            exit_bid=exit_premium,
-            slippage=slippage,
-        )
-        trades.append(
-            {
-                **base,
-                "suggestion": "TAKE",
-                "action": "TAKE",
-                "system_contract": chosen["contract"],
-                "contract": chosen["contract"],
-                "entry_open": entry_open,
-                "entry_fill": sizing["entry_fill"],
-                "lot": sizing["lot"],
-                "exit_reason": exit_reason,
-                "exit_premium": exit_premium,
-                "net_pnl_inr": settled["net_pnl_inr"],
-                "cost_inr": settled["cost_inr"],
-                "max_loss_inr": settled["max_loss_inr"],
-                "charges_inr": settled["charges"]["total"],
+        entry_row = {
+            **base,
+            "suggestion": "TAKE",
+            "action": "TAKE",
+            "system_contract": chosen["contract"],
+            "contract": chosen["contract"],
+            "entry_open": entry_open,
+            "entry_fill": sizing["entry_fill"],
+            "lot": sizing["lot"],
+            # An open position carries no realised P&L yet. The row is appended
+            # now, at its decision date, and backfilled when the hold ends, so
+            # `metrics` sees a `None` P&L and correctly refuses to count it as
+            # a closed trade while it is still open.
+            "exit_reason": "open",
+            "exit_premium": None,
+            "net_pnl_inr": None,
+        }
+        trades.append(entry_row)
+
+        if max_hold_sessions > 1:
+            open_position = {
+                "entry": entry_row,
+                "entry_date": day_iso,
+                "entry_ask": entry_ask,
+                "contract": chosen,
+                "sizing": sizing,
+                # Entry is at the next session's open, and the daily path exits
+                # against that same session's bar, so the walk starts there too.
+                # Starting one later would drop the entry day's own range and
+                # make every hold strictly weaker than the baseline it is
+                # supposed to be compared against.
+                "cursor": idx + 1,
+                "mark": sizing["entry_fill"],
+                "bars_left": max_hold_sessions,
             }
-        )
+        else:
+            exit_reason, exit_premium = _exit_for(
+                session["next_rows"], chosen, sizing, stop_pct, target_inr
+            )
+            settled = settle_on(
+                lot_timeline,
+                symbol,
+                day_iso,
+                entry_ask=entry_ask,
+                exit_bid=exit_premium,
+                slippage=slippage,
+            )
+            entry_row.update(
+                {
+                    "exit_reason": exit_reason,
+                    "exit_premium": exit_premium,
+                    "net_pnl_inr": settled["net_pnl_inr"],
+                    "cost_inr": settled["cost_inr"],
+                    "max_loss_inr": settled["max_loss_inr"],
+                    "charges_inr": settled["charges"]["total"],
+                }
+            )
 
     return {
         "trades": trades,
@@ -368,6 +467,54 @@ def run_backtest(
         "refusals": refusal_counts,
         "refusal_candidates": refusal_candidates,
     }
+
+
+def _bar_for(
+    rows: list[dict[str, str]], contract: dict[str, Any]
+) -> tuple[float, float, float] | None:
+    """High, low and close of one contract on one session, or None if unlisted.
+
+    An option stops appearing in the bhavcopy the day after it expires, so a
+    missing bar is expected rather than exceptional once a hold runs long
+    enough to reach the expiry. That is why the caller decides what a missing
+    bar means.
+    """
+    for row in rows:
+        if (row.get("SYMBOL") or "").strip() != "NIFTY":
+            continue
+        if (row.get("OPTION_TYP") or "").strip().upper() != "CE":
+            continue
+        try:
+            expiry = datetime.strptime(row["EXPIRY_DT"], "%d-%b-%Y").date()
+            strike = float(row["STRIKE_PR"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (
+            expiry.isoformat() == contract["expiry"]
+            and abs(strike - contract["strike"]) < 1e-9
+        ):
+            high = _num(row, "HIGH")
+            low = _num(row, "LOW")
+            close = _num(row, "CLOSE")
+            if high is None or low is None or close is None:
+                return None
+            return high, low, close
+    return None
+
+
+def _levels(
+    sizing: dict[str, Any], stop_pct: float, target_inr: float
+) -> tuple[float, float, float]:
+    """Entry fill, stop price and target price, all off the real fill.
+
+    The levels are anchored to the entry and never moved. A hold that re-anchors
+    them each day is a trailing stop, which is a different strategy with a
+    different name; making that change here would let "hold longer" quietly
+    become "hold longer and cut losses tighter" and the comparison would be
+    against two variables at once.
+    """
+    entry_fill = sizing["entry_fill"]
+    return entry_fill, entry_fill * (1.0 - stop_pct), entry_fill + target_inr / sizing["lot"]
 
 
 def _exit_for(
@@ -392,37 +539,85 @@ def _exit_for(
     parameter that was silently ignored reports a flat line, and a flat line
     reads as robustness rather than as a broken wire.
     """
-    entry_fill = sizing["entry_fill"]
-    target_premium = entry_fill + target_inr / sizing["lot"]
-    stop_premium = entry_fill * (1.0 - stop_pct)
-
-    high = low = None
-    for row in rows:
-        if (row.get("SYMBOL") or "").strip() != "NIFTY":
-            continue
-        if (row.get("OPTION_TYP") or "").strip().upper() != "CE":
-            continue
-        try:
-            expiry = datetime.strptime(row["EXPIRY_DT"], "%d-%b-%Y").date()
-            strike = float(row["STRIKE_PR"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if (
-            expiry.isoformat() == contract["expiry"]
-            and abs(strike - contract["strike"]) < 1e-9
-        ):
-            high = _num(row, "HIGH")
-            low = _num(row, "LOW")
-            close = _num(row, "CLOSE")
-            break
-    if high is None or low is None or close is None:
+    entry_fill, stop_premium, target_premium = _levels(sizing, stop_pct, target_inr)
+    bar = _bar_for(rows, contract)
+    if bar is None:
         return "no_next_bar", entry_fill
+    high, low, close = bar
 
     if low <= stop_premium:
         return "stop", stop_premium
     if high >= target_premium:
         return "target", target_premium
     return "hold_close", close
+
+
+def _walk_step(
+    sessions: list[dict[str, Any]],
+    idx: int,
+    contract: dict[str, Any],
+    sizing: dict[str, Any],
+    stop_pct: float,
+    target_inr: float,
+    mark: float,
+    bars_left: int,
+) -> tuple[str, float, float, int]:
+    """Advance an open position by exactly one session.
+
+    Returns `(reason, exit_bid, mark, bars_left)`. `mark` is the last price the
+    contract was actually observed at, carried between calls, which is the
+    honest number to report when the position is still open when the archive
+    runs out — a position the archive ended on is neither a loss nor a profit,
+    and quoting either would invent the exit the data never recorded.
+
+    One session per call, not the whole horizon at once. The caller walks
+    sessions in order and books one row per session, so a walk that consumed the
+    entire horizon inside a single iteration would collapse a multi-day hold
+    into one bar and let a new position open on the very next session — the
+    multi-day experiment would silently measure the daily one.
+
+    `bars_left` counts down only when a bar was actually read, so the caller can
+    recover the number of sessions held as `initial - bars_left` without this
+    function having to report it separately.
+
+    The horizon closes on its last bar rather than on the session after it.
+    Deferring the close by a session books the exit on a day the position was
+    already gone and, worse, keeps the risk budget committed for a session
+    after the strategy said it was flat.
+
+    Stop is checked before target on every bar, for the same reason as the
+    single-session path: daily bars cannot order the two, and the pessimistic
+    order is the one that does not flatter the result.
+
+    An option cannot be held past its expiry, so expiry ends the hold whatever
+    `bars_left` says. Without that the walk would run into sessions where the
+    contract is not listed and report missing data on a trade that finished.
+    """
+    entry_fill, stop_premium, target_premium = _levels(sizing, stop_pct, target_inr)
+    expiry = date.fromisoformat(contract["expiry"])
+
+    if idx >= len(sessions):
+        return "open_at_end", mark, mark, bars_left
+    day = sessions[idx]["date"]
+    if day > expiry:
+        # Cannot exist past expiry; the last observed close is the real price.
+        return "expiry_close", mark, mark, bars_left
+
+    bar = _bar_for(sessions[idx]["rows"], contract)
+    if bar is None:
+        return "no_bar", mark, mark, bars_left
+    high, low, close = bar
+    bars_left -= 1
+
+    if low <= stop_premium:
+        return "stop", stop_premium, stop_premium, bars_left
+    if high >= target_premium:
+        return "target", target_premium, target_premium, bars_left
+    if day == expiry:
+        return "expiry_close", close, close, bars_left
+    if bars_left <= 0:
+        return "horizon_close", close, close, bars_left
+    return "holding", mark, close, bars_left
 
 
 def metrics(trades: list[dict[str, Any]], capital_inr: float) -> dict[str, Any]:

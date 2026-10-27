@@ -25,6 +25,14 @@ Two things this module refuses to do, both learned from Phase 3:
     defaults below are declared here, before the run, because a spread backtest
     has enough free knobs — strike distance, width, credit floor, cost — to
     produce a reassuring number for almost any conclusion.
+
+Both rights live in this module rather than in a mirrored copy. A put credit
+spread differs from a call credit spread in exactly two places — the strike
+direction, and which side of the index a leg's intrinsic value sits on — and two
+places is not enough to justify 400 duplicated lines. The first draft of the put
+version was a copy, and the copy was missing the entry quotes the cost stress
+re-prices from, which is the sort of drift a copy produces and a parameter
+cannot.
 """
 
 from __future__ import annotations
@@ -37,9 +45,10 @@ from .nse import lot_size_on
 
 # --- Pre-declared parameters. Set before the run, not chosen after it. --------
 
-#: Short strike this far above spot. Selling at-the-money has the most gamma and
-#: the least premium per unit of risk, which is the worst of both; 2% out of the
-#: money is the standard retail credit-spread placement.
+#: Short strike this far out of the money — above spot for a call, below it for
+#: a put. Selling at-the-money has the most gamma and the least premium per unit
+#: of risk, which is the worst of both; 2% out of the money is the standard retail
+#: credit-spread placement.
 DEFAULT_OTM_PCT = 0.02
 
 #: Width in index points. NIFTY strikes step by 50, so 300 is six strikes — a
@@ -105,14 +114,27 @@ def _positive(row: dict[str, Any], key: str) -> float | None:
     return value if value > 0 else None
 
 
-def nifty_call_chain(
-    rows: list[dict[str, str]], day: Any
+def _check_right(right: str) -> str:
+    """`"CE"` or `"PE"`, or an exception.
+
+    Not a `getattr(..., default="CE")`. A typo'd right that quietly falls back to
+    calls returns an empty chain, which reads as NO_TRADE and blames the market
+    for a misspelled argument.
+    """
+    normalised = (right or "").strip().upper()
+    if normalised not in ("CE", "PE"):
+        raise ValueError(f"right must be 'CE' or 'PE', not {right!r}")
+    return normalised
+
+
+def nifty_chain(
+    rows: list[dict[str, str]], day: Any, right: str = "CE"
 ) -> dict[str, dict[float, dict[str, Any]]]:
-    """The NIFTY call chain, as `{expiry_iso: {strike: leg}}`.
+    """The NIFTY option chain for one right, as `{expiry_iso: {strike: leg}}`.
 
     Three filters, each earned:
 
-      * `SYMBOL == "NIFTY"` and `OPTION_TYP == "CE"`.
+      * `SYMBOL == "NIFTY"` and `OPTION_TYP == right`.
       * `INSTRUMENT == "OPTIDX"`. Every bhavcopy also carries three NIFTY
         *futures* rows with `STRIKE_PR = 0` and `OPTION_TYP = "XX"`. Filtering on
         the option type alone happens to exclude them, but a filter that excludes
@@ -121,13 +143,14 @@ def nifty_call_chain(
       * volume > 0, which drops the long-dated strikes that carry a stale close
         and near-zero open interest.
     """
+    right = _check_right(right)
     chain: dict[str, dict[float, dict[str, Any]]] = {}
     for row in rows:
         if (row.get("SYMBOL") or "").strip() != "NIFTY":
             continue
         if (row.get("INSTRUMENT") or "").strip() != "OPTIDX":
             continue
-        if (row.get("OPTION_TYP") or "").strip().upper() != "CE":
+        if (row.get("OPTION_TYP") or "").strip().upper() != right:
             continue
         try:
             expiry = datetime.strptime(row["EXPIRY_DT"], "%d-%b-%Y").date()
@@ -204,6 +227,7 @@ def select_credit_spread(
     spot: float,
     *,
     lot: int,
+    right: str = "CE",
     otm_pct: float = DEFAULT_OTM_PCT,
     width_points: float = DEFAULT_WIDTH_POINTS,
     min_credit_frac: float = DEFAULT_MIN_CREDIT_FRAC,
@@ -211,24 +235,36 @@ def select_credit_spread(
 ) -> dict[str, Any]:
     """Pick the short/long pair, or raise `NoViableSpread` saying why not.
 
-    The short strike is the lowest available strike at or above `spot * (1+otm_pct)`
-    — the first strike the market offers that is genuinely out of the money. The
-    long strike is then `width_points` further out and must actually exist in the
-    chain; a spread whose wing is not quoted is not a tradeable spread.
+    The short strike is the first strike the market offers that is genuinely out
+    of the money — the lowest at or above `spot * (1+otm_pct)` for a call, the
+    highest at or below `spot * (1-otm_pct)` for a put. The long strike is then
+    `width_points` further out and must actually exist in the chain; a spread
+    whose wing is not quoted is not a tradeable spread.
     """
+    right = _check_right(right)
     rejections: dict[str, int] = {}
     if not legs:
         raise NoViableSpread({"empty_chain": 1})
     if lot <= 0:
         raise ValueError("lot must be positive")
 
-    target = spot * (1.0 + otm_pct)
-    strikes = sorted(legs)
-    short_strikes = [s for s in strikes if s >= target]
-    if not short_strikes:
-        raise NoViableSpread({"no_strike_above_target": len(strikes)})
-    short = short_strikes[0]
-    long_strike = short + width_points
+    # One sign, and it carries the whole difference between the two rights:
+    # a call's short strike and wing are above spot, a put's are below.
+    if right == "CE":
+        target = spot * (1.0 + otm_pct)
+        strikes = sorted(legs)
+        short_strikes = [s for s in strikes if s >= target]
+        if not short_strikes:
+            raise NoViableSpread({"no_strike_above_target": len(strikes)})
+        short = short_strikes[0]
+    else:
+        target = spot * (1.0 - otm_pct)
+        strikes = sorted(legs, reverse=True)
+        short_strikes = [s for s in strikes if s <= target]
+        if not short_strikes:
+            raise NoViableSpread({"no_strike_below_target": len(strikes)})
+        short = short_strikes[0]
+    long_strike = short + width_points if right == "CE" else short - width_points
     if long_strike not in legs:
         raise NoViableSpread({"no_wing_at_width": 1})
 
@@ -247,7 +283,7 @@ def select_credit_spread(
     if len(rejections) > 1 or "ok" not in rejections:
         raise NoViableSpread(rejections)
 
-    width = long_strike - short
+    width = abs(long_strike - short)
     max_loss_points = width - credit
     # The four fills, recorded because `settle_spread` charges them and a charge
     # it cannot reconstruct is a charge it cannot itemise.
@@ -261,6 +297,7 @@ def select_credit_spread(
         lot=lot,
     )
     return {
+        "right": right,
         "expiry": short_leg["expiry"],
         "short_strike": short,
         "long_strike": long_strike,
@@ -352,20 +389,31 @@ class ImplausibleSettlement(ValueError):
     """
 
 
-def _check_plausible(name: str, value: float, strike: float, index_settle: float | None) -> None:
-    """Refuse a valuation a call cannot reach at expiry.
+def _check_plausible(
+    name: str, value: float, strike: float, index_settle: float | None, right: str = "CE"
+) -> None:
+    """Refuse a valuation the option cannot reach at expiry.
 
     The bound is intrinsic value, not simply the index. A deep in-the-money call
     settles at index minus strike, which is far below the index, so a premium
     stamped with the index level is caught here. Bounding by the index alone is
     not enough: the real fault produces a value exactly *equal* to the index, so
     any tolerance that admits it also admits the mistake.
+
+    A put's intrinsic is the mirror image, `strike - index`, and it has to be
+    computed from the right. Using the call formula on a put leg bounds it by a
+    number that is negative for every strike above the index, i.e. by zero — so
+    every out-of-the-money put leg would be refused as implausible, and the put
+    backtest would report "no trades" instead of an answer.
     """
     if value < 0:
         raise ImplausibleSettlement(f"{name} settled at {value}, which is negative")
     if index_settle is None:
         return
-    intrinsic = max(0.0, index_settle - strike)
+    if _check_right(right) == "CE":
+        intrinsic = max(0.0, index_settle - strike)
+    else:
+        intrinsic = max(0.0, strike - index_settle)
     # A last trade on expiry day can carry a little residual time value, so the
     # bound is loose by a small fraction rather than exact.
     slack = max(2.0, 0.005 * index_settle)
@@ -373,7 +421,7 @@ def _check_plausible(name: str, value: float, strike: float, index_settle: float
         raise ImplausibleSettlement(
             f"{name} (K={strike:.0f}) settled at {value:.2f} against an underlying "
             f"of {index_settle:.2f}, whose intrinsic value is {intrinsic:.2f}; "
-            "a call cannot be worth more than that at expiry"
+            f"a {right.lower()} cannot be worth more than that at expiry"
         )
 
 
@@ -382,13 +430,19 @@ def settle_spread(spread: dict[str, Any]) -> dict[str, Any]:
 
     The expiry valuation is each leg's own last published close on the expiry
     session, not `SETTLE_PR` — that column is the underlying's, as documented on
-    `nifty_call_chain`. Four orders are charged: sell the short and buy the wing
+    `nifty_chain`. Four orders are charged: sell the short and buy the wing
     on entry, then buy the short back and sell the wing at expiry.
+
+    `right` is read strictly, not defaulted to `"CE"`. A put spread that lost its
+    right would settle with the call formula, whose sign is inverted, so every
+    trade would book the whole credit as profit — the exact failure the call
+    test had to fix. A KeyError is the honest outcome.
     """
+    right = _check_right(spread["right"])
     lot = spread["lot"]
     index_settle = spread.get("index_settle")
-    _check_plausible("short leg", spread["short_settle"], spread["short_strike"], index_settle)
-    _check_plausible("long leg", spread["long_settle"], spread["long_strike"], index_settle)
+    _check_plausible("short leg", spread["short_settle"], spread["short_strike"], index_settle, right)
+    _check_plausible("long leg", spread["long_settle"], spread["long_strike"], index_settle, right)
     expiry_value = _expiry_spread_value(spread)
     gross_points = spread["credit_points"] - expiry_value
     charges = _charges(
@@ -417,6 +471,7 @@ def run_spread_backtest(
     half_spread: float = DEFAULT_HALF_SPREAD,
     max_concurrent: int = 1,
     risk_cap_inr: float | None = None,
+    right: str = "CE",
     **select_kwargs: Any,
 ) -> dict[str, Any]:
     """Sell one credit spread at a time, hold each to its own expiry.
@@ -438,6 +493,7 @@ def run_spread_backtest(
     question worth answering with rejections rather than with arithmetic done in
     my head.
     """
+    right = _check_right(right)
     by_date = {s["date"].isoformat(): s for s in sessions}
     # Pulled out of `select_kwargs` once, not popped per session: a `pop` inside
     # the loop would use the default on the first pass and the caller's value on
@@ -453,14 +509,16 @@ def run_spread_backtest(
     for session in sessions:
         day = session["date"]
         day_iso = day.isoformat()
-        chain = nifty_call_chain(session["rows"], day)
+        chain = nifty_chain(session["rows"], day, right)
 
         # Settle anything that expired on or before today, using the expiry
         # session's own settlement prices.
         if open_position is not None and day_iso >= open_position["expiry"]:
             expiry_session = by_date.get(open_position["expiry"])
             if expiry_session is not None:
-                expiry_chain = nifty_call_chain(expiry_session["rows"], expiry_session["date"])
+                expiry_chain = nifty_chain(
+                    expiry_session["rows"], expiry_session["date"], right
+                )
                 legs = expiry_chain.get(open_position["expiry"], {})
                 short_leg = legs.get(open_position["short_strike"])
                 long_leg = legs.get(open_position["long_strike"])
@@ -543,7 +601,12 @@ def run_spread_backtest(
 
         try:
             spread = select_credit_spread(
-                chain[expiry_iso], spot, lot=lot, half_spread=half_spread, **select_kwargs
+                chain[expiry_iso],
+                spot,
+                lot=lot,
+                right=right,
+                half_spread=half_spread,
+                **select_kwargs,
             )
         except NoViableSpread as exc:
             for reason, count in exc.rejections.items():
@@ -586,9 +649,17 @@ def run_spread_backtest(
 def _expiry_spread_value(spread: dict[str, Any]) -> float:
     """What the spread is worth at expiry, in premium points.
 
-    A call credit spread cannot be worth more than its width and cannot be worth
-    less than zero, and the archive's settlement prices are its own legs, so this
-    is a subtraction rather than a model.
+    A credit spread cannot be worth more than its width and cannot be worth less
+    than zero, and the archive's settlement prices are its own legs, so this is a
+    subtraction rather than a model.
+
+    The subtraction is `short - long` for **both** rights, and that is worth
+    stating because it looks asymmetric and is not. The short leg is always the
+    one nearer the money: a call spread's short strike is the lower of the two, a
+    put spread's is the higher. A put's value rises with its strike, a call's
+    falls, so `value(short) >= value(long)` either way and the net liability is
+    always the difference. Getting clever with a per-right branch here is how a
+    put backtest ends up booking the whole credit on every trade.
     """
     return max(0.0, spread["short_settle"] - spread["long_settle"])
 

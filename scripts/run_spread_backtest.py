@@ -1,11 +1,14 @@
 """Test the credit spread against criteria declared before the run.
 
 Usage:
-    PYTHONPATH=src python scripts/run_spread_backtest.py
+    PYTHONPATH=src python scripts/run_spread_backtest.py            # calls
+    PYTHONPATH=src python scripts/run_spread_backtest.py --right put
 
-The pass criterion is printed at the top of the output and was fixed before the
-run, because a spread backtest has enough free knobs to produce a reassuring
-number for almost any conclusion:
+**The pass criterion is identical for both rights, and that is deliberate.**
+Running the put side with a looser bar would make the second run an advertisement
+rather than a check. The criterion is printed at the top of the output and was
+fixed before either run, because a spread backtest has enough free knobs to
+produce a reassuring number for almost any conclusion:
 
     PASS only if (1) net expectancy per trade is positive after real itemised
     charges, AND (2) still positive at 1.5x the assumed bid/ask cost.
@@ -21,6 +24,12 @@ re-prices a *fixed* set of spreads, because re-running the selection under a
 wider cost drops the marginal spreads and reports a better stressed expectancy —
 which measures the filter, not the strategy.
 
+The put side exists as a sanity check on the shape rather than on the direction:
+the archive's index rose over most of the window, so a spread sold *below* the
+market should be the easier of the two to win. If both fail the same criterion at
+the same frozen risk cap, the constraint is the instrument's size, not the trade's
+direction.
+
 What is NOT tested here: the seen test window is spent. `2023-07-01 .. 2024-07-05`
 has already been looked at by earlier phases, so treat this as development data,
 not as an out-of-sample result. The honest out-of-sample test is forward
@@ -29,6 +38,7 @@ sessions nobody has seen, which is also where the 50-trade count has to come fro
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import statistics
 import sys
@@ -48,6 +58,16 @@ CRITERION = (
     "PASS iff net expectancy > 0 after charges AND net expectancy > 0 at "
     f"{spread.COST_STRESS}x assumed bid/ask cost. A win rate is not a pass."
 )
+
+
+def _right_from_cli(value: str) -> str:
+    mapping = {"call": "CE", "put": "PE"}
+    try:
+        return mapping[value.strip().lower()]
+    except KeyError:
+        raise argparse.ArgumentTypeError(
+            f"right must be one of {sorted(mapping)}, not {value!r}"
+        ) from None
 
 
 def _line(label: str, value: object) -> str:
@@ -101,20 +121,47 @@ def _report(title: str, result: dict, *, half_spread: float, sessions: int) -> N
             print(_line(f"    {reason}", count))
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--right",
+        type=_right_from_cli,
+        default="call",
+        help="call (CE, default) or put (PE); the criterion is identical for both",
+    )
+    args = parser.parse_args(argv)
+    right = args.right
+
     data = cache_builder.load()
     sessions = data["sessions"]
     if not sessions:
         print("archive produced no sessions; nothing to test")
         return 1
 
+    side = "call" if right == "CE" else "put"
+    # The direction of the window is measured, not assumed: the whole reason the
+    # put side is worth running is that the archive's index moved, and a report
+    # that asserts which way without checking is the same guess twice.
+    exposure = "short" if right == "CE" else "long"
+    drift = "moved"
+    try:
+        first_close = float(sessions[0]["index"][-1]["close"])
+        last_close = float(sessions[-1]["index"][-1]["close"])
+        drift = "rose" if last_close > first_close else "fell"
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
     print("=" * 78)
-    print("CREDIT SPREAD TEST — pass criterion declared before the run")
+    print(f"{side.upper()} CREDIT SPREAD TEST — pass criterion declared before the run")
     print("=" * 78)
     print(f"  {CRITERION}")
+    print(f"  right                            {right} ({side})")
     print(f"  capital                          {CAPITAL:,.0f} INR (paper)")
     print(f"  risk cap per trade               {RISK_CAP:,.0f} INR")
-    print(f"  short strike                     {spread.DEFAULT_OTM_PCT:.1%} out of the money")
+    where = "above" if right == "CE" else "below"
+    print(
+        f"  short strike                     {spread.DEFAULT_OTM_PCT:.1%} "
+        f"out of the money ({where} spot)"
+    )
     print(f"  width                            {spread.DEFAULT_WIDTH_POINTS:.0f} index points")
     print(f"  minimum credit / width           {spread.DEFAULT_MIN_CREDIT_FRAC:.0%}")
     print(f"  days to expiry                   {spread.DEFAULT_DTE_WINDOW}")
@@ -122,6 +169,7 @@ def main() -> int:
     print("  entry                            the decision session's own close")
     print(f"  sessions                         {len(sessions)}")
     print(f"  archive span                     {sessions[0]['date']} .. {sessions[-1]['date']}")
+    print(f"  index over the span              {drift}")
     print("  note: the test window is SPENT development data, not out-of-sample.")
 
     base = spread.run_spread_backtest(
@@ -129,6 +177,7 @@ def main() -> int:
         data["lot_timeline"],
         capital_inr=CAPITAL,
         half_spread=spread.DEFAULT_HALF_SPREAD,
+        right=right,
     )
     _report(
         "RESULT — as assumed",
@@ -270,14 +319,19 @@ def main() -> int:
     print(f"  {'charges as % of credit':<34}{100 * charges / med_credit:.0f}%")
     print()
     print("  Costs are NOT what kills this trade, which is the one genuinely new")
-    print(f"  fact the test produced: four orders at INR 20 plus the statutory load is")
+    print("  fact the test produced: four orders at INR 20 plus the statutory load is")
     print(f"  {100 * charges / med_credit:.0f}% of what the trade collects. The long model spent 79% of its")
     print("  premium on costs. A spread does not, and that is real. It is simply not")
-    print("  enough to overcome being short the index through a window in which the")
-    print("  index rose. The edge would have to come from the entry rule, not the")
+    print(f"  enough to overcome being {exposure} the index through a window in which")
+    print(f"  the index {drift}, if that is what the {side} side is paying for.")
+    print("  The edge would have to come from the entry rule, not the")
     print("  payoff, and no entry rule is being credited here at all — every trade is")
-    print("  a mechanical 2% out-of-the-money sale on any session clearing the credit")
-    print("  floor.")
+    print(f"  a mechanical {spread.DEFAULT_OTM_PCT:.0%}-out-of-the-money sale on any session")
+    print("  clearing the credit floor.")
+    print()
+    print(f"  The {side} side is the easier side of a rising window, which is exactly why")
+    print("  it is reported: a spread sold below the market should win more often than")
+    print("  one sold above it. What the numbers above say is whether it wins *enough*.")
 
     # Does a narrower spread fit the risk cap? Reported in full rather than as a
     # best-of, because picking the width that happens to fit is fitting to the
@@ -290,6 +344,7 @@ def main() -> int:
         f"  {'width':>6}{'trades':>8}{'expectancy':>13}{'hit rate':>10}"
         f"{'med maxloss':>13}{'fit ' + str(int(RISK_CAP)):>8}"
     )
+    sweep: list[tuple[float, float | None]] = []
     for width in (50.0, 100.0, 150.0, 200.0, 300.0):
         run = spread.run_spread_backtest(
             sessions,
@@ -297,23 +352,37 @@ def main() -> int:
             capital_inr=CAPITAL,
             half_spread=spread.DEFAULT_HALF_SPREAD,
             width_points=width,
+            right=right,
         )
         if not run["trades"]:
+            sweep.append((width, None))
             print(f"  {width:>6.0f}{0:>8}{'no settled trades':>13}")
             continue
         w_nets = [t["net_pnl_inr"] for t in run["trades"]]
         w_hits = sum(1 for n in w_nets if n > 0)
         w_losses = [s["max_loss_inr"] for s in run["spreads"]]
         w_fit = sum(1 for v in w_losses if v <= RISK_CAP)
+        expectancy = sum(w_nets) / len(w_nets)
+        sweep.append((width, expectancy))
         print(
-            f"  {width:>6.0f}{len(w_nets):>8}{sum(w_nets) / len(w_nets):>13,.0f}"
+            f"  {width:>6.0f}{len(w_nets):>8}{expectancy:>13,.0f}"
             f"{100.0 * w_hits / len(w_nets):>9.0f}%"
             f"{statistics.median(w_losses):>13,.0f}{f'{w_fit}/{len(w_losses)}':>8}"
         )
+    # The conclusion is computed, not asserted: the call run reached this point
+    # with every width negative, and a hardcoded sentence would have been copied
+    # into the put report whether or not it was true there.
+    tested = [e for _, e in sweep if e is not None]
     print()
-    print("  Negative at every width, and the widths that shrink the loss also")
-    print("  shrink the credit faster than they shrink the risk. So the geometry")
-    print("  cannot be rescued by re-cutting the spread on this archive.")
+    if tested and all(e < 0 for e in tested):
+        print("  Negative at every width, and the widths that shrink the loss also")
+        print("  shrink the credit faster than they shrink the risk. So the geometry")
+        print("  cannot be rescued by re-cutting the spread on this archive.")
+    elif tested:
+        print("  At least one width is positive here, which is a flag to look at the")
+        print("  row, not a result to bank: choosing the width after seeing this table")
+        print("  is fitting to the archive. A width has to be picked on reasoning and")
+        print("  then tested forward.")
     return 0
 
 

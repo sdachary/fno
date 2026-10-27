@@ -17,7 +17,7 @@ from fno import ledger, spread
 
 def _ce(strike, close, *, expiry="25-Apr-2024", volume=500, settle=None, oi=1000,
         instrument="OPTIDX", option_type="CE", symbol="NIFTY", open_=None):
-    """One bhavcopy row, with the fields `nifty_call_chain` reads."""
+    """One bhavcopy row, with the fields `nifty_chain` reads."""
     return {
         "INSTRUMENT": instrument,
         "SYMBOL": symbol,
@@ -35,10 +35,11 @@ def _ce(strike, close, *, expiry="25-Apr-2024", volume=500, settle=None, oi=1000
     }
 
 
-def _chain(strikes, **kw):
-    """A flat call chain at one expiry, spot 22000, 50-point spacing."""
+def _chain(strikes, right="CE", **kw):
+    """A flat chain at one expiry, 50-point spacing."""
+    kw.setdefault("option_type", right)
     rows = [_ce(k, price, **kw) for k, price in strikes.items()]
-    return spread.nifty_call_chain(rows, date(2024, 4, 16))
+    return spread.nifty_chain(rows, date(2024, 4, 16), right)
 
 
 class TestChainFilters(unittest.TestCase):
@@ -51,12 +52,12 @@ class TestChainFilters(unittest.TestCase):
         left to coincidence.
         """
         fut = _ce(0, 22200, instrument="FUTIDX", option_type="XX", volume=157026)
-        chain = spread.nifty_call_chain([fut], date(2024, 4, 16))
+        chain = spread.nifty_chain([fut], date(2024, 4, 16))
         self.assertEqual(chain, {})
 
         # And with the futures row carrying a CE type, INSTRUMENT still excludes it.
         sneaky = _ce(0, 22200, instrument="FUTIDX", option_type="CE", volume=157026)
-        self.assertEqual(spread.nifty_call_chain([sneaky], date(2024, 4, 16)), {})
+        self.assertEqual(spread.nifty_chain([sneaky], date(2024, 4, 16)), {})
 
     def test_zero_volume_rows_are_dropped(self):
         """Long-dated strikes carry a stale close with no trades and near-zero OI.
@@ -69,7 +70,7 @@ class TestChainFilters(unittest.TestCase):
         chain["2024-04-25"][22400]["volume"] = 0
         self.assertEqual(sorted(chain["2024-04-25"]), [22000, 22100, 22400])
 
-        dropped = spread.nifty_call_chain(
+        dropped = spread.nifty_chain(
             [_ce(22000, 50.0, volume=0), _ce(22100, 40.0)], date(2024, 4, 16)
         )
         self.assertEqual(sorted(dropped["2024-04-25"]), [22100])
@@ -79,7 +80,7 @@ class TestChainFilters(unittest.TestCase):
             _ce(22000, 50.0, symbol="BANKNIFTY"),
             _ce(22000, 50.0, option_type="PE"),
         ]
-        self.assertEqual(spread.nifty_call_chain(rows, date(2024, 4, 16)), {})
+        self.assertEqual(spread.nifty_chain(rows, date(2024, 4, 16)), {})
 
     def test_settle_pr_is_the_underlying_not_the_option(self):
         """SETTLE_PR is the index, stamped on every option row.
@@ -94,7 +95,7 @@ class TestChainFilters(unittest.TestCase):
             _ce(22000, 50.0, settle=22000.0),
             _ce(22600, 30.0, settle=22000.0),
         ]
-        legs = spread.nifty_call_chain(rows, date(2024, 4, 16))["2024-04-25"]
+        legs = spread.nifty_chain(rows, date(2024, 4, 16))["2024-04-25"]
         for leg in legs.values():
             self.assertEqual(leg["settle"], leg["close"])
             self.assertEqual(leg["settle_source"], "close")
@@ -142,7 +143,7 @@ class TestExpiryChoice(unittest.TestCase):
             + [_ce(22000, 60.0, expiry="30-May-2024")]
             + [_ce(22000, 70.0, expiry="27-Jun-2024")]
         )
-        chain = spread.nifty_call_chain(rows, date(2024, 4, 16))
+        chain = spread.nifty_chain(rows, date(2024, 4, 16))
         # 16 Apr -> 25 Apr is 9 days (inside 7..21); the others are further out.
         self.assertEqual(spread.choose_expiry(chain, date(2024, 4, 16), (7, 21)), "2024-04-25")
 
@@ -357,6 +358,172 @@ class TestChargeDirection(unittest.TestCase):
         a = ledger.round_trip_charges(10.0, 50.0, lot)   # short: swapped
         b = ledger.round_trip_charges(20.0, 0.0, lot)    # long: normal
         self.assertAlmostEqual(c["total"], a["total"] + b["total"])
+
+
+class TestPutCreditSpread(unittest.TestCase):
+    """The mirror image, which shares all of the arithmetic and none of the signs.
+
+    A put credit spread differs in two places only: the short strike sits below
+    spot with its wing below that, and a leg's intrinsic value is
+    `strike - index`. Those two places are exactly where a copy of the call module
+    drifts, so each is pinned here rather than trusted.
+    """
+
+    # Short 21500, wing 21200: a 300-point put spread at spot 22000, entered on a
+    # 2% out-of-the-money short (21560 -> first strike at or below it).
+    LEGS = {21200: 5.0, 21500: 90.0, 21800: 160.0}
+
+    def _select(self, spot=22000.0, half_spread=2.0, lot=75, **kw):
+        chain = _chain(self.LEGS, "PE")
+        return spread.select_credit_spread(
+            chain["2024-04-25"], spot, lot=lot, right="PE",
+            half_spread=half_spread, **kw
+        )
+
+    def _settled(self, short_settle, long_settle, *, index_settle, half_spread=2.0):
+        picked = self._select(half_spread=half_spread)
+        picked["short_settle"] = short_settle
+        picked["long_settle"] = long_settle
+        picked["index_settle"] = index_settle
+        return picked, spread.settle_spread(picked)
+
+    def test_chain_returns_puts_only(self):
+        rows = [_ce(22000, 50.0, option_type="PE"), _ce(22000, 60.0)]
+        legs = spread.nifty_chain(rows, date(2024, 4, 16), "PE")["2024-04-25"]
+        self.assertEqual([leg["close"] for leg in legs.values()], [50.0])
+
+    def test_short_strike_is_the_first_one_below_target(self):
+        picked = self._select()
+        # 2% below 22000 is 21560, so the highest available strike at or below it
+        # is 21500 — and the wing is 300 points further down, not up.
+        self.assertEqual(picked["short_strike"], 21500.0)
+        self.assertEqual(picked["long_strike"], 21200.0)
+        self.assertAlmostEqual(picked["width_points"], 300.0)
+        self.assertEqual(picked["right"], "PE")
+
+    def test_credit_is_the_nearer_put_minus_the_further_one(self):
+        picked = self._select(half_spread=2.0)
+        # A put's value rises with its strike, so the short (21500) is worth more
+        # than the wing (21200) and the credit is positive, same as a call.
+        self.assertAlmostEqual(picked["credit_gross_points"], 85.0)
+        self.assertAlmostEqual(picked["credit_points"], 81.0)
+        self.assertAlmostEqual(picked["max_loss_points"], 219.0)
+
+    def test_missing_wing_below_is_refused(self):
+        chain = _chain({21500: 90.0}, "PE")
+        with self.assertRaises(spread.NoViableSpread) as ctx:
+            spread.select_credit_spread(
+                chain["2024-04-25"], 22000.0, lot=75, right="PE"
+            )
+        self.assertIn("no_wing_at_width", ctx.exception.rejections)
+
+    def test_index_above_the_short_strike_keeps_the_whole_credit(self):
+        _, r = self._settled(0.0, 0.0, index_settle=22400.0)
+        self.assertAlmostEqual(r["expiry_value_points"], 0.0)
+        self.assertAlmostEqual(r["gross_points"], 81.0)
+        self.assertGreater(r["net_pnl_inr"], 0)
+
+    def test_index_between_the_strikes_loses_the_intrinsic(self):
+        # 21400 is 100 below the short strike: 100 points of intrinsic against 81
+        # of credit, so the trade loses — which is the whole point of the bound.
+        _, r = self._settled(100.0, 0.0, index_settle=21400.0)
+        self.assertAlmostEqual(r["expiry_value_points"], 100.0)
+        self.assertAlmostEqual(r["gross_points"], 81.0 - 100.0)
+        self.assertLess(r["net_pnl_inr"], 0)
+
+    def test_index_below_the_wing_loses_the_width_less_the_credit(self):
+        _, r = self._settled(500.0, 200.0, index_settle=21000.0)
+        self.assertAlmostEqual(r["expiry_value_points"], 300.0)
+        self.assertAlmostEqual(r["gross_points"], 81.0 - 300.0)
+
+    def test_a_deep_itm_put_is_accepted(self):
+        """The bound has to be the put's intrinsic, not the call's.
+
+        At an index of 21000 a 21500 put is worth 500. The call formula computes
+        `max(0, 21000 - 21500) = 0` for that leg, so it would refuse a legitimate
+        expiry price as implausible and the put run would report no trades.
+        """
+        _, r = self._settled(500.0, 200.0, index_settle=21000.0)
+        self.assertGreater(r["expiry_value_points"], 0)
+
+    def test_a_put_leg_stamped_with_the_index_is_refused(self):
+        """The SETTLE_PR fault, seen from the put side.
+
+        `SETTLE_PR` holds the index, so a leg read from it values every put at
+        ~22000 against an intrinsic of at most 21500. That is not a premium, and
+        it must raise rather than book.
+        """
+        with self.assertRaises(spread.ImplausibleSettlement):
+            self._settled(22000.0, 22000.0, index_settle=22000.0)
+
+    def test_an_out_of_the_money_put_with_residual_value_is_accepted(self):
+        """An OTM put can still trade for a few points on expiry day."""
+        _, r = self._settled(3.0, 0.5, index_settle=22400.0)
+        self.assertAlmostEqual(r["expiry_value_points"], 2.5)
+
+    def test_settlement_refuses_a_spread_without_a_right(self):
+        """No default to "CE": an unnamed right would settle with the wrong sign.
+
+        The formula happens to be the same for both rights, but the plausibility
+        bound is not, and a missing right means the spread was built by something
+        that is not `select_credit_spread`. Loud beats convenient.
+        """
+        picked = self._select()
+        picked["short_settle"] = 0.0
+        picked["long_settle"] = 0.0
+        picked["index_settle"] = 22400.0
+        del picked["right"]
+        with self.assertRaises(KeyError):
+            spread.settle_spread(picked)
+
+    def test_a_misspelled_right_raises_rather_than_returning_an_empty_chain(self):
+        """An empty chain reads as NO_TRADE, which blames the market for a typo."""
+        with self.assertRaises(ValueError):
+            spread.nifty_chain([_ce(22000, 50.0)], date(2024, 4, 16), "PUT")
+        with self.assertRaises(ValueError):
+            spread.select_credit_spread({22000: {}}, 22000.0, lot=75, right="CALL")
+        # Surrounding whitespace is not a misspelling, so it is tolerated.
+        self.assertEqual(spread._check_right(" pe "), "PE")
+
+    def test_a_put_backtest_settles_instead_of_booking_every_credit(self):
+        """End to end, because the failure mode is a plausible lifetime total.
+
+        One put spread is opened on 16-Apr and the index falls through both
+        strikes by expiry. The run must book a loss of roughly the width less the
+        credit. A copy that settled with the wrong sign, or a harness that settled
+        against the entry quotes, would report a winner on every trade instead.
+        """
+        entry_rows = [
+            _ce(k, price, option_type="PE", settle=22000.0)
+            for k, price in self.LEGS.items()
+        ]
+        expiry_rows = [
+            _ce(21200, 200.0, option_type="PE", expiry="25-Apr-2024", settle=21000.0),
+            _ce(21500, 500.0, option_type="PE", expiry="25-Apr-2024", settle=21000.0),
+        ]
+        sessions = [
+            {
+                "date": date(2024, 4, 16),
+                "rows": entry_rows,
+                "index": [{"close": 22000.0}],
+            },
+            {
+                "date": date(2024, 4, 25),
+                "rows": expiry_rows,
+                "index": [{"close": 21000.0}],
+            },
+        ]
+        run = spread.run_spread_backtest(
+            sessions,
+            [{"symbol": "NIFTY", "from": "2020-01-01", "lot": 75}],
+            right="PE",
+        )
+        self.assertEqual(len(run["trades"]), 1)
+        trade = run["trades"][0]
+        self.assertAlmostEqual(trade["width_points"], 300.0)
+        self.assertLess(trade["net_pnl_inr"], 0)
+        # 300 width, 81 credit, plus charges — the bounded worst case, not a win.
+        self.assertAlmostEqual(trade["gross_pnl_inr"], (81.0 - 300.0) * 75)
 
 
 if __name__ == "__main__":

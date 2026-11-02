@@ -251,5 +251,48 @@ class TestCandleRows(unittest.TestCase):
         self.assertEqual(fyers.candle_rows({"candles": [[1, 2]]}), [[1, 2]])
 
 
+class TestUserAgent(unittest.TestCase):
+    """Cloudflare bans urllib's default User-Agent with 403 / error 1010.
+
+    Without this header every Fyers call fails before the broker sees it, and
+    the failure reads like a bad credential. The transport is the only place
+    that can fix it, so it is pinned here.
+    """
+
+    class _Response:
+        status = 200
+
+        def read(self):
+            return b"{}"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def _request_for(self, headers=None):
+        from unittest import mock
+
+        captured = {}
+
+        def fake_urlopen(req, timeout=None):
+            captured["req"] = req
+            return TestUserAgent._Response()
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            fyers._urllib_transport("GET", "https://example.invalid/x", headers=headers)
+        return captured["req"]
+
+    def test_transport_sends_a_user_agent(self):
+        req = self._request_for()
+        self.assertEqual(req.get_header("User-agent"), fyers.USER_AGENT)
+        self.assertNotIn("Python-urllib", req.get_header("User-agent"))
+
+    def test_a_caller_supplied_user_agent_wins(self):
+        req = self._request_for(headers={"User-Agent": "caller/1.0"})
+        self.assertEqual(req.get_header("User-agent"), "caller/1.0")
+
+
 if __name__ == "__main__":
     unittest.main()

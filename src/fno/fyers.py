@@ -65,6 +65,14 @@ NIFTY = "NSE:NIFTY50-INDEX"
 # The API version header. v3 rejects a request without it.
 VERSION = "3"
 
+# urllib sends "Python-urllib/3.x" by default, and Cloudflare — which fronts
+# api-t1.fyers.in — bans that signature with HTTP 403 "error code: 1010". The
+# broker never sees the request, so the failure looks like a bad credential or a
+# bad auth code when it is neither. Measured 2026-11-02: the same POST returns
+# 403 HTML under the urllib default and Fyers' own JSON "-437 invalid auth
+# code" under any other agent string.
+USER_AGENT = "fno-research/1.0"
+
 # Fyers' own auth error codes, named because the job's messages quote them.
 ERR_UNAUTHENTICATED = -16
 ERR_INVALID_TOKEN = -15
@@ -192,9 +200,10 @@ def _urllib_transport(
     Fyers still carries a useful `code`.
     """
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, method=method)
-    for key, val in (headers or {}).items():
-        req.add_header(key, val)
+    hdrs = dict(headers or {})
+    if not any(k.lower() == "user-agent" for k in hdrs):
+        hdrs["User-Agent"] = USER_AGENT
+    req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, resp.read().decode("utf-8", "replace")

@@ -113,6 +113,13 @@ class Credentials:
     does not have them yet; the unattended refresh does. `pin` is the account's
     trading PIN and is exactly as sensitive as the password — it is here because
     Fyers requires it to refresh, and there is no way around that.
+
+    `access_token` is the credential the data calls actually use. It became a
+    stored secret rather than a throwaway on 2026-11-02: Fyers disabled the
+    refresh-token endpoint ("Refresh token API is currently disabled to comply
+    with SEBI regulations", verified live) and the docs now say access tokens
+    expire daily at 6:30 AM. So the owner logs in once per trading day and the
+    token lives in the sops file until it does not.
     """
 
     client_id: str
@@ -120,6 +127,7 @@ class Credentials:
     redirect_uri: str
     refresh_token: str | None = None
     pin: str | None = None
+    access_token: str | None = None
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "Credentials":
@@ -139,6 +147,7 @@ class Credentials:
             redirect_uri=need("FYERS_REDIRECT_URI"),
             refresh_token=e.get("FYERS_REFRESH_TOKEN") or None,
             pin=e.get("FYERS_PIN") or None,
+            access_token=e.get("FYERS_ACCESS_TOKEN") or None,
         )
 
     def app_id_hash(self) -> str:
@@ -260,6 +269,15 @@ def refresh_access_token(
     is returned; the caller decides whether to persist it. A refusal here means
     the ~15-day refresh window lapsed and the owner must run the browser login
     again — the job must then report NO_TRADE naming that, never invent a quote.
+
+    **As of 2026-11-02 this endpoint answers `{"code": -16, "message": "Refresh
+    token API is currently disabled to comply with SEBI regulations."}`** for a
+    real app, real refresh token and real PIN — verified live, and the same
+    endpoint answered `-502 "Please provide your valid pin"` on 2026-10-15, so
+    it was switched off in between. The v3 docs no longer list a refresh-token
+    endpoint at all and say only that access tokens expire daily at 6:30 AM.
+    The function stays because it is the right shape if Fyers ever re-enables
+    it, and because its refusal is the one that must fail closed.
     """
     if not creds.refresh_token:
         raise FyersError(ERR_BAD_REFRESH_TOKEN, "no refresh token stored")

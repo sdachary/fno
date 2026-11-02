@@ -63,6 +63,17 @@ class TestLoginScript(unittest.TestCase):
         self.assertIn("FYERS_REFRESH_TOKEN=RT", out)
         self.assertIn("FYERS_PIN=", out)
 
+    def test_prints_the_access_token(self):
+        """Since 2026-11-02 the access token is the stored credential.
+
+        Fyers disabled the refresh-token endpoint, so there is nothing to
+        refresh it from: the daily browser login hands over an access token
+        that lives until 6:30 AM, and that token has to reach the sops file.
+        """
+        rc, out = self._run(["--code", "abc123"])
+        self.assertEqual(rc, 0)
+        self.assertIn("FYERS_ACCESS_TOKEN=AT", out)
+
     def test_ends_with_the_command_that_stores_the_block(self):
         """The last line must be runnable — a crash here hides the path."""
         rc, out = self._run(["--code", "abc123"])

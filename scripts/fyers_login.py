@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""One-time Fyers browser login: turn an auth_code into a refresh token.
+"""One-time Fyers browser login: turn an auth_code into an access token.
 
 Fyers has no officially supported headless login, so this step cannot be
-automated away — the owner logs in with a browser roughly twice a month, when the
-~15-day refresh token lapses. Everything else is unattended.
+automated away — the owner logs in with a browser. Everything else is unattended.
 
-Run it on the laptop, never on the server: the refresh token it prints is a
-secret that belongs in `Work/.secrets/sops/fyers.env`.
+Run it on the laptop, never on the server: the tokens it prints are secrets
+that belong in `Work/.secrets/sops/fyers.env`.
 
     PYTHONPATH=src python3 scripts/fyers_login.py
 
 Reads FYERS_CLIENT_ID, FYERS_SECRET_ID, FYERS_REDIRECT_URI from the environment
-(the same three the app was created with). The account PIN is NOT needed here —
-it is only needed later, by the unattended refresh.
+(the same three the app was created with). The account PIN is not needed here.
 
-It prints the refresh token and nothing else. The 1-day access token is
-deliberately withheld: printing it would invite someone to store it, and a stored
-access token is stale by morning.
+**Why this runs daily, not twice a month (changed 2026-11-02):** Fyers disabled
+the refresh-token endpoint — `validate-refresh-token` answers `-16 "Refresh
+token API is currently disabled to comply with SEBI regulations"` for a real
+app, real refresh token and real PIN, verified live — and the v3 docs now say
+only that "access tokens expire daily at 6:30 AM". The access token is
+therefore the credential the data calls use, and it has to be stored: the
+refresh token is printed too, but it buys nothing while the endpoint is off.
 """
 
 from __future__ import annotations
@@ -87,12 +89,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"FYERS_CLIENT_ID={creds.client_id}")
     print(f"FYERS_SECRET_ID={creds.secret_id}")
     print(f"FYERS_REDIRECT_URI={creds.redirect_uri}")
+    print(f"FYERS_ACCESS_TOKEN={tokens.access_token}")
     print(f"FYERS_REFRESH_TOKEN={tokens.refresh_token}")
     print("FYERS_PIN=<your Fyers account PIN>")
     print(
         "\nRun:  sops "
         f"{pathlib.Path.home()}/Work/.secrets/sops/fyers.env\n"
-        "\nThe refresh token lasts about 15 days — re-run this script then.\n"
+        "\nThe access token is good until 6:30 AM tomorrow; re-run this script then.\n"
         "Treat the token and the PIN as passwords: never commit or paste them."
     )
     return 0

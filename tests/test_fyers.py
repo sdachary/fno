@@ -177,6 +177,19 @@ class TestCredentialsFromEnv(unittest.TestCase):
         )
         self.assertIsNone(c.refresh_token)
         self.assertIsNone(c.pin)
+        self.assertIsNone(c.access_token)
+
+    def test_access_token_is_read_from_the_environment(self):
+        """Since 2026-11-02 it is the stored credential: refresh is disabled."""
+        c = fyers.Credentials.from_env(
+            {
+                "FYERS_CLIENT_ID": "A",
+                "FYERS_SECRET_ID": "B",
+                "FYERS_REDIRECT_URI": "u",
+                "FYERS_ACCESS_TOKEN": "AT",
+            }
+        )
+        self.assertEqual(c.access_token, "AT")
 
     def test_missing_required_variable_fails_loudly(self):
         with self.assertRaises(fyers.FyersError):

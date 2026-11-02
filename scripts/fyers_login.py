@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     print("FYERS_PIN=<your Fyers account PIN>")
     print(
         "\nRun:  sops "
-        f"{Path.home()}/Work/.secrets/sops/fyers.env\n"
+        f"{pathlib.Path.home()}/Work/.secrets/sops/fyers.env\n"
         "\nThe refresh token lasts about 15 days — re-run this script then.\n"
         "Treat the token and the PIN as passwords: never commit or paste them."
     )

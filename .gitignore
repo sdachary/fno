@@ -34,3 +34,6 @@ Thumbs.db
 
 **/test-results/
 **/.pytest_cache/
+
+# hallmark local state (data registry)
+.hm/

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -296,6 +297,8 @@ def run(day: date, out: pathlib.Path) -> int:
     }
     written = write_page(page, out / "index.html")
 
+    _telegram_send('fno daily job done ' + str(day) + (' expectancy=' + str(metrics['net_expectancy']) + '.2f' if metrics['net_expectancy'] is not None else ' no_closed_trades'))
+
     BOOK_PATH.parent.mkdir(parents=True, exist_ok=True)
     BOOK_PATH.write_text(
         "".join(json.dumps(r, sort_keys=True) + "\n" for r in book), encoding="utf-8"
@@ -342,6 +345,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)
+    _telegram_send('fno daily job ran day=' + str(day))
+
     return run(day, args.out)
 
 

@@ -531,7 +531,7 @@ def run_spread_backtest(
                     settled["index_settle"] = short_leg.get("index_settle")
                     try:
                         result = settle_spread(settled)
-                    except ImplausibleSettlement as exc:
+                    except ImplausibleSettlement:
                         # A leg valued above the index is a data fault, not a
                         # trade. Counting it either way would put a fabricated
                         # P&L into the sample.

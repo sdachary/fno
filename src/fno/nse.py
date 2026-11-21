@@ -171,7 +171,6 @@ def fetch_day(
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 body = response.read()
-                status = getattr(response, "status", 200)
         except urllib.error.HTTPError as error:
             # 404 means the archive for that day does not exist: a weekend or
             # an exchange holiday. It is not a transient failure.

@@ -19,7 +19,7 @@ sopsage or the shell helper) and never persists secrets to disk.
 from __future__ import annotations
 
 import sys
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 # ensure the project source is on the path

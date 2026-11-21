@@ -47,7 +47,6 @@ class TestPolicySizeIsWhatTheContractSelectorBuys(unittest.TestCase):
 class TestGuardrails(unittest.TestCase):
 
     def _policy(self, overrides=None):
-        import copy
         base = {
             "mode": {"status": "paper", "live_trading": False, "order_placement": False, "missing_data_action": "NO_TRADE"},
             "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "long"},
@@ -587,7 +586,6 @@ class TestBookSeparation(unittest.TestCase):
     """The gate must judge the system book alone, and be unable to do otherwise."""
 
     def _policy(self):
-        import copy
         return {
             "mode": {"status": "paper", "live_trading": False, "order_placement": False, "missing_data_action": "NO_TRADE"},
             "instruments": {"underlyings": ["Nifty", "BankNifty"], "types": ["call", "put"], "direction": "long"},

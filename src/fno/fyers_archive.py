@@ -24,14 +24,12 @@ import sys
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 # ── project imports ──────────────────────────────────────────────────────
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from fno import fyers  # noqa: E402
 from fno.fyers import Credentials  # noqa: E402
-from fno.nse import lot_size_timeline, _fo_stamp_to_date, implied_lot_size  # noqa: E402
-from fno.nse import read_index_bars  # noqa: E402
 
 # ── paths ────────────────────────────────────────────────────────────────
 PROJECT = Path(__file__).parent.parent
@@ -179,7 +177,6 @@ def _fetch_contract_daily_history(
     #    refuse -50 and we fall back to the first available candle.
     #    Start from the 1st of the expiry month, but never before 2024-11-02.
     year, month = expiry[:4], expiry[5:7]
-    month_int = int(month)
     # first day of expiry month
     base_from = f"{year}-{month}-01"
     # the Friday before expiry (typical listing date)

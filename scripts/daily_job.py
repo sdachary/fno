@@ -31,10 +31,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import pathlib
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))

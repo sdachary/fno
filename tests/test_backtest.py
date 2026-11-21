@@ -16,7 +16,7 @@ from datetime import date, timedelta
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
-from fno import backtest, contract, gates  # noqa: E402
+from fno import backtest  # noqa: E402
 from fno.books import validate_book  # noqa: E402
 from fno.features import compute  # noqa: E402
 
@@ -675,7 +675,7 @@ class TestControls(unittest.TestCase):
         )
         a = backtest.random_baseline(sessions=sessions, count=10, seed=11, **kwargs)
         b = backtest.random_baseline(sessions=sessions, count=10, seed=11, **kwargs)
-        c = backtest.random_baseline(sessions=sessions, count=10, seed=12, **kwargs)
+        backtest.random_baseline(sessions=sessions, count=10, seed=12, **kwargs)
         self.assertEqual(a["net_pnl_inr"], b["net_pnl_inr"])
         self.assertIsNotNone(a["net_pnl_inr"])
 

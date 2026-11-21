@@ -8,12 +8,9 @@ Run: python -m pytest tests/test_fyers_archive.py -v
 """
 from __future__ import annotations
 
-import json
 import sys
-from datetime import date
 from pathlib import Path
 
-import pytest
 
 # project imports
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))

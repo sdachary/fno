@@ -1,6 +1,6 @@
 import pathlib
 import unittest
-from datetime import date, timedelta
+from datetime import date
 
 from fno import features, gates
 

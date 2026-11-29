@@ -392,8 +392,13 @@ class TestShippedConditions(unittest.TestCase):
 
     def test_only_supported_gates_are_used(self):
         conditions = self._load()
+        # Config sections that are not gates but are valid top-level keys
+        CONFIG_SECTIONS = {
+            "config_version", "required_features",
+            "flux", "bias_thresholds", "risk_display", "animation", "schedule",
+        }
         for key, value in conditions.items():
-            if key in ("config_version", "required_features"):
+            if key in CONFIG_SECTIONS:
                 continue
             self.assertIn(key, gates.SUPPORTED_GATES, f"{key} is not implemented")
             self.assertNotEqual(value, None)

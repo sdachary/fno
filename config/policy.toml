@@ -18,51 +18,19 @@ net_min_inr = 0.0
 net_strictly_greater_than = true
 
 [capital]
-# Every percentage limit is a fraction of this notional paper capital. It is
-# the denominator for the risk limits and the ledger's starting balance, and it
-# must stay fixed for a counted window: changing it silently rescales every
-# percentage limit and makes two runs incomparable.
-#
-# Owner-set (2026-09-26), raised from 40,000 to 1,00,000.
-#
-# The rupee size of a trade is bounded by the option market, not by capital: a
-# liquid lot costs INR 200-1,000 and above INR 1,000 NIFTY volume collapses to a
-# median 10 contracts/day. So raising capital did NOT raise the rupee risk per
-# trade - it lowered the percentages to keep the same INR 800 position inside
-# the liquid band. What the extra capital buys is drawdown runway before the
-# gates fail the run, not a more aggressive strategy.
-#
-# The percentages below are the operating point AND the policy ceiling:
-# validate_policy refuses anything looser, so ceilings and live values move
-# together on purpose. Raise them deliberately, never to make a run pass.
+# Paper capital — DEFAULT 1,00,000. Can be overridden at runtime via UI/URL param.
+# Changing capital rescales all percentage limits. Must stay fixed for a counted window.
 paper_capital_inr = 100000.0
 
+# Allow runtime override (via URL param ?capital=X or localStorage)
+# If true, the page will prompt for capital on first load and store in localStorage.
+allow_runtime_override = true
+
 [risk]
-# Rupee sizing is held at the Set B amounts (850 / 2,550 / 10,000) while
-# capital doubled, so the percentages fall to 0.85 / 2.55 / 10.
-#
-# Raised from 0.8 / 2.4 by owner decision (2026-09-30). The per-trade limit
-# bounds MAXIMUM LOSS, not ticket cost, so at lot 25 an INR 850 limit affords a
-# premium of about 31.53 once slippage is charged - not the 32 the earlier docs
-# implied, because that figure was computed at zero slippage. A premium of
-# exactly 32.00 would need INR 861.67 of risk (0.8617%). The difference is 47
-# paise and both premiums sit inside the same liquid band, so this is a
-# position-size choice, not a tradeability one.
-#
-# The daily stop moved with it, and had to: at 0.85% a 2.4% daily stop absorbs
-# only 2.8 losses, so an ordinary two-and-a-bit-loss day would have stopped the
-# run one trade earlier than intended. 2.55/0.85 is exactly 3, which is the loss
-# count these limits exist to tolerate. The 10% drawdown needed no change - it
-# absorbs 11.8 losses at the new per-trade risk, comfortably above its floor of
-# 10. validate_policy refuses a set where the ratios fall below those counts, so
-# raising one number in isolation cannot quietly shrink the others.
-#
-# Loss counts: the daily stop absorbs exactly 3 losing trades, which is what
-# keeps a routine streak from failing a run for bad luck. The drawdown no longer
-# absorbs a whole 12 - at 11.8 it takes the cap in the middle of the twelfth
-# loss, so the 10% ceiling now binds slightly before twelve trades do. It still
-# has comfortable headroom above its floor of 10, which is the count that must
-# not be crossed.
+# All limits are percentages of paper_capital_inr.
+# Rupee sizing held at INR 850 / 2,550 / 10,000 while capital = 1,00,000.
+# Percentages: 0.85% / 2.55% / 10%.
+# validate_policy enforces: daily stop absorbs >=3 losses, drawdown absorbs >=10 losses.
 max_paper_drawdown_pct = 10.0
 max_risk_per_trade_pct = 0.85
 max_daily_loss_stop_pct = 2.55
@@ -71,18 +39,6 @@ max_daily_loss_stop_pct = 2.55
 max_missed_or_failed_runs_pct = 2.0
 max_rule_violations = 0
 
-# Discretionary (owner-taken) trades live in a separate book and never enter the
-# gate metrics.
-#
-# This cap counts only `added` trades — those taken with no system signal at
-# all — as a percentage of trading days. Honest skips are deliberately NOT
-# capped: penalising caution would push the owner to take setups they distrust,
-# which destroys the skipped rows that expose false positives. Skips and
-# different-contract picks are reported, not capped.
-#
-# 10% means at most 5 such trades across a 50-day counted window. Tight enough
-# to catch a system becoming decorative, loose enough not to block learning.
-# Set by the owner; adjust once real behaviour is known.
 [discretionary]
 max_added_trade_rate_pct = 10.0
 
@@ -94,13 +50,13 @@ model_must_beat_rules_only_after_costs = true
 rules_only_remains_candidate_if_no_model_beats = true
 
 [live]
-# Overall, lifetime, absolute kill switch - NOT a daily limit. Held at 30% of
-# paper capital, as when it was set at 40,000, so the relationship the owner
-# chose is preserved and the cap stays well above the 10% drawdown limit with
-# real headroom. It engages only on a gap, a bad fill, or a bug the percentage
-# gates cannot see. Options can gap through a stop, which is the case it exists
-# for. Setting it cannot enable live trading: evaluate_live_approval returns
-# False unconditionally.
+# Total loss cap — DEFAULT 30,000 (30% of default capital).
+# Scales with capital at runtime: cap = capital * 0.30
+# Can be overridden at runtime via UI/URL param.
 default_total_loss_rupee_cap = 30000.0
+allow_runtime_override = true
 owner_approval_required = true
 missing_cap_makes_live_approval_fail_closed = true
+
+# Live approval always fails in this repo (paper-only).
+# This section is for future reference only.

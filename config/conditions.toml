@@ -1,27 +1,15 @@
-# Phase 2 starter conditions. These are DEFAULTS, not the owner's conditions.
+# Visual Flux Configuration — Market Status Page
 #
-# The owner has not written personal entry conditions yet. Rather than leave the
-# gate empty and unmeasurable, these are conservative starting values so the
-# pipeline can be tested end to end. Replace them with real conditions as a new
-# config_version when the owner supplies them.
+# This replaces the rule-based condition gate with visual flux parameters.
+# The page shows money flow animation + momentum vectors.
+# Entry bias is derived from visual state, not hard thresholds.
 #
-# Every threshold here is a starting point, not an edge. They are picked to
-# refuse uncertain setups, not to find trades - a filter set tuned to maximise
-# trade count on 869 sessions will find an edge in the noise, which is the exact
-# failure Phase 3's frozen test window exists to catch.
-#
-# Values marked "no archive source" cannot be computed from data/nse and need
-# the live Fyers feed or a calendar file:
-#   event_day, earliest_entry, latest_entry
+# Config version. Every trade row carries this; evaluate_config_segmentation
+# refuses a counted window spanning more than one version.
+config_version = "flux-visual-v1"
 
-# Config version. Every trade row carries this, and evaluate_config_segmentation
-# refuses a counted window spanning more than one. Changing any value below
-# requires bumping this.
-config_version = "phase2-starter-v1"
-
-# Features that must be present for a gate to run at all. A missing one is
-# NO_TRADE, not a pass. This is the fail-closed list: if a feature is not
-# required here, a missing value fails only the gate that reads it.
+# Required features for the visual gate (all must be computable).
+# These feed the flux visualization, not hard gates.
 required_features = [
   "trend",
   "rsi",
@@ -32,78 +20,75 @@ required_features = [
   "dte",
 ]
 
-# Trend must be the named regime. "up" is the starter default for a long call.
-trend = "up"
+# Visual flux parameters (tunable via UI, not hard gates).
+# These control the animation and momentum calculation.
 
-# RSI band. The cap stops an entry into an already-extended move - that is when
-# the required gain to reach the INR 450 target is largest and the chance of
-# filling the stop first is highest. The floor is deliberately low, because
-# requiring a high RSI after a confirmed uptrend is a contradiction that would
-# refuse most legitimate pullback entries.
-rsi_max = 68.0
-rsi_min = 40.0
+[flux]
+# Particle count for money flow animation (per underlying)
+particle_count = 200
 
-# MACD above its signal line. Same reasoning as the trend gate: it must not
-# contradict the regime.
-macd_above_signal = true
+# Flow speed multiplier (1.0 = normal)
+flow_speed = 1.0
 
-# ATR as a percent of price. Caps volatility rather than requiring it: a large
-# ATR makes the same rupee stop sit closer to the entry, so the stop is hit by
-# noise far more often.
-#
-# 2.0% is measured, not guessed. Across the 1360 windowed sessions in the local
-# archive, real NIFTY ATR% runs min 0.54, median 1.08, max 2.42, so 2.0 sits
-# above the median and clips roughly the top decile. Loosening it much further
-# stops it discriminating at all.
-#
-# NOTE these numbers come from the continuous Nifty 50 INDEX series
-# (data/nse/index), not from the bhavcopy futures. Chaining one front-month
-# futures row per session mixes expiries and puts the roll gap into the range,
-# which reads ATR% at ~18% and would make this gate refuse every single session.
-# Price features must be fed the index series.
-atr_pct_max = 0.02
+# Momentum lookback window (sessions)
+momentum_window = 10
 
-# Volume ratio against its own 20-day average. This is the liquidity floor in
-# price terms rather than contract terms, so it works before a contract is
-# chosen. Below 1.0 is a thin session where the spread widens and the backtest's
-# fixed slippage assumption stops holding.
-volume_ratio_min = 0.8
+# Volume weight in momentum (0-1)
+volume_weight = 0.3
 
-# Expiry distance, matching the selector's 3-21 day default. Duplicated here on
-# purpose: the gate must be able to refuse an expiry before the selector is
-# asked, so the range is stated in both places and a disagreement is visible.
-dte_min = 3
-dte_max = 21
+# Breadth weight in momentum (0-1)
+breadth_weight = 0.2
 
-# Entry window, 09:30-15:00 IST. No archive source: the bhavcopy is daily, so
-# intraday timing must come from the live feed. Unset until then, which means
-# these gates do not run at all rather than running on invented data.
-#
-# earliest_entry = "09:30"
-# latest_entry = "15:00"
+# ATR% weight in momentum (0-1) — higher ATR = more uncertainty
+atr_weight = 0.1
 
-# Refuse entry on a known event day (expiry-day moves, budget, CPI, FOMC).
-# No archive source; needs a calendar file.
-#
-# event_day = false
+# RSI weight in momentum (0-1)
+rsi_weight = 0.2
 
-# Max trades per day. Two, because the daily loss stop at 2.55% absorbs exactly
-# three losses and this leaves room for one more before the day is unrecoverable.
-max_trades_per_day = 2
+# MACD weight in momentum (0-1)
+macd_weight = 0.2
 
-# Breadth and PCR are deliberately NOT required or gated yet.
-#
-# breadth is computable from the archive (172 indices), but it measures index
-# closes, not constituent advance/decline. Gating on a coarser proxy than the
-# one the plan means would be reporting a different condition than the one
-# documented.
-#
-# put_call_ratio is available per expiry, but the plan has not stated which
-# expiry's positioning matters for a long call, and picking one silently would
-# embed an unstated assumption in the gate.
-#
-# Both stay commented until the owner states them, so the framework is tested
-# without pretending a condition is being enforced that is not.
-#
-# breadth_min = 0.55
-# put_call_ratio_max = 1.3
+# Color scheme for flux particles
+# "green_red" = bullish green, bearish red
+# "teal_amber" = neutral teal, warning amber
+color_scheme = "green_red"
+
+# Entry bias thresholds (visual, not hard gates)
+# These determine the bias label shown on the page.
+[bias_thresholds]
+# Strong bullish: momentum > 0.7, trend = up, RSI < 70
+strong_bullish_momentum = 0.7
+# Bullish: momentum > 0.3
+bullish_momentum = 0.3
+# Bearish: momentum < -0.3
+bearish_momentum = -0.3
+# Strong bearish: momentum < -0.7
+strong_bearish_momentum = -0.7
+
+# Risk visualization (not gates, just display)
+[risk_display]
+# Show risk bands on flux animation
+show_risk_bands = true
+# Per-trade risk % of capital (from policy.toml)
+per_trade_risk_pct = 0.85
+# Daily loss stop % of capital
+daily_loss_stop_pct = 2.55
+# Drawdown limit % of capital
+drawdown_limit_pct = 10.0
+
+# Animation settings
+[animation]
+# Reduced motion: disable all animation
+reduced_motion = false
+# Frame target (ms)
+frame_ms = 16
+# Particle trail length
+trail_length = 20
+# Canvas resolution multiplier (1.0 = CSS pixels)
+resolution_multiplier = 1.5
+
+# Two updates per day timing (IST)
+[schedule]
+plan_slot = "09:00"   # Pre-market plan
+check_slot = "12:00"  # Mid-day check
+timezone = "Asia/Kolkata"

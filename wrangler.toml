@@ -1,0 +1,33 @@
+# Cloudflare Pages configuration for fno Market Status
+# Deploy: `wrangler pages deploy public --project-name=fno-market-status`
+# Or connect GitHub repo to Cloudflare Pages dashboard
+
+name = "fno-market-status"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "public"
+
+# KV namespace for signals.json (optional, can use R2)
+# kv_namespaces = [
+#   { binding = "SIGNALS_KV", id = "your-kv-namespace-id" }
+# ]
+
+# R2 bucket for historical data (optional)
+# r2_buckets = [
+#   { binding = "DATA_BUCKET", bucket_name = "fno-data" }
+# ]
+
+# Environment variables (set in Cloudflare Pages dashboard)
+# [vars]
+# FNO_CAPITAL = "100000"
+# FNO_TOTAL_LOSS_CAP = "30000"
+# FNO_TARGET_INR = "450"
+# FNO_STOP_PCT = "0.03"
+# FNO_SLIPPAGE_INR = "0.5"
+
+# Custom domain (configure in Cloudflare Pages dashboard after deploy)
+# routes = [
+#   { pattern = "fno.vayalabs.in/*", zone_name = "vayalabs.in" }
+# ]
+
+# Build command (Cloudflare Pages runs this automatically for static sites)
+# No build command needed — pure static HTML + JSON

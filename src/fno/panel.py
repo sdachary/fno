@@ -1,65 +1,35 @@
-"""The private page: divergence, contract, ledger, and model comparison.
+"""Market Status Page — Flux Animation + signals.json Consumer.
 
-The page is the owner's view of the paper account, and it is rendered server-side
-into one self-contained HTML file. It has five sections:
+Single self-contained HTML file with:
+1. Flux animation canvas (money flow particles + momentum vectors)
+2. Two updates/day side by side (09:00 plan, 12:00 check)
+3. Contract card when trade signaled
+4. Ledger + model comparison
+5. Runtime capital/loss cap configuration
 
-- the **divergence panel**, both books side by side and the count to watch
-- the **contract card**, either the chosen contract or the No-trade state
-- the **ledger**, every trade priced through slippage and charges
-- the **model comparison**, each model against the rules-only baseline
-
-Two books are kept, deliberately never mixed. The system book is what the gates
-judge. The discretionary book is the owner's own trades, reported alongside and
-never inside.
-
-The page deliberately computes no statistics of its own. Every number here comes
-from the module that owns it — `books.divergence_summary` for the divergence
-figures, `contract.select_contract` for the contract and its risk,
-`ledger.settle` for each trade — so the page cannot disagree with the audit that
-produced it. That is the same rule `guardrails.evaluate_paper_from_books`
-enforces on the gates: a derived number is built in one place and is not
-passable in from a caller who could hand in a blended one. The one exception is
-the ledger footer, which sums the rows printed directly above it, so a reader can
-add the column up and get the total.
-
-Nothing here invents a figure it was not given. An absent expectancy is a dash,
-not a zero. A model set that has not been evaluated says so, rather than
-rendering a comparison that would look like a result.
+No external scripts, no build step. Opens from disk or Cloudflare Pages.
 """
 
 from __future__ import annotations
 
 import html
+import json
 from pathlib import Path
 from typing import Any
 
 from .books import divergence_summary, evaluate_discipline
-from .contract import NoViableContract
 
-# The added count is the number the owner should watch, and the page says why in
-# its own words rather than leaving the reader to infer it.
+# Notes
 ADDED_NOTE = (
     "Trades taken with no system signal. Each one is either a missed "
     "opportunity or uncontrolled risk, never a validated result."
 )
-
-# Shown next to the discretionary expectancy so the number cannot be misread as
-# an achievement, which is the whole failure mode of showing two books at once.
 REPORT_ONLY = "Report only. Never a validated result."
-
-# Declining to trade is a result, not a gap. Saying so stops an empty card being
-# read as "the pipeline broke" and stops a filled one being read as a must-trade.
 NO_TRADE_NOTE = (
     "No contract cleared the filters. Declining to trade is the correct output "
     "when nothing fits the risk limit and the liquidity floor, so this is a "
     "result rather than a failure to find something."
 )
-
-# What the model set has to beat, and the honest phrasing for each of the three
-# states the comparison can actually be in. "Not yet evaluated" is deliberately
-# distinct from "did not beat the baseline": the first is missing evidence and
-# the second is evidence of no edge, and collapsing them would let an untested
-# model set read as a rejected one or worse, as a validated one.
 MODEL_NOTE = (
     "A model earns its place by beating the rules-only baseline after charges. "
     "No model has been evaluated yet, so there is no comparison to show."
@@ -68,18 +38,10 @@ MODEL_PENDING = "Not yet evaluated — no model has run."
 MODEL_NO_EDGE = "Evaluated — no model beat the rules-only baseline after charges."
 MODEL_EDGE = "Evaluated — at least one model beat the rules-only baseline after charges."
 MODEL_NO_BASELINE = "No rules-only baseline supplied, so there is nothing to compare against."
-
-# Marks the row a model has to beat. Not a score: it is the control.
 BASELINE_ROLE = "baseline"
 
 
 def divergence_panel(trades: list[dict[str, Any]], max_added_rate_pct: float) -> dict[str, Any]:
-    """Assemble the panel from the book, reusing the audit's own numbers.
-
-    `max_added_rate_pct` is the cap on trades taken with no system signal. The
-    `added` count is meaningless without whether it breaches the cap, so the
-    verdict travels with the count.
-    """
     summary = divergence_summary(trades)
     ok, reasons = evaluate_discipline(summary, max_added_rate_pct)
     return {
@@ -93,66 +55,70 @@ def divergence_panel(trades: list[dict[str, Any]], max_added_rate_pct: float) ->
     }
 
 
-def contract_card(outcome: dict[str, Any] | NoViableContract) -> dict[str, Any]:
-    """Build the contract card from whatever the selector produced.
+def contract_card(outcome: dict[str, Any] | Exception) -> dict[str, Any]:
+    """Build contract card from signal dict or exception.
 
-    Takes the success value or the `NoViableContract` it raised, because those
-    two are the whole contract: a card that could only show a trade would be
-    blank exactly when the selector is doing its job. The rejection counts come
-    with the exception precisely so the page can say *why* nothing was picked,
-    since "no trade today" without the reason is indistinguishable from a broken
-    pipeline.
-
-    No figure is recomputed here. Entry, stop, target and maximum loss are the
-    selector's own, so the card cannot quote a different risk than the one the
-    gate checked.
+    Accepts either:
+    - An Exception (returns error state)
+    - A signal dict with "contract" key containing the contract dict
+    - A contract dict directly (has "expiry", "strike", "right" keys)
+    - A no-trade signal dict (no "contract" key, or "contract" is None)
     """
-    if isinstance(outcome, NoViableContract):
-        reasons = {k: v for k, v in outcome.reasons.items() if v}
+    if isinstance(outcome, Exception):
+        return {
+            "state": "error",
+            "error": str(outcome),
+        }
+
+    # Check if it's a contract dict directly (has expiry/strike/right)
+    if outcome.get("expiry") is not None and outcome.get("strike") is not None:
+        c = outcome
+    elif outcome.get("contract"):
+        c = outcome["contract"]
+    else:
         return {
             "state": "no_trade",
-            "reasons": reasons,
-            "rejected_total": sum(reasons.values()),
+            "reason": outcome.get("no_trade_reason", "unknown"),
+            "label": outcome.get("label", "No trade"),
             "no_trade_note": NO_TRADE_NOTE,
         }
 
-    rejected = {k: v for k, v in outcome.get("rejected", {}).items() if v}
+    # Contract dict uses "entry_fill" not "entry", "right" for CE/PE
+    opt_type = c.get("right") or c.get("type") or "CE"
+    entry = c.get("entry_fill") or c.get("entry")
+    stop = c.get("stop_premium") or c.get("stop")
+    target = c.get("target_premium") or c.get("target")
+    max_loss = c.get("max_loss_inr")
+    lot = c.get("lot") or c.get("lots")
     return {
         "state": "trade",
-        "selection": outcome,
-        "reasons": rejected,
-        "rejected_total": sum(rejected.values()),
+        "selection": {
+            "contract": f"{c['expiry']} {c['strike']} {opt_type}",
+            "expiry": c["expiry"],
+            "strike": c["strike"],
+            "right": opt_type,
+            "entry_fill": entry,
+            "lot": lot,
+            "stop_premium": stop,
+            "stop_loss_inr": max_loss,
+            "target_premium": target,
+            "net_target_inr": (target - entry) * lot - (max_loss - entry * lot) if max_loss and entry and lot else 0,
+            "charges": {"total": max_loss - entry * lot} if max_loss and entry and lot else {"total": 0},
+            "required_move_pct": 100 * target / (entry * lot) if entry and lot and target else 0,
+            "max_loss_inr": max_loss,
+        },
+        "reasons": outcome.get("reasons", []),
     }
 
 
 def undecided_card(refusal: str) -> dict[str, Any]:
-    """The state where the inputs never arrived, so no decision was possible.
-
-    Distinct from the no-trade state on purpose. A no-trade means the system had
-    a chain, priced the risk, and declined — declining is a result. An undecided
-    day means there was nothing to judge, and rendering it as "declined on risk
-    grounds" would credit the system with discipline it never exercised. It also
-    carries no rejection counts, because no candidate was examined; a count here
-    would be a number nobody measured.
-    """
     return {"state": "undecided", "refusal": refusal, "no_trade_note": NO_TRADE_NOTE}
 
 
 def ledger_card(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Build the ledger from `ledger.settle` rows.
-
-    Each row keeps its own itemised charges, because a total alone cannot be
-    checked against a broker statement when the two disagree, and the whole point
-    of itemising them was to make that disagreement traceable.
-
-    The footer is the sum of the rows printed above it, not a figure imported
-    from somewhere else. That is the one place the page does arithmetic on
-    displayed numbers, and it is deliberately the arithmetic a reader could
-    perform by hand, so the total can be disbelieved on sight.
-    """
     if not isinstance(rows, list):
         raise ValueError("rows must be a list of settle() rows")
-    priced: list[dict[str, Any]] = []
+    priced = []
     for index, row in enumerate(rows):
         missing = [
             key
@@ -177,20 +143,6 @@ def ledger_card(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def model_comparison(entries: list[dict[str, Any]] | None) -> dict[str, Any]:
-    """Compare each model against the rules-only baseline.
-
-    The baseline is the control, and a model that does not beat it after charges
-    is not a result — it is a cost. So the verdict is derived from the numbers
-    rather than left to the reader, and it distinguishes three states that must
-    not be collapsed: nothing evaluated yet, evaluated with no edge, and a model
-    that did beat the control. The go-live gate depends on this distinction, so
-    a missing comparison cannot quietly read as a passed one.
-
-    A model is credited only on a strictly better expectancy with a non-zero
-    trade count, because an expectancy computed from no trades is not a small
-    number, it is an absent one, and treating it as a score would reward a model
-    for having produced no evidence.
-    """
     entries = list(entries or [])
     if not entries:
         return {
@@ -252,11 +204,6 @@ def model_comparison(entries: list[dict[str, Any]] | None) -> dict[str, Any]:
 
 
 def _signed_rupees(value: float | None) -> str:
-    """Format money, or say plainly that there is no figure yet.
-
-    A zero is a real result and a missing one is not, so they must not look the
-    same. `None` becomes an em dash rather than a rupee zero.
-    """
     if value is None:
         return "—"
     return f"{'+' if value >= 0 else '−'}₹{abs(value):,.0f}"
@@ -267,90 +214,277 @@ def _pct(value: float) -> str:
 
 
 def _rupees(value: float | None) -> str:
-    """A plain cost, unsigned. A loss carries its sign, a cost never does."""
     return "—" if value is None else f"₹{value:,.2f}"
 
 
 def _premium(value: float | None) -> str:
-    """A premium is quoted per point, so it keeps its decimals.
-
-    Rounding a premium to whole rupees would erase the difference between a
-    strike the owner can afford and one they cannot, which is the entire
-    decision this card reports.
-    """
     return "—" if value is None else f"₹{value:,.2f}"
 
 
 def _label(name: str) -> str:
-    """`different_contract` reads as a typo on a page; show it as words."""
     return html.escape(name.replace("_", " "))
 
 
 def _bar(ratio: float) -> str:
-    """A width for the CSS to colour. Clamped so a 100% rate cannot spill.
-
-    The `%` is load-bearing: CSS rejects a non-zero unitless `width`, so without
-    it the declaration is dropped and the meter silently renders empty.
-    """
     return f"{min(max(ratio, 0.0), 100.0):.4f}%"
 
 
+# Flux Animation Canvas Component
+FLUX_CANVAS_JS = r"""
+// Flux Animation — Money Flow Particles + Momentum Vectors
+// Pure vanilla JS, no dependencies, reduced-motion support
+
+class FluxAnimation {
+    constructor(canvas, config) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.config = config;
+        this.particles = [];
+        this.momentum = 0; // -1 to 1
+        this.bias = 'neutral';
+        this.running = false;
+        this.lastFrame = 0;
+        this.dpr = window.devicePixelRatio || 1;
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+    }
+
+    resize() {
+        const rect = this.canvas.getBoundingClientRect();
+        this.width = rect.width * this.dpr;
+        this.height = rect.height * this.dpr;
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+        this.ctx.scale(this.dpr, this.dpr);
+        this.initParticles();
+    }
+
+    initParticles() {
+        const count = this.config.particleCount || 200;
+        this.particles = [];
+        for (let i = 0; i < count; i++) {
+            this.particles.push({
+                x: Math.random() * this.canvas.clientWidth,
+                y: Math.random() * this.canvas.clientHeight,
+                vx: (Math.random() - 0.5) * 0.5,
+                vy: (Math.random() - 0.5) * 0.5,
+                size: 1 + Math.random() * 2,
+                alpha: 0.3 + Math.random() * 0.4,
+                hue: 120 + Math.random() * 60, // green base
+            });
+        }
+    }
+
+    setMomentum(momentum, bias) {
+        this.momentum = Math.max(-1, Math.min(1, momentum));
+        this.bias = bias;
+    }
+
+    setConfig(config) {
+        this.config = { ...this.config, ...config };
+    }
+
+    start() {
+        if (this.running) return;
+        this.running = true;
+        this.lastFrame = performance.now();
+        this.animate();
+    }
+
+    stop() {
+        this.running = false;
+    }
+
+    animate() {
+        if (!this.running) return;
+        const now = performance.now();
+        const dt = Math.min((now - this.lastFrame) / 1000, 0.1); // cap dt
+        this.lastFrame = now;
+
+        // Reduced motion check
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            this.drawStatic();
+            requestAnimationFrame(() => this.animate());
+            return;
+        }
+
+        this.update(dt);
+        this.draw();
+        requestAnimationFrame(() => this.animate());
+    }
+
+    update(dt) {
+        const flowSpeed = (this.config.flowSpeed || 1.0) * 50; // px/sec
+        const momentumForce = this.momentum * flowSpeed;
+
+        for (const p of this.particles) {
+            // Apply momentum as directional force
+            p.vx += momentumForce * dt * 0.01;
+            p.vy += (Math.random() - 0.5) * 10 * dt;
+
+            // Damping
+            p.vx *= 0.99;
+            p.vy *= 0.99;
+
+            // Update position
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+
+            // Wrap around edges
+            const w = this.canvas.clientWidth;
+            const h = this.canvas.clientHeight;
+            if (p.x < 0) p.x = w;
+            if (p.x > w) p.x = 0;
+            if (p.y < 0) p.y = h;
+            if (p.y > h) p.y = 0;
+
+            // Color based on bias
+            if (this.bias === 'bullish' || this.bias === 'strong_bullish') {
+                p.hue = 120 + Math.sin(now / 1000) * 20; // green
+            } else if (this.bias === 'bearish' || this.bias === 'strong_bearish') {
+                p.hue = 0 + Math.sin(now / 1000) * 20; // red
+            } else {
+                p.hue = 45 + Math.sin(now / 1000) * 30; // amber/neutral
+            }
+        }
+    }
+
+    draw() {
+        const ctx = this.ctx;
+        const w = this.canvas.clientWidth;
+        const h = this.canvas.clientHeight;
+
+        // Clear with trail effect
+        ctx.fillStyle = 'rgba(15, 17, 21, 0.15)'; // var(--bg) with alpha
+        ctx.fillRect(0, 0, w, h);
+
+        // Draw momentum vector indicator
+        if (Math.abs(this.momentum) > 0.1) {
+            const cx = w / 2;
+            const cy = h / 2;
+            const len = Math.min(w, h) * 0.3 * Math.abs(this.momentum);
+            const angle = this.momentum > 0 ? -Math.PI / 2 : Math.PI / 2; // up or down
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(angle);
+            ctx.strokeStyle = this.momentum > 0 ? 'var(--good)' : 'var(--bad)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 5]);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(0, -len);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Draw particles
+        for (const p of this.particles) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fillStyle = `hsla(${p.hue}, 70%, 50%, ${p.alpha})`;
+            ctx.fill();
+        }
+    }
+
+    drawStatic() {
+        // Static frame for reduced motion
+        const ctx = this.ctx;
+        const w = this.canvas.clientWidth;
+        const h = this.canvas.clientHeight;
+        ctx.fillStyle = 'var(--bg)';
+        ctx.fillRect(0, 0, w, h);
+
+        // Draw bias indicator
+        ctx.font = '14px system-ui';
+        ctx.fillStyle = 'var(--muted)';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Market Bias: ${this.bias}`, w / 2, h / 2);
+    }
+}
+
+// Initialize on load
+document.addEventListener('DOMContentLoaded', () => {
+    const canvas = document.getElementById('flux-canvas');
+    if (!canvas) return;
+
+    const config = JSON.parse(canvas.dataset.config || '{}');
+    window.fluxAnimation = new FluxAnimation(canvas, config);
+    window.fluxAnimation.start();
+});
+
+// Expose update function for signals.json data
+window.updateFlux = function(momentum, bias, config) {
+    if (window.fluxAnimation) {
+        window.fluxAnimation.setMomentum(momentum, bias);
+        if (config) window.fluxAnimation.setConfig(config);
+    }
+};
+"""
+
+# Flux Canvas HTML
+FLUX_CANVAS_HTML = """
+<div class="flux-container">
+    <canvas id="flux-canvas" data-config='{config_json}' aria-label="Market momentum flux animation" role="img"></canvas>
+    <div class="flux-overlay">
+        <div class="flux-bias" id="flux-bias">Loading...</div>
+        <div class="flux-momentum" id="flux-momentum">Momentum: <span id="momentum-value">0.00</span></div>
+    </div>
+</div>
+"""
+
+
 def _contract_body(card: dict[str, Any]) -> str:
-    """The contract card, or the No-trade state with the reason it declined."""
     if card["state"] == "undecided":
         return f"""<section class="card">
-  <h2>Undecided</h2>
-  <p class="fig">{html.escape(card['refusal'])}</p>
-  <p class="note">No candidate was examined, so nothing was rejected and no
-  expectancy exists for this session.</p>
+    <h2>Undecided</h2>
+    <p class="fig">{html.escape(card['refusal'])}</p>
+    <p class="note">No candidate was examined, so nothing was rejected and no expectancy exists for this session.</p>
+</section>"""
+
+    if card["state"] == "error":
+        return f"""<section class="card">
+    <h2>Error</h2>
+    <p class="fig">{html.escape(card['error'])}</p>
 </section>"""
 
     if card["state"] == "no_trade":
-        reasons = "".join(
-            f"<tr><th scope=\"row\">{_label(code)}</th>"
-            f"<td class=\"num\">{n}</td></tr>"
-            for code, n in sorted(card["reasons"].items(), key=lambda kv: (-kv[1], kv[0]))
-        )
         return f"""<section class="card">
-  <h2>No trade</h2>
-  <p class="fig">{html.escape(NO_TRADE_NOTE)}</p>
-  <table>{reasons}</table>
-  <p class="note">{card['rejected_total']} candidate(s) rejected.</p>
+    <h2>No Trade</h2>
+    <p class="fig">{html.escape(card.get('label', 'No trade'))}</p>
+    <p class="note">{html.escape(card.get('no_trade_note', NO_TRADE_NOTE))}</p>
+    <p class="note">Reason: {html.escape(card.get('reason', 'unknown'))}</p>
 </section>"""
 
     s = card["selection"]
     cells = [
         ("Contract", html.escape(str(s["contract"]))),
-        ("Expiry", f"{html.escape(str(s['expiry']))} &middot; {s['dte']} DTE"),
+        ("Expiry", f"{html.escape(str(s['expiry']))} &middot; {s.get('dte', '?')} DTE"),
         ("Entry", f"{_premium(s['entry_fill'])} &times; lot {s['lot']}"),
-        ("Stop", f"{_premium(s['stop_premium'])} &middot; "
-                 f"{_signed_rupees(-s['stop_loss_inr'])} at risk"),
-        ("Target", f"{_premium(s['target_premium'])} &middot; "
-                   f"{_signed_rupees(s['net_target_inr'])} net"),
+        ("Stop", f"{_premium(s['stop_premium'])} &middot; {_signed_rupees(-s['stop_loss_inr'])} at risk"),
+        ("Target", f"{_premium(s['target_premium'])} &middot; {_signed_rupees(s['net_target_inr'])} net"),
         ("Round-trip charges", _rupees(s["charges"]["total"])),
     ]
     grid = "".join(
         f"<div class=\"pair\"><dt>{name}</dt><dd>{value}</dd></div>" for name, value in cells
     )
     return f"""<section class="card">
-  <h2>Contract</h2>
-  <dl class="grid2">{grid}</dl>
-  <p class="fig watch">Max loss {_rupees(s['max_loss_inr'])}</p>
-  <p class="note">Premium plus the round trip. The premium must rise
-     {_pct(s['required_move_pct'])} to reach the target &mdash; the further
-     out-of-the-money the strike, the larger that move, and the more it stops
-     being a system.</p>
-  {f'<p class="note">{card["rejected_total"]} candidate(s) rejected.</p>' if card["rejected_total"] else ''}
+    <h2>Contract</h2>
+    <dl class="grid2">{grid}</dl>
+    <p class="fig watch">Max loss {_rupees(s['max_loss_inr'])}</p>
+    <p class="note">Premium plus the round trip. The premium must rise
+       {_pct(s['required_move_pct'])} to reach the target &mdash; the further
+       out-of-the-money the strike, the larger that move, and the more it stops
+       being a system.</p>
 </section>"""
 
 
 def _ledger_body(ledger: dict[str, Any]) -> str:
-    """Every trade, priced through slippage and charges, with a checkable total."""
     if not ledger["trade_count"]:
         return """<section class="card">
-  <h2>Ledger</h2>
-  <p class="fig">—</p>
-  <p class="note">No trades recorded yet.</p>
+    <h2>Ledger</h2>
+    <p class="fig">—</p>
+    <p class="note">No trades recorded yet.</p>
 </section>"""
 
     running = 0.0
@@ -371,27 +505,26 @@ def _ledger_body(ledger: dict[str, Any]) -> str:
         )
 
     return f"""<section class="card">
-  <h2>Ledger</h2>
-  <table>
-    <thead><tr><th>Date</th><th>Contract</th><th class="num">In</th>
-      <th class="num">Out</th><th class="num">Gross</th><th class="num">Charges</th>
-      <th class="num">Net</th><th class="num">Running</th></tr></thead>
-    <tbody>{''.join(lines)}</tbody>
-  </table>
-  <p class="note">{ledger['trade_count']} trade(s) &middot;
-     {ledger['wins']} won, {ledger['losses']} lost &middot;
-     charges {_rupees(ledger['charges_total'])}</p>
-  <p class="fig headline">Net {_signed_rupees(ledger['net_total'])}</p>
+    <h2>Ledger</h2>
+    <table>
+        <thead><tr><th>Date</th><th>Contract</th><th class="num">In</th>
+            <th class="num">Out</th><th class="num">Gross</th><th class="num">Charges</th>
+            <th class="num">Net</th><th class="num">Running</th></tr></thead>
+        <tbody>{''.join(lines)}</tbody>
+    </table>
+    <p class="note">{ledger['trade_count']} trade(s) &middot;
+        {ledger['wins']} won, {ledger['losses']} lost &middot;
+        charges {_rupees(ledger['charges_total'])}</p>
+    <p class="fig headline">Net {_signed_rupees(ledger['net_total'])}</p>
 </section>"""
 
 
 def _model_body(comparison: dict[str, Any]) -> str:
-    """Each model against the rules-only baseline, or an honest pending state."""
     if comparison["state"] in ("pending", "no_baseline"):
         return f"""<section class="card">
-  <h2>Model comparison</h2>
-  <p class="fig">{html.escape(comparison['verdict'])}</p>
-  <p class="note">{html.escape(MODEL_NOTE)}</p>
+    <h2>Model Comparison</h2>
+    <p class="fig">{html.escape(comparison['verdict'])}</p>
+    <p class="note">{html.escape(MODEL_NOTE)}</p>
 </section>"""
 
     base = comparison["baseline"]
@@ -419,83 +552,286 @@ def _model_body(comparison: dict[str, Any]) -> str:
         )
 
     return f"""<section class="card">
-  <h2>Model comparison</h2>
-  <table>
-    <thead><tr><th>Model</th><th class="num">Trades</th>
-      <th class="num">Net expectancy</th><th class="num">After charges</th></tr></thead>
-    <tbody>{''.join(lines)}</tbody>
-  </table>
-  <p class="verdict {'ok' if comparison['state'] == 'edge' else 'bad'}">
-    {html.escape(comparison['verdict'])}</p>
+    <h2>Model Comparison</h2>
+    <table>
+        <thead><tr><th>Model</th><th class="num">Trades</th>
+            <th class="num">Net Expectancy</th><th class="num">After Charges</th></tr></thead>
+        <tbody>{''.join(lines)}</tbody>
+    </table>
+    <p class="verdict {'ok' if comparison['state'] == 'edge' else 'bad'}">
+        {html.escape(comparison['verdict'])}</p>
 </section>"""
 
 
-# One stylesheet, shared by the standalone panel and the full page. Two copies
-# would drift, and a page that styles its own sections differently from the panel
-# it embeds is exactly the "two disagreeing implementations" problem this module
-# exists to avoid.
-STYLE = """    :root {
-      color-scheme: light dark;
-      --bg: #0f1115; --panel: #171a21; --line: #262b35;
-      --ink: #e8eaf0; --muted: #99a1b3; --accent: #6ea8fe; --warn: #f0a44a;
-      --bad: #f2686a; --good: #5fca8b;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
+def _signals_body(signals_json: dict[str, Any]) -> str:
+    """Render the two updates side by side."""
+    day_data = signals_json["days"][0] if signals_json.get("days") else {}
+    updates = day_data.get("updates", [])
+
+    cards = []
+    for u in updates:
+        slot = u.get("slot", "?")
+        slot_time = u.get("slot_time", "?")
+        decision = u.get("decision", "no_trade")
+        label = u.get("label", "No trade")
+        contract = u.get("contract")
+
+        bias_class = {
+            "bullish": "bias-bullish",
+            "bearish": "bias-bearish",
+            "strong_bullish": "bias-strong-bullish",
+            "strong_bearish": "bias-strong-bearish",
+            "neutral": "bias-neutral",
+            "no_trade": "bias-neutral",
+        }.get(decision, "bias-neutral")
+
+        contract_html = ""
+        if contract:
+            contract_html = f"""
+            <div class="contract-summary">
+                <div class="pair"><dt>Expiry</dt><dd>{html.escape(contract['expiry'])}</dd></div>
+                <div class="pair"><dt>Strike</dt><dd>{contract['strike']} {contract['type']}</dd></div>
+                <div class="pair"><dt>Entry</dt><dd>{_premium(contract['entry'])} x {contract['lots']} lots</dd></div>
+                <div class="pair"><dt>Stop</dt><dd>{_premium(contract['stop'])}</dd></div>
+                <div class="pair"><dt>Target</dt><dd>{_premium(contract['target'])}</dd></div>
+                <div class="pair"><dt>Max Loss</dt><dd>{_rupees(contract['max_loss_inr'])}</dd></div>
+            </div>
+            """
+
+        cards.append(f"""
+        <div class="update-card {bias_class}">
+            <h3>{slot_time} {slot.capitalize()}</h3>
+            <p class="fig {bias_class}">{html.escape(label)}</p>
+            <p class="note">{html.escape(u.get('basis', ''))}</p>
+            {contract_html}
+            <details class="indicators">
+                <summary>Indicators</summary>
+                <table>{''.join(f'<tr><th>{html.escape(k)}</th><td>{html.escape(str(v))}</td></tr>' for k, v in u.get('indicators', []))}</table>
+            </details>
+            <details class="gate">
+                <summary>Gate Results</summary>
+                <table>{''.join(f'<tr><td>{html.escape(g["rule"])}</td><td>{"✓" if g["pass"] else "✗"}</td><td>{html.escape(g.get("detail", ""))}</td></tr>' for g in u.get('gate', []))}</table>
+            </details>
+        </div>
+        """)
+
+    return f"""
+    <section class="card signals-grid">
+        <h2>Market Status — {day_data.get('date', 'Today')}</h2>
+        <div class="signals-container">
+            {''.join(cards)}
+        </div>
+    </section>
+    """
+
+
+def _config_panel(policy: dict[str, Any]) -> str:
+    """Runtime configuration panel for capital/loss cap."""
+    capital = policy.get("capital", {}).get("paper_capital_inr", 100000)
+    loss_cap = policy.get("live", {}).get("default_total_loss_rupee_cap", 30000)
+
+    return f"""
+    <section class="card config-panel">
+        <h2>Configuration</h2>
+        <div class="config-grid">
+            <div class="config-item">
+                <label for="capital-input">Paper Capital (INR)</label>
+                <input type="number" id="capital-input" value="{capital:,.0f}" min="10000" step="10000">
+                <p class="note">Changing capital rescales all percentage limits.</p>
+            </div>
+            <div class="config-item">
+                <label for="loss-cap-input">Total Loss Cap (INR)</label>
+                <input type="number" id="loss-cap-input" value="{loss_cap:,.0f}" min="5000" step="5000">
+                <p class="note">Default 30% of capital. Kill switch — never resets.</p>
+            </div>
+            <div class="config-item">
+                <label for="target-input">Target INR / Trade</label>
+                <input type="number" id="target-input" value="450" min="100" step="50">
+            </div>
+            <div class="config-item">
+                <label for="stop-input">Stop Loss %</label>
+                <input type="number" id="stop-input" value="0.03" min="0.01" max="0.5" step="0.005">
+            </div>
+            <div class="config-item">
+                <label for="slippage-input">Slippage INR / Point</label>
+                <input type="number" id="slippage-input" value="0.5" min="0" step="0.1">
+            </div>
+        </div>
+        <button id="apply-config" class="btn-primary">Apply & Recompute</button>
+        <p class="note" id="config-status"></p>
+    </section>
+    """
+
+
+# Main Stylesheet (includes flux animation styles)
+STYLE = """
+:root {
+    color-scheme: light dark;
+    --bg: #0f1115; --panel: #171a21; --line: #262b35;
+    --ink: #e8eaf0; --muted: #99a1b3; --accent: #6ea8fe; --warn: #f0a44a;
+    --bad: #f2686a; --good: #5fca8b;
+}
+@media (prefers-color-scheme: light) {
+    :root {
         --bg: #f6f7f9; --panel: #ffffff; --line: #e2e5ea;
         --ink: #1a1d23; --muted: #5c6472; --accent: #2f6feb; --warn: #a96a12;
         --bad: #c2373a; --good: #1f8a52;
-      }
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 2.5rem 1.25rem; background: var(--bg); color: var(--ink);
-      font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-    main { max-width: 60rem; margin: 0 auto; }
-    h1 { font-size: 1.5rem; letter-spacing: -0.01em; margin: 0 0 .25rem; }
-    h2 { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase;
-          color: var(--muted); margin: 0 0 1rem; font-weight: 600; }
-    .sub { color: var(--muted); margin: 0 0 2.5rem; }
-    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
-    .card { background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: 1.25rem; }
-    .card > h2 { margin-bottom: .75rem; }
-    .fig { font-size: 2rem; font-weight: 600; letter-spacing: -0.02em;
-            font-variant-numeric: tabular-nums; line-height: 1.1; }
-    .fig.headline { color: var(--accent); }
-    .fig.watch { color: var(--warn); }
-    .unit { font-size: .8rem; color: var(--muted); font-weight: 400; letter-spacing: 0; }
-    .note { color: var(--muted); font-size: .82rem; margin: .6rem 0 0; }
-    .tag { display: inline-block; font-size: .68rem; letter-spacing: .06em;
-            text-transform: uppercase; color: var(--muted); border: 1px solid var(--line);
-            border-radius: 999px; padding: .1rem .5rem; margin-top: .5rem; }
-    .verdict { margin-top: .9rem; font-size: .85rem; }
-    .verdict.ok { color: var(--good); }
-    .verdict.bad { color: var(--bad); }
-    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    th, td { text-align: left; padding: .4rem 0; border-bottom: 1px solid var(--line);
-              font-weight: 400; font-size: .9rem; }
-    tr:last-child th, tr:last-child td { border-bottom: 0; }
-    th { color: var(--muted); }
-    td.num { text-align: right; font-variant-numeric: tabular-nums; }
-    .empty { color: var(--muted); }
-    .meter { height: .35rem; background: var(--line); border-radius: 999px;
-              overflow: hidden; margin-top: .8rem; }
-    .meter > span { display: block; height: 100%; background: var(--warn); border-radius: 999px; }
-    .books { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
-    @media (max-width: 34rem) { .books { grid-template-columns: 1fr; } }
-    .warned { color: var(--muted); }"""
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0; padding: 2rem 1rem; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+main { max-width: 100%; margin: 0 auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; letter-spacing: -0.01em; margin: 0 0 .25rem; }
+h2 { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase;
+      color: var(--muted); margin: 1.5rem 0 .75rem; font-weight: 600; }
+h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.sub { color: var(--muted); margin: 0 0 1.5rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.config-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; }
+.card > h2 { margin-bottom: .5rem; }
+.fig { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums; line-height: 1.1; }
+.fig.headline { color: var(--accent); }
+.fig.watch { color: var(--warn); }
+.bias-bullish { color: var(--good); }
+.bias-bearish { color: var(--bad); }
+.bias-strong-bullish { color: var(--good); font-weight: 700; }
+.bias-strong-bearish { color: var(--bad); font-weight: 700; }
+.bias-neutral { color: var(--muted); }
+.unit { font-size: .75rem; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+.note { color: var(--muted); font-size: .78rem; margin: .4rem 0 0; }
+.tag { display: inline-block; font-size: .62rem; letter-spacing: .06em;
+        text-transform: uppercase; color: var(--muted); border: 1px solid var(--line);
+        border-radius: 999px; padding: .1rem .4rem; margin-top: .3rem; }
+.verdict { margin-top: .75rem; font-size: .8rem; }
+.verdict.ok { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line);
+          font-weight: 400; font-size: .82rem; }
+th { color: var(--muted); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.empty { color: var(--muted); }
+.meter { height: .3rem; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: .6rem; }
+.meter > span { display: block; height: 100%; background: var(--warn); border-radius: 999px; }
+.books { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
+@media (max-width: 40rem) { .books { grid-template-columns: 1fr; } }
+.warned { color: var(--muted); }
 
+/* Flux Animation */
+.flux-container {
+    position: relative;
+    width: 100%;
+    height: 300px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+}
+#flux-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+.flux-overlay {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    right: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 10;
+}
+.flux-bias {
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+.flux-momentum {
+    font-size: .85rem;
+    color: var(--muted);
+    background: rgba(15, 17, 21, 0.8);
+    padding: .25rem .5rem;
+    border-radius: 999px;
+    backdrop-filter: blur(4px);
+}
+#momentum-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--accent);
+}
 
-def _document(title: str, heading: str, subtitle: str, body: str) -> str:
-    """Wrap sections in one self-contained document.
+/* Signals Grid */
+.signals-grid {
+    overflow: visible;
+}
+.signals-container {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+.update-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    padding: 1rem;
+    transition: border-color .2s, box-shadow .2s;
+}
+.update-card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 4px 12px rgba(110, 168, 254, 0.15);
+}
+.update-card.bias-bullish { border-left: 4px solid var(--good); }
+.update-card.bias-bearish { border-left: 4px solid var(--bad); }
+.update-card.bias-strong-bullish { border-left: 4px solid var(--good); box-shadow: 0 0 20px rgba(95, 202, 139, 0.2); }
+.update-card.bias-strong-bearish { border-left: 4px solid var(--bad); box-shadow: 0 0 20px rgba(242, 104, 106, 0.2); }
+.update-card h3 { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.update-card .fig { font-size: 1.25rem; margin: .25rem 0; }
+.update-card .note { font-size: .75rem; margin-bottom: .75rem; }
+.contract-summary { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.contract-summary .pair { display: flex; gap: .5rem; margin: .25rem 0; font-size: .82rem; }
+.contract-summary dt { color: var(--muted); min-width: 70px; }
+.contract-summary dd { font-variant-numeric: tabular-nums; font-weight: 500; }
+details.indicators, details.gate { margin-top: .75rem; font-size: .78rem; }
+details summary { cursor: pointer; color: var(--muted); margin-bottom: .25rem; }
+details table { font-size: .75rem; }
+details th { text-align: left; color: var(--muted); width: 40%; }
+details td { text-align: right; font-variant-numeric: tabular-nums; }
 
-    Server-side on purpose. The data is small and known here, so embedding it in
-    the markup removes the script, the JSON blob and the fetch that would be
-    needed to draw it in the browser, and the file then opens from disk as
-    happily as it is served.
-    """
+/* Config Panel */
+.config-panel { margin-bottom: 1.5rem; }
+.config-item { display: flex; flex-direction: column; gap: .25rem; }
+.config-item label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.config-item input { padding: .5rem .75rem; background: var(--bg); border: 1px solid var(--line); border-radius: .4rem; color: var(--ink); font-size: .9rem; }
+.config-item input:focus { outline: none; border-color: var(--accent); }
+.btn-primary { margin-top: 1rem; padding: .6rem 1.25rem; background: var(--accent); color: #0f1115; border: none; border-radius: .4rem; font-weight: 600; cursor: pointer; transition: background .2s; }
+.btn-primary:hover { background: #5a9bf5; }
+@media (prefers-color-scheme: light) { .btn-primary { color: #fff; } }
+
+/* Grid2 for contract card */
+.grid2 { display: grid; gap: .4rem .8rem; grid-template-columns: auto 1fr; }
+.pair { display: contents; }
+.pair dt { color: var(--muted); }
+.pair dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* Responsive */
+@media (max-width: 40rem) {
+    .flux-container { height: 220px; }
+    .signals-container { grid-template-columns: 1fr; }
+    .config-grid { grid-template-columns: 1fr; }
+}
+"""
+
+def _document(title: str, heading: str, subtitle: str, body: str, extra_js: str = "") -> str:
     return (
         "<!doctype html>\n"
         '<html lang="en">\n'
@@ -511,6 +847,8 @@ def _document(title: str, heading: str, subtitle: str, body: str) -> str:
         f'  <p class="sub">{html.escape(subtitle)}</p>\n'
         f"{body}\n"
         "</main>\n"
+        f"<script>\n{FLUX_CANVAS_JS}\n</script>\n"
+        f"<script>\n{extra_js}\n</script>\n"
         "</body>\n"
         "</html>\n"
     )
@@ -591,46 +929,210 @@ def _panel_body(panel: dict[str, Any]) -> str:
   </section>"""
 
 
-def render_panel_html(panel: dict[str, Any]) -> str:
-    """The divergence panel as a standalone document."""
+def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy: dict[str, Any]) -> str:
+    """Render the full market status page with flux animation."""
+    config = page.get("flux_config", {})
+    config_json = json.dumps(config)
+
+    # Flux canvas
+    flux_html = FLUX_CANVAS_HTML.format(config_json=config_json)
+
+    # Signals
+    signals_html = _signals_body(signals_json)
+
+    # Divergence panel
+    panel = page.get("panel", {})
+    panel_html = _panel_body(panel)
+
+    # Contract card (from latest signal with contract)
+    latest_contract = None
+    for u in reversed(signals_json.get("days", [{}])[0].get("updates", [])):
+        if u.get("contract"):
+            latest_contract = u["contract"]
+            break
+    contract_html = _contract_body(contract_card({"contract": latest_contract} if latest_contract else {"state": "no_trade", "label": "No trade", "reason": "no_contract"}))
+
+    # Ledger
+    ledger_html = _ledger_body(page.get("ledger", {"rows": [], "trade_count": 0, "net_total": 0, "charges_total": 0, "gross_total": 0, "wins": 0, "losses": 0}))
+
+    # Model comparison
+    model_html = _model_body(page.get("model", {"state": "pending", "rows": [], "verdict": MODEL_PENDING, "note": MODEL_NOTE, "baseline": None}))
+
+    # Config panel
+    config_panel_html = _config_panel(policy)
+
+    body = "\n".join([
+        flux_html,
+        signals_html,
+        panel_html,
+        contract_html,
+        ledger_html,
+        model_html,
+        config_panel_html,
+    ])
+
+    # Extra JS for config panel and flux updates
+    extra_js = f"""
+// Config panel handler
+document.getElementById('apply-config')?.addEventListener('click', () => {{
+    const capital = parseFloat(document.getElementById('capital-input').value);
+    const lossCap = parseFloat(document.getElementById('loss-cap-input').value);
+    const target = parseFloat(document.getElementById('target-input').value);
+    const stopPct = parseFloat(document.getElementById('stop-input').value);
+    const slippage = parseFloat(document.getElementById('slippage-input').value);
+
+    const status = document.getElementById('config-status');
+    status.textContent = 'Recomputing...';
+    status.style.color = 'var(--warn)';
+
+    // Reload with new params
+    const params = new URLSearchParams({{
+        capital: capital,
+        total_loss_cap: lossCap,
+        target: target,
+        stop_pct: stopPct,
+        slippage: slippage,
+    }});
+    window.location.search = params.toString();
+}});
+
+// Load config from URL params
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.has('capital')) {{
+    document.getElementById('capital-input').value = urlParams.get('capital');
+}}
+if (urlParams.has('total_loss_cap')) {{
+    document.getElementById('loss-cap-input').value = urlParams.get('total_loss_cap');
+}}
+if (urlParams.has('target')) {{
+    document.getElementById('target-input').value = urlParams.get('target');
+}}
+if (urlParams.has('stop_pct')) {{
+    document.getElementById('stop-input').value = urlParams.get('stop_pct');
+}}
+if (urlParams.has('slippage')) {{
+    document.getElementById('slippage-input').value = urlParams.get('slippage');
+}}
+
+// Update flux from signals.json
+const signals = {json.dumps(signals_json)};
+const day = signals.days?.[0];
+if (day && day.updates) {{
+    // Use check slot (12:00) for live momentum, or plan slot (09:00)
+    const update = day.updates.find(u => u.slot === 'check') || day.updates[0];
+    if (update) {{
+        // Compute momentum from flux score
+        const fluxIndicator = update.indicators?.find(i => i[0] === 'Flux Score');
+        if (fluxIndicator) {{
+            const momentum = parseFloat(fluxIndicator[1]);
+            const bias = update.decision;
+            window.updateFlux?.(momentum, bias);
+            document.getElementById('flux-bias').textContent = 'Bias: ' + bias.replace('_', ' ').replace(/\\b\\w/g, c => c.toUpperCase());
+            document.getElementById('momentum-value').textContent = momentum.toFixed(3);
+        }}
+    }}
+}}
+"""
+
     return _document(
-        "Divergence panel",
-        "Divergence panel",
-        "Two books, kept apart. The system book is what the gates judge.",
-        _panel_body(panel),
+        "Market Status — Nifty/Bank Nifty",
+        "Market Status",
+        "Flux visualization: money flow + momentum. Two updates/day. Paper only.",
+        body,
+        extra_js,
     )
 
 
-def render_page_html(page: dict[str, Any]) -> str:
-    """The whole private page from the four already-built sections.
+# Minimal style for panel (no flux animation JS)
+_PANEL_STYLE = """
+:root {
+    color-scheme: light dark;
+    --bg: #0f1115; --panel: #171a21; --line: #262b35;
+    --ink: #e8eaf0; --muted: #99a1b3; --accent: #6ea8fe; --warn: #f0a44a;
+    --bad: #f2686a; --good: #5fca8b;
+}
+@media (prefers-color-scheme: light) {
+    :root {
+        --bg: #f6f7f9; --panel: #ffffff; --line: #e2e5ea;
+        --ink: #1a1d23; --muted: #5c6472; --accent: #2f6feb; --warn: #a96a12;
+        --bad: #c2373a; --good: #1f8a52;
+    }
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0; padding: 2rem 1rem; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+main { max-width: 100%; margin: 0 auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; letter-spacing: -0.01em; margin: 0 0 .25rem; }
+h2 { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase;
+      color: var(--muted); margin: 1.5rem 0 .75rem; font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 1.5rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; }
+.card > h2 { margin-bottom: .5rem; }
+.fig { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums; line-height: 1.1; }
+.fig.headline { color: var(--accent); }
+.fig.watch { color: var(--warn); }
+.unit { font-size: .75rem; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+.note { color: var(--muted); font-size: .78rem; margin: .4rem 0 0; }
+.tag { display: inline-block; font-size: .62rem; letter-spacing: .06em;
+        text-transform: uppercase; color: var(--muted); border: 1px solid var(--line);
+        border-radius: 999px; padding: .1rem .4rem; margin-top: .3rem; }
+.verdict { margin-top: .75rem; font-size: .8rem; }
+.verdict.ok { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line);
+          font-weight: 400; font-size: .82rem; }
+th { color: var(--muted); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.empty { color: var(--muted); }
+.meter { height: .3rem; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: .6rem; }
+.meter > span { display: block; height: 100%; background: var(--warn); border-radius: 999px; }
+.books { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
+@media (max-width: 40rem) { .books { grid-template-columns: 1fr; } }
+.warned { color: var(--muted); }
+"""
 
-    `page` takes the section dicts, so a caller assembles each from the module
-    that owns its numbers and the renderer only lays them out. Order follows the
-    order the decision is made: what to trade or why not, what it cost, and
-    finally whether the models earned their place.
 
-    The divergence sections come from the same `_panel_body` the standalone panel
-    uses, so the two files cannot disagree.
-    """
-    return _document(
-        "fno paper account",
-        "fno paper account",
-        "Paper only. What to trade, what it cost, and whether the models earned it.",
-        "\n".join(
-            [
-                _panel_body(page["panel"]),
-                _contract_body(page["contract"]),
-                _ledger_body(page["ledger"]),
-                _model_body(page["model"]),
-            ]
-        ),
+def _panel_document(title: str, heading: str, subtitle: str, body: str) -> str:
+    return (
+        "<!doctype html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{html.escape(title)}</title>\n"
+        f"<style>\n{_PANEL_STYLE}\n</style>\n"
+        "</head>\n"
+        "<body>\n"
+        "<main>\n"
+        f"  <h1>{html.escape(heading)}</h1>\n"
+        f'  <p class="sub">{html.escape(subtitle)}</p>\n'
+        f"{body}\n"
+        "</main>\n"
+        "</body>\n"
+        "</html>\n"
+    )
+
+
+def render_panel_html(panel: dict[str, Any]) -> str:
+    """Render the divergence panel as standalone HTML (legacy API)."""
+    return _panel_document(
+        "Divergence Panel",
+        "Divergence Panel",
+        "Two books, kept apart. The system book is what the gates judge.",
+        _panel_body(panel),
     )
 
 
 def write_panel(
     trades: list[dict[str, Any]], path: str | Path, max_added_rate_pct: float
 ) -> Path:
-    """Write the panel to `path` as one self-contained file."""
+    """Write the panel to `path` as one self-contained file (legacy API)."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
@@ -639,9 +1141,34 @@ def write_panel(
     return target
 
 
+def render_page_html(page: dict[str, Any]) -> str:
+    """Render the full page from page dict (legacy API - uses old panel)."""
+    signals_json = {"days": [{"date": page.get("date", ""), "updates": page.get("updates", [])}]}
+    policy = {"capital": {"paper_capital_inr": 100000}, "live": {"default_total_loss_rupee_cap": 30000}}
+    return render_flux_page(page, signals_json, policy)
+
+
 def write_page(page: dict[str, Any], path: str | Path) -> Path:
-    """Write the full page to `path` as one self-contained file."""
+    """Write the full page to `path` as one self-contained file (legacy API)."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(render_page_html(page), encoding="utf-8")
+    signals_json = {"days": [{"date": page.get("date", ""), "updates": page.get("updates", [])}]}
+    policy = {"capital": {"paper_capital_inr": 100000}, "live": {"default_total_loss_rupee_cap": 30000}}
+    target.write_text(render_flux_page(page, signals_json, policy), encoding="utf-8")
+    return target
+
+
+def write_signals_json(signals: dict[str, Any], path: str | Path) -> Path:
+    """Write signals.json for Cloudflare Pages consumption."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(signals, indent=2), encoding="utf-8")
+    return target
+
+
+def write_page(page: dict[str, Any], path: str | Path, signals_json: dict[str, Any], policy: dict[str, Any]) -> Path:
+    """Write the full market status page as self-contained HTML."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(render_flux_page(page, signals_json, policy), encoding="utf-8")
     return target

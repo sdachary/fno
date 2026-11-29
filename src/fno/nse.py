@@ -43,6 +43,10 @@ DEFAULT_DELAY = 1.0
 # free only to 2024-07-05 and anything later needs the broker API.
 FO_ARCHIVE_LAST_DAY = date(2024, 7, 5)
 
+# Local destination for the F&O archive. Set by the caller (daily_job.py uses
+# ROOT / "data/nse/fo"), but kept here so `fo_chain` can find the files.
+FO_DEST = Path("/app/data/nse/fo")
+
 # Contract reference data is derived from the bhavcopy itself rather than from a
 # hand-kept list or a separate instrument master, so it stays consistent with the
 # very files the backtest reads.
@@ -239,6 +243,23 @@ def read_fo_rows(path: Path) -> list[dict[str, str]]:
     with zipfile.ZipFile(path) as archive:
         body = archive.read(archive.namelist()[0])
     return list(csv.DictReader(io.StringIO(body.decode("utf-8-sig", errors="replace"))))
+
+
+def fo_chain(day: date) -> list[dict[str, Any]] | None:
+    """Load the F&O bhavcopy for `day` and return the NIFTY call candidates.
+
+    Returns None if the file does not exist (holiday, or feed not published yet).
+    """
+    # The filename format is fo{DD}{Mon}{YYYY}bhav.csv.zip (e.g., fo08Nov2024bhav.csv.zip)
+    fname = f"fo{day.day:02d}{day.strftime('%b').title()}{day.year}bhav.csv.zip"
+    path = FO_DEST / fname
+    if not path.exists():
+        return None
+    try:
+        rows = read_fo_rows(path)
+    except (zipfile.BadZipFile, OSError, IndexError):
+        return None
+    return nifty_call_candidates(rows, day)
 
 
 def implied_lot_size(rows: list[dict[str, str]], symbol: str) -> float | None:

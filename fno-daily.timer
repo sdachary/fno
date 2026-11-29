@@ -1,0 +1,11 @@
+[Unit]
+Description=Run fno daily job at 19:50 IST (14:20 UTC)
+
+[Timer]
+OnCalendar=*-*-* 14:20:00
+Persistent=true
+RandomizedDelaySec=0
+Unit=fno-daily.service
+
+[Install]
+WantedBy=timers.target

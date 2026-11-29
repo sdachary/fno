@@ -89,6 +89,14 @@ REFUSAL_LABELS = {
 }
 
 
+# No-trade note used by the panel renderer
+NO_TRADE_NOTE = (
+    "No contract cleared the filters. Declining to trade is the correct output "
+    "when nothing fits the risk limit and the liquidity floor, so this is a "
+    "result rather than a failure to find something."
+)
+
+
 def load_toml(path: pathlib.Path) -> dict[str, Any]:
     import tomllib
 
@@ -246,7 +254,14 @@ def no_trade_card(code: str, detail: str = "") -> dict[str, Any]:
     """
     if code in UNDECIDED:
         return undecided_card(REFUSAL_LABELS.get(code, code))
-    return contract_card(contract.NoViableContract({code: 1}))
+    # Gate refusal: a filter saw candidates and said no. This is a result,
+    # not an error. Return a no_trade card with the refusal reason.
+    return {
+        "state": "no_trade",
+        "reason": code,
+        "label": REFUSAL_LABELS.get(code, f"Filter refused: {code}"),
+        "no_trade_note": NO_TRADE_NOTE,
+    }
 
 
 def read_book() -> list[dict[str, Any]]:

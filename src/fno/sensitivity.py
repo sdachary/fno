@@ -49,6 +49,7 @@ def detect_weakness(
     baseline: dict[str, Any],
     variant_results: dict[str, dict[str, Any]],
     min_expectancy_inr: float,
+    variant_parameters: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Return append-only-ready findings. Empty means no weakness found."""
     base = baseline.get("net_expectancy")
@@ -69,11 +70,16 @@ def detect_weakness(
         value = float(value)
         if base > min_expectancy_inr and value <= min_expectancy_inr:
             findings.append({"strategy_id": strategy_id, "reason": "sign_flip",
-                             "variant": label, "detail": f"{base} -> {value}"})
+                             "variant": label, "detail": f"{base} -> {value}",
+                             "variant_parameters": (variant_parameters or {}).get(label, {})})
     return findings
 
 
-def record_weakness(findings: list[dict[str, Any]], path: str | Path = WEAKNESS_PATH) -> None:
+def record_weakness(
+    findings: list[dict[str, Any]],
+    path: str | Path = WEAKNESS_PATH,
+    cycle_id: str = "",
+) -> None:
     """Append findings; earlier rows are never rewritten."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -81,6 +87,7 @@ def record_weakness(findings: list[dict[str, Any]], path: str | Path = WEAKNESS_
     with p.open("a", encoding="utf-8") as f:
         for finding in findings:
             row = dict(finding)
+            row["cycle_id"] = cycle_id
             row["created_at"] = stamp
             f.write(json.dumps(row, sort_keys=True) + "\n")
 

@@ -36,6 +36,7 @@ def run_experiments(
     strategies: list[Strategy],
     runner: Callable[[Strategy], dict[str, Any]],
     path: str | Path = RUNS_PATH,
+    cycle_id: str = "",
 ) -> list[dict[str, Any]]:
     """Append one row per new candidate and return only the rows written."""
     if not callable(runner):
@@ -56,6 +57,7 @@ def run_experiments(
                 "config_version": strategy.config_version,
                 "status": "ok",
                 "result": {},
+                "cycle_id": cycle_id,
                 "created_at": stamp,
             }
             try:

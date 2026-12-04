@@ -65,17 +65,23 @@ def feedback_signals(
         else:
             signals.append({"signal": signal,
                             "strategy_id": finding.get("strategy_id", ""),
-                            "detail": str(finding.get("detail", ""))})
+                            "detail": str(finding.get("detail", "")),
+                            "variant_parameters": finding.get("variant_parameters", {})})
     return signals
 
 
-def record_feedback(signals: list[dict[str, str]], path: str | Path = FEEDBACK_PATH) -> None:
+def record_feedback(
+    signals: list[dict[str, str]],
+    path: str | Path = FEEDBACK_PATH,
+    cycle_id: str = "",
+) -> None:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).isoformat()
     with p.open("a", encoding="utf-8") as f:
         for signal in signals:
             row = dict(signal)
+            row["cycle_id"] = cycle_id
             row["created_at"] = stamp
             f.write(json.dumps(row, sort_keys=True) + "\n")
 
@@ -84,11 +90,12 @@ def monitor_once(
     runs_path: str | Path = RUNS_PATH,
     weakness_path: str | Path = WEAKNESS_PATH,
     feedback_path: str | Path = FEEDBACK_PATH,
+    cycle_id: str = "",
 ) -> dict[str, Any]:
     """One monitoring pass: read, summarise, append feedback, return both."""
     runs = load_runs(runs_path)
     findings = load_weakness(weakness_path)
     summary = summarize(runs, findings)
     signals = feedback_signals(runs, findings)
-    record_feedback(signals, feedback_path)
+    record_feedback(signals, feedback_path, cycle_id)
     return {"summary": summary, "signals": signals}

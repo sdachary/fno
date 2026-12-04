@@ -3,6 +3,16 @@
 Date: 2026-12-04. Scope: the six Jira tasks KAN-139…144 (labelled `fno`) and the
 code committed for them at `25c6fd2`. Paper trading only throughout.
 
+**Update (owner chose "loop wiring first")**: G1, G2 and G3 are now wired at
+`1937fd2` (Jira KAN-168, Done): `runner.py` binds a candidate to the shared
+backtest engine, `cycle.py` runs evaluate → critique → monitor → learn with a
+`cycle_id` on every log, and `learning.py` turns feedback into append-only child
+strategies. The CLI works with a clearly-labelled fixture runner; the real runner
+fails closed until the session archive and owner config exist. **This proves the
+loop closes, not that it learns anything** — G4 (data, labels, frozen windows)
+and G5/G9/G7 (promotion controls, config nulls, deeper validation) are still
+open and must not be skipped before any candidate is believed.
+
 ## What happened
 
 The six issues were treated as six **independent modules**. They have empty Jira

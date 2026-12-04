@@ -28,7 +28,7 @@ class TestMonitoring(unittest.TestCase):
             {"strategy_id": "s3", "reason": "missing_metric", "detail": "none"},
             {"strategy_id": "s4", "reason": "mystery", "detail": "?"},
         ]
-        signals = feedback_signals([], findings)
+        signals = feedback_signals([{"status": "ok", "strategy_id": "s0"}], findings)
         self.assertEqual([s["signal"] for s in signals[:3]],
                          ["retune_candidate", "drop_candidate", "investigate_data"])
         self.assertEqual(signals[3]["signal"], "investigate_data")
@@ -50,12 +50,12 @@ class TestMonitoring(unittest.TestCase):
             weakness.write_text(json.dumps({"strategy_id": "s2", "reason": "no_edge",
                                             "detail": "0"}) + "\n")
             result = monitor_once(runs, weakness, feedback)
-            first = feedback.read_bytes()
+            first_line = feedback.read_bytes().splitlines()[0]
             self.assertEqual(result["summary"]["errors"], 1)
             self.assertEqual([s["signal"] for s in result["signals"]],
                              ["investigate_data", "drop_candidate"])
             monitor_once(runs, weakness, feedback)
-            self.assertEqual(feedback.read_bytes().splitlines()[0], first.strip())
+            self.assertEqual(feedback.read_bytes().splitlines()[0], first_line)
             self.assertEqual(len(feedback.read_text().splitlines()), 4)
             for row in (json.loads(x) for x in feedback.read_text().splitlines()):
                 self.assertIn(row["signal"], SIGNALS)

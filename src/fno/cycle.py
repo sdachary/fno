@@ -52,6 +52,8 @@ def run_cycle(
     by_id = {s.strategy_id: s for s in runnable}
 
     findings: list[dict[str, Any]] = []
+    # Accumulate across all baselines: only the last candidate's variants were
+    # previously visible to monitoring.
     variant_runs: list[dict[str, Any]] = []
     variant_count = 0
     for run in baseline_runs:
@@ -80,7 +82,7 @@ def run_cycle(
             variant_count += 1
         if not children:
             continue
-        variant_runs = run_experiments(children, runner, runs_path, cid)
+        variant_runs.extend(run_experiments(children, runner, runs_path, cid))
         results = {r["strategy_id"].rsplit("-sens-", 1)[-1]: r["result"]
                    for r in variant_runs if r["status"] == "ok"}
         findings.extend(sensitivity.detect_weakness(

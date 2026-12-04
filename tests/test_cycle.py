@@ -88,6 +88,24 @@ class TestResearchCycle(unittest.TestCase):
         self.assertTrue(result["blocked"])
         self.assertEqual(load_weakness(self.weakness), [])
 
+    def test_variants_from_every_baseline_reach_monitoring(self):
+        register_strategy(
+            Strategy("second", ("macd",), {"window": 1}, "cycle-v1"),
+            self.registry, self.conditions,
+        )
+
+        def flaky(strategy):
+            if "-sens-" in strategy.strategy_id:
+                raise RuntimeError("variant failed")
+            return fixture_runner(strategy)
+
+        result = self.cycle(runner=flaky)
+        self.assertEqual(result["evaluated"], 2)
+        self.assertEqual(result["variants"], 4)
+        self.assertEqual(result["total_runs"], 6)
+        self.assertEqual(sum(1 for s in result["signals"]
+                             if s["signal"] == "investigate_data"), 4)
+
     def test_no_order_or_live_fields_are_written_anywhere(self):
         self.cycle()
         for path in (self.registry, self.runs, self.weakness, self.feedback):

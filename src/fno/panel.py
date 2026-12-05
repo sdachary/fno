@@ -946,7 +946,8 @@ def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy:
 
     # Contract card (from latest signal with contract)
     latest_contract = None
-    for u in reversed(signals_json.get("days", [{}])[0].get("updates", [])):
+    days = signals_json.get("days") or [{}]
+    for u in reversed(days[0].get("updates", [])):
         if u.get("contract"):
             latest_contract = u["contract"]
             break
@@ -1148,16 +1149,6 @@ def render_page_html(page: dict[str, Any]) -> str:
     return render_flux_page(page, signals_json, policy)
 
 
-def write_page(page: dict[str, Any], path: str | Path) -> Path:
-    """Write the full page to `path` as one self-contained file (legacy API)."""
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    signals_json = {"days": [{"date": page.get("date", ""), "updates": page.get("updates", [])}]}
-    policy = {"capital": {"paper_capital_inr": 100000}, "live": {"default_total_loss_rupee_cap": 30000}}
-    target.write_text(render_flux_page(page, signals_json, policy), encoding="utf-8")
-    return target
-
-
 def write_signals_json(signals: dict[str, Any], path: str | Path) -> Path:
     """Write signals.json for Cloudflare Pages consumption."""
     target = Path(path)
@@ -1166,9 +1157,27 @@ def write_signals_json(signals: dict[str, Any], path: str | Path) -> Path:
     return target
 
 
-def write_page(page: dict[str, Any], path: str | Path, signals_json: dict[str, Any], policy: dict[str, Any]) -> Path:
-    """Write the full market status page as self-contained HTML."""
+def write_page(
+    page: dict[str, Any],
+    path: str | Path,
+    signals_json: dict[str, Any] | None = None,
+    policy: dict[str, Any] | None = None,
+) -> Path:
+    """Write the market status page. One definition, both call shapes.
+
+    The optional arguments let the daily job pass real signals and policy while
+    older two-argument callers still render from the page dict.
+    """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if signals_json is None:
+        signals_json = {
+            "days": [{"date": page.get("date", ""), "updates": page.get("updates", [])}]
+        }
+    if policy is None:
+        policy = {
+            "capital": {"paper_capital_inr": 100000},
+            "live": {"default_total_loss_rupee_cap": 30000},
+        }
     target.write_text(render_flux_page(page, signals_json, policy), encoding="utf-8")
     return target

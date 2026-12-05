@@ -61,27 +61,30 @@ class TestGoNoGo(unittest.TestCase):
         self.assertIn("No valid labels with outcomes", result.reason)
 
     def test_evaluate_go_no_go_beats_random(self):
-        """Go/no-go passes when Brier beats random entry."""
-        # Create labels with clear signal (all stop_first=False = profitable)
+        """Go/no-go passes only when real predictions beat the base-rate control."""
         label_set = []
-        for _ in range(100):
-            label_set.append({
-                "labels": {
-                    "h1": {
-                        "stop_first": False,  # target hit first = profitable
-                        "net_return_inr": 100.0,
-                        "exit_reason": "target",
-                    }
-                }
-            })
-        result = gonogo.evaluate_go_no_go(label_set, brier_threshold=0.25, min_labels=50)
-        # With all outcomes=1 and predictions=0.5, brier=0.25, random_brier=0.0
-        # So should NOT proceed (model predictions are worse than random which knows the truth)
-        # Actually random_brier would be 0.0 if base_rate=1.0
-        # Let's check: base_rate = 1.0, so random_predictions = [1.0]*100, brier=0.0
-        # Our predictions are 0.5, brier = 0.25
-        # So we don't beat random
+        predictions = []
+        for i in range(100):
+            pnl = 100.0 if i % 2 == 0 else -100.0
+            label_set.append({"labels": {"h1": {"stop_first": i % 2 == 1,
+                                                "net_return_inr": pnl,
+                                                "exit_reason": "target"}}})
+            predictions.append(0.9 if pnl > 0 else 0.1)
+        result = gonogo.evaluate_go_no_go(label_set, brier_threshold=0.25,
+                                          min_labels=50, predictions=predictions)
+        self.assertTrue(result.should_proceed, result.reason)
+        self.assertLess(result.brier_score, result.random_entry_brier)
+
+    def test_missing_predictions_fail_closed(self):
+        """No model output means no go/no-go — never a pinned 0.5 placeholder."""
+        label_set = [{"labels": {"h1": {"stop_first": False,
+                                        "net_return_inr": 100.0}}} for _ in range(60)]
+        result = gonogo.evaluate_go_no_go(label_set)
         self.assertFalse(result.should_proceed)
+        self.assertIn("unconfigured: predictions", result.reason)
+        result = gonogo.evaluate_go_no_go(label_set, predictions=[0.5] * 59)
+        self.assertFalse(result.should_proceed)
+        self.assertIn("do not match", result.reason)
 
 
 if __name__ == "__main__":

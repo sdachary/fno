@@ -20,6 +20,7 @@ Three rules make the config trustworthy:
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 # Gates the module knows how to evaluate. A condition named here that the config
@@ -114,7 +115,17 @@ def evaluate_gates(
     """
     unknown = sorted(set(conditions) - set(SUPPORTED_GATES) - set(META_KEYS))
     if unknown:
-        raise KeyError("condition not implemented: " + ", ".join(unknown))
+        # A typo or a config section the gate does not understand is not a
+        # passing setup: the trade path catches NoTrade and records it, whereas
+        # a KeyError would crash the job before it could say why.
+        raise NoTrade("unconfigured: " + ", ".join(unknown))
+    for name, value in conditions.items():
+        if name in META_KEYS:
+            continue
+        # A null threshold is unconfigured, not "off". NaN is the same thing in
+        # disguise: every comparison against it is false.
+        if value is None or (isinstance(value, float) and not isfinite(value)):
+            raise NoTrade("unconfigured: " + name)
 
     required = conditions.get("required_features", [])
     missing = [name for name in required if features.get(name) is None]
@@ -186,11 +197,11 @@ def evaluate_gates(
              trades_taken_today < conditions["max_trades_per_day"],
              trades_taken_today)
     if "event_day" in conditions:
-        # `False` in the config means "no entry on an event day". Truthiness,
-        # not equality with False, so a missing flag reads as "not an event
-        # day" instead of blocking every session.
-        gate("event_day", not features.get("event_day", False),
-             features.get("event_day", False))
+        # `False` in the config means "no entry on an event day". A missing or
+        # null feature is *unknown*, not "not an event day" — a gate that skips
+        # the check it cannot evaluate is a gate that is off.
+        reading = features.get("event_day")
+        gate("event_day", reading is not None and not reading, reading)
     return results
 
 

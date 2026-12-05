@@ -54,13 +54,17 @@ NEEDS_ARCHIVE = unittest.skipUnless(
 )
 
 
-def real_window(offset=40, length=150):
+def real_window(offset=110, length=150):
     """A real Nifty 50 window that passes the starter gate.
 
     Raises `unittest.SkipTest` when the archive is absent, because most classes
     in this file reach the archive through `session()` rather than calling this
     directly. Guarding here covers them all, and a test that skips loudly is
     better than one that fails on an empty directory.
+
+    The default offset was 40 under the old (mis-aligned) MACD. After fixing the
+    alignment, that window no longer passes `macd_above_signal`; 110 is the first
+    real window that passes the same starter gate with correct indicators.
 
     Real bars, not a synthetic ramp. The first version of this file used a
     straight rising line, and it was refused by `rsi_max` on all ten sessions

@@ -21,6 +21,9 @@ class TestValidationBeforeDeployment(unittest.TestCase):
         (self.root / "scripts").mkdir()
         self.policy = self.root / "config" / "policy.toml"
         self.policy.write_bytes((REPO / "config" / "policy.toml").read_bytes())
+        (self.root / "config" / "conditions.toml").write_text(
+            'config_version = "validation-test-v1"\n'
+        )
         self.book = self.root / "book.jsonl"
         self.write_book(60, 10.0)
 
@@ -30,6 +33,7 @@ class TestValidationBeforeDeployment(unittest.TestCase):
                 f.write(json.dumps({
                     "date": f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}",
                     "provenance": "system", "suggestion": "TAKE", "action": "TAKE",
+                    "config_version": "validation-test-v1",
                     "net_pnl_inr": pnl,
                 }) + "\n")
 
@@ -58,6 +62,18 @@ class TestValidationBeforeDeployment(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("live_trading" in r for r in reasons), reasons)
         self.assertNotIn("live_trading = true", (REPO / "config" / "policy.toml").read_text())
+
+    def test_book_from_another_config_version_blocks(self):
+        with self.book.open("w") as f:
+            for i in range(60):
+                f.write(json.dumps({
+                    "date": f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}",
+                    "provenance": "system", "suggestion": "TAKE", "action": "TAKE",
+                    "config_version": "phase2-starter-v1", "net_pnl_inr": 10.0,
+                }) + "\n")
+        ok, reasons = validate_before_deployment(self.policy, self.book, self.root)
+        self.assertFalse(ok)
+        self.assertTrue(any("config_version mismatch" in r for r in reasons), reasons)
 
     def test_syntax_error_blocks(self):
         (self.root / "scripts" / "broken.py").write_text("def broken(:\n")

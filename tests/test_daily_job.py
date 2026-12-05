@@ -7,14 +7,20 @@ stopped publishing three years ago. Each renders a confident page and would
 survive a smoke test, so each gets an assertion here.
 """
 
+import json
 import pathlib
 import sys
+import tempfile
 import unittest
+from datetime import date, timedelta
+from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
+import daily_job
 from daily_job import UNDECIDED, no_trade_card, row_verdict
+from fno import panel
 from fno.books import validate_book
 from fno import contract
 
@@ -111,6 +117,51 @@ class VerdictWording(unittest.TestCase):
     def test_gate_refusal_is_reported_as_no_trade(self):
         verdict = row_verdict({"refused": "rsi_max", "book": []})
         self.assertTrue(verdict.startswith("NO_TRADE"), verdict)
+
+
+class ShippedPathActuallyRuns(unittest.TestCase):
+    def test_write_page_accepts_both_call_shapes(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = pathlib.Path(d) / "index.html"
+            page = {
+                "panel": panel.divergence_panel([], max_added_rate_pct=5.0),
+                "contract": {"state": "no_trade", "reason": "rsi_max"},
+                "ledger": panel.ledger_card([]),
+                "model": panel.model_comparison(None),
+            }
+            self.assertTrue(panel.write_page(page, target).exists())
+            self.assertTrue(panel.write_page(
+                page, target, {"days": []}, {"capital": {"paper_capital_inr": 100000}}
+            ).exists())
+
+    def test_missing_dte_config_is_a_no_trade_not_a_key_error(self):
+        bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
+                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
+                 "volume": 1000.0} for i in range(60)]
+        chain = [{"expiry": "2024-01-08", "dte": 7, "strike": 15000.0,
+                  "bid": 100.0, "ask": 100.0, "volume": 1000}]
+        with patch.object(daily_job.nse, "read_index_bars", return_value=bars), \
+             patch.object(daily_job, "fo_chain", return_value=chain):
+            policy = {"capital": {"paper_capital_inr": 100000.0},
+                      "risk": {"max_risk_per_trade_pct": 0.85}}
+            outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x"}, policy)
+        self.assertEqual(outcome["refused"], "unconfigured:dte")
+        self.assertEqual(outcome["book"][0]["gate_code"], "unconfigured:dte")
+
+    def test_the_job_appends_to_the_book_instead_of_rewriting_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            book = root / "book.jsonl"
+            old = {"date": "2024-01-01", "provenance": "system", "suggestion": "NO_TRADE",
+                   "action": "NONE", "net_pnl_inr": None}
+            book.write_text(json.dumps(old, sort_keys=True) + "\n")
+            new = {**old, "date": "2024-01-02"}
+            with patch.object(daily_job, "BOOK_PATH", book), \
+                 patch.object(daily_job, "decide", return_value={
+                     "refused": "rsi_max", "book": [new], "card": {"state": "no_trade"}}):
+                self.assertEqual(daily_job.run(date(2024, 1, 2), root), 0)
+            rows = [json.loads(x) for x in book.read_text().splitlines()]
+            self.assertEqual(rows, [old, new])
 
 
 if __name__ == "__main__":

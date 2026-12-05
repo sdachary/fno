@@ -150,6 +150,14 @@ class TestMACD(unittest.TestCase):
         line, signal = features.macd(flattening)
         self.assertLess(line, signal)
 
+    def test_linear_series_has_the_hand_calculated_macd(self):
+        # A linear rise is pinned so a reversed EMA alignment (which shifts the
+        # reading by several points while preserving every ordering assertion)
+        # cannot pass. The fast EMA must be sliced from the front.
+        line, signal = features.macd([100.0 + i for i in range(40)])
+        self.assertAlmostEqual(line, 7.0, places=6)
+        self.assertAlmostEqual(signal, 7.0, places=6)
+
     def test_needs_slow_plus_signal_not_just_slow(self):
         # The MACD needs the slow EMA seeded before the fast can differ from it,
         # then a signal line on top. Under-counting the warm-up would emit a
@@ -335,11 +343,22 @@ class TestGates(unittest.TestCase):
             gates.evaluate_or_raise(PASSING, conditions)
         self.assertEqual(ctx.exception.reason, "missing_data")
 
-    def test_unimplemented_condition_is_an_error(self):
-        # A typo in the config must not silently widen what can trade.
-        with self.assertRaises(KeyError) as ctx:
+    def test_unimplemented_condition_is_a_no_trade(self):
+        # A typo in the config must not silently widen what can trade, and it
+        # must not crash the job before the refusal can be recorded.
+        with self.assertRaises(gates.NoTrade) as ctx:
             gates.evaluate_or_raise(PASSING, {"rsi_maxx": 60.0})
-        self.assertIn("rsi_maxx", str(ctx.exception))
+        self.assertEqual(ctx.exception.reason, "unconfigured: rsi_maxx")
+
+    def test_null_and_non_finite_thresholds_fail_closed(self):
+        for bad in (None, float("nan"), float("inf")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(gates.NoTrade) as ctx:
+                    gates.evaluate_or_raise(PASSING, {"rsi_max": bad})
+                self.assertEqual(ctx.exception.reason, "unconfigured: rsi_max")
+        with self.assertRaises(gates.NoTrade) as ctx:
+            gates.evaluate_or_raise(PASSING, {"trend": None})
+        self.assertEqual(ctx.exception.reason, "unconfigured: trend")
 
     def test_trend_must_match_exactly(self):
         conditions = {"trend": "up"}
@@ -366,10 +385,16 @@ class TestGates(unittest.TestCase):
             gates.evaluate_or_raise(PASSING, conditions, trades_taken_today=2)
         self.assertEqual(ctx.exception.reason, "max_trades_per_day")
 
-    def test_event_day_refuses_only_when_flagged(self):
+    def test_event_day_refuses_when_flagged_or_unreadable(self):
         conditions = {"event_day": False}
-        gates.evaluate_or_raise(PASSING, conditions)
-        gates.evaluate_or_raise({**PASSING, "event_day": None}, conditions)
+        gates.evaluate_or_raise({**PASSING, "event_day": False}, conditions)
+        with self.assertRaises(gates.NoTrade) as ctx:
+            gates.evaluate_or_raise({**PASSING, "event_day": None}, conditions)
+        self.assertEqual(ctx.exception.reason, "event_day")
+        with self.assertRaises(gates.NoTrade) as ctx:
+            gates.evaluate_or_raise({k: v for k, v in PASSING.items() if k != "event_day"},
+                                    conditions)
+        self.assertEqual(ctx.exception.reason, "event_day")
         with self.assertRaises(gates.NoTrade) as ctx:
             gates.evaluate_or_raise({**PASSING, "event_day": True}, conditions)
         self.assertEqual(ctx.exception.reason, "event_day")

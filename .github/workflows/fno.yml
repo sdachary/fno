@@ -3,12 +3,11 @@ name: fno
 on:
   push:
     branches: [main]
-  schedule:
-    # 14:20 UTC = 19:50 IST. NSE publishes the bhavcopy after the 15:30 close and
-    # the file is occasionally a few minutes late as the archive settles, so an
-    # earlier slot reads an incomplete day and reports UNDECIDED for the wrong
-    # reason. Deliberately not on the hour — every scheduled job fires at :00.
-    - cron: "20 14 * * 1-5"
+  # Schedule deliberately disabled until the owner enables it (AGENTS.md §3).
+  # The slot was 14:20 UTC = 19:50 IST; off the hour so a late bhavcopy is not
+  # read as an absent session. Manual dispatch is the only live trigger for now.
+  # schedule:
+  #   - cron: "20 14 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -96,7 +95,13 @@ jobs:
           if [ "$rc" -eq 2 ]; then
             echo "::notice::Nothing to publish — no complete session in the archive."
           fi
-          echo "published=true" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -eq 1 ]; then
+            echo "::notice::Refused to publish — policy or book check failed."
+          fi
+          # Only a clean run produces a page worth archiving or deploying. The
+          # old flag set this for rc 0, 1 AND 2, so a refusal published a stale
+          # public/ directory as though it were today's decision.
+          if [ "$rc" -eq 0 ]; then echo "published=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Keep the page as an artifact
         # Uploaded whether or not a deploy is configured, so a failure to publish

@@ -172,7 +172,15 @@ def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dic
         )
         return {"refused": code, "book": [row], "card": no_trade_card(code)}
 
-    chain = [c for c in chain if conditions["dte_min"] <= c["dte"] <= conditions["dte_max"]]
+    dte_min, dte_max = conditions.get("dte_min"), conditions.get("dte_max")
+    if dte_min is None or dte_max is None:
+        row["gate_code"] = "unconfigured:dte"
+        return {
+            "refused": "unconfigured:dte",
+            "book": [row],
+            "card": no_trade_card("unconfigured:dte"),
+        }
+    chain = [c for c in chain if dte_min <= c["dte"] <= dte_max]
 
     # Every feature in `features` is an exponential or Wilder smoothing, so the
     # window grows from the start of the archive rather than sliding: a fixed
@@ -297,26 +305,29 @@ def run(day: date, out: pathlib.Path) -> int:
         print("REFUSING TO PUBLISH an invalid book: " + "; ".join(problems), file=sys.stderr)
         return 1
 
-    # This job only opens, never closes, so there are no settled rows to price.
-    # An empty ledger is the true state; settling a fill against itself would
-    # invent a P&L no exit ever produced.
-    closed = [r for r in book if r.get("net_pnl_inr") is not None]
     page = {
         "panel": divergence_panel(
             book, float(policy["discretionary"]["max_added_trade_rate_pct"])
         ),
         "contract": outcome["card"],
-        "ledger": ledger_card([ledger.settle(**r["settled"]) for r in closed]),
+        # This job only opens a position; no exit exists to settle. A row with
+        # P&L came from another book and must not be repriced against itself.
+        "ledger": ledger_card([]),
         "model": model_comparison(None),
     }
     written = write_page(page, out / "index.html")
 
-    _telegram_send('fno daily job done ' + str(day) + (' expectancy=' + str(metrics['net_expectancy']) + '.2f' if metrics['net_expectancy'] is not None else ' no_closed_trades'))
-
+    # Append only. An identical row already exists; a changed row for the same
+    # date is a NEW row, never a rewrite of the earlier one. Rewriting the book
+    # with write_text was both an append-only breach and a way to lose rows.
     BOOK_PATH.parent.mkdir(parents=True, exist_ok=True)
-    BOOK_PATH.write_text(
-        "".join(json.dumps(r, sort_keys=True) + "\n" for r in book), encoding="utf-8"
-    )
+    recorded = read_book()
+    with BOOK_PATH.open("a", encoding="utf-8") as f:
+        for row in outcome["book"]:
+            if any(existing == row for existing in recorded):
+                continue
+            f.write(json.dumps(row, sort_keys=True) + "\n")
+            recorded.append(row)
 
     metrics = books.system_metrics(book)
     print(f"wrote {written}")
@@ -359,8 +370,6 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)
-    _telegram_send('fno daily job ran day=' + str(day))
-
     return run(day, args.out)
 
 

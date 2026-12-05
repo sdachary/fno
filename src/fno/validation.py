@@ -9,6 +9,7 @@ not compile blocks the answer — there is no silent pass when evidence is absen
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,21 @@ def load_book(path: str | Path = BOOK_PATH) -> list[dict[str, Any]]:
         raise FileNotFoundError("unconfigured: book")
     with p.open(encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def check_config_version(
+    book: list[dict[str, Any]], conditions_path: str | Path
+) -> list[str]:
+    """Refuse a counted window whose rows came from another config version."""
+    with open(conditions_path, "rb") as f:
+        current = tomllib.load(f).get("config_version")
+    if not current:
+        return ["unconfigured: config_version"]
+    book_versions = {r.get("config_version") for r in book}
+    foreign = sorted(v for v in book_versions if v != current)
+    if foreign:
+        return [f"config_version mismatch: book has {foreign}, config has {current}"]
+    return []
 
 
 def check_syntax(root: str | Path = Path(".")) -> list[str]:
@@ -55,7 +71,9 @@ def validate_before_deployment(
     reasons.extend(policy_reasons)
 
     try:
-        metrics = system_metrics(load_book(book_path))
+        rows = load_book(book_path)
+        metrics = system_metrics(rows)
+        reasons.extend(check_config_version(rows, Path(policy_path).parent / "conditions.toml"))
     except (OSError, ValueError, KeyError) as exc:
         reasons.append(f"unconfigured: book ({exc})")
         metrics = None

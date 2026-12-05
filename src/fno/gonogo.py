@@ -84,6 +84,7 @@ def evaluate_go_no_go(
     horizon: str = "h1",
     brier_threshold: float = 0.25,  # must beat random (0.25)
     min_labels: int = 50,
+    predictions: list[float] | None = None,
 ) -> GoNoGoResult:
     """Run the go/no-go evaluation on a label set.
 
@@ -106,8 +107,7 @@ def evaluate_go_no_go(
             reason=f"Insufficient labels: {len(label_set)} < {min_labels}",
         )
 
-    # Extract predictions and outcomes for the chosen horizon
-    predictions = []
+    # Extract outcomes for the chosen horizon; predictions come from the caller.
     outcomes = []
 
     for entry in label_set:
@@ -117,18 +117,12 @@ def evaluate_go_no_go(
         if label["net_return_inr"] is None:
             continue
 
-        # Outcome: 1 if stop was NOT hit first (trade would have been profitable),
-        # 0 if stop was hit first (trade lost)
-        # This is the inverse of stop_first
-        outcome = 0 if label["stop_first"] else 1
+        # The question is whether the *net* return is positive. A stop-first
+        # label can still settle positive after costs on a wide spread, and a
+        # target-first label can settle negative; the book is the truth.
+        outcomes.append(1 if label["net_return_inr"] > 0 else 0)
 
-        # For now, use a simple prediction: we don't have model predictions yet,
-        # so we compute the base rate as a dummy prediction
-        # In real use, this would come from a trained model
-        predictions.append(0.5)  # placeholder
-        outcomes.append(outcome)
-
-    if not predictions:
+    if not outcomes:
         return GoNoGoResult(
             should_proceed=False,
             brier_score=1.0,
@@ -137,6 +131,35 @@ def evaluate_go_no_go(
             n_labels=0,
             reason="No valid labels with outcomes",
         )
+
+    if predictions is None:
+        return GoNoGoResult(
+            should_proceed=False,
+            brier_score=1.0,
+            reliability=[],
+            random_entry_brier=1.0,
+            n_labels=len(label_set),
+            reason="unconfigured: predictions (no model output supplied)",
+        )
+    if len(predictions) != len(outcomes):
+        return GoNoGoResult(
+            should_proceed=False,
+            brier_score=1.0,
+            reliability=[],
+            random_entry_brier=1.0,
+            n_labels=len(outcomes),
+            reason=f"predictions ({len(predictions)}) do not match outcomes ({len(outcomes)})",
+        )
+    for value in predictions:
+        if not 0.0 <= value <= 1.0:
+            return GoNoGoResult(
+                should_proceed=False,
+                brier_score=1.0,
+                reliability=[],
+                random_entry_brier=1.0,
+                n_labels=len(outcomes),
+                reason="unconfigured: predictions must be probabilities in [0, 1]",
+            )
 
     # Compute Brier score
     brier = compute_brier_score(predictions, outcomes)
@@ -183,6 +206,7 @@ def run_baseline_go_no_go(
     stop_pct: float,
     target_inr: float = 450.0,
     min_volume: int = 100,
+    predictions: list[float] | None = None,
 ) -> GoNoGoResult:
     """Convenience: build labels and run go/no-go in one call."""
     label_set = labels.build_labels(
@@ -196,7 +220,7 @@ def run_baseline_go_no_go(
         stop_pct=stop_pct,
         target_inr=target_inr,
     )
-    return evaluate_go_no_go(label_set)
+    return evaluate_go_no_go(label_set, predictions=predictions)
 
 
 def save_go_no_go_result(result: GoNoGoResult, path: str) -> None:

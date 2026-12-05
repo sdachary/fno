@@ -111,8 +111,10 @@ def macd(
         return None
     fast_ema = ema_series(closes, fast)
     slow_ema = ema_series(closes, slow)
-    # Align from the first index where both EMAs are defined.
-    offset = len(slow_ema) - len(fast_ema)
+    # The fast EMA is longer; drop its early values so both series start at the
+    # same session. The old subtraction ran the other way and sliced the wrong
+    # end, which shifted every MACD reading by several points.
+    offset = len(fast_ema) - len(slow_ema)
     line = [f - s for f, s in zip(fast_ema[offset:], slow_ema)]
     if len(line) < signal:
         return None

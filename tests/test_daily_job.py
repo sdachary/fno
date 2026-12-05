@@ -217,6 +217,30 @@ class ShippedPathActuallyRuns(unittest.TestCase):
             self.assertEqual(signals["days"][0]["date"], "2024-01-02")
             self.assertTrue((root / "index.html").exists())
 
+    def test_oracle_mode_reads_and_writes_state_only_through_oracle(self):
+        import json
+        bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
+                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
+                 "volume": 1000.0} for i in range(60)]
+        out_row = {"date": "2024-01-02", "provenance": "system", "suggestion": "NO_TRADE",
+                   "action": "NONE", "net_pnl_inr": None}
+        conn = object()
+        with tempfile.TemporaryDirectory() as d:
+            with patch.object(daily_job.oracle, "load_index_cache", return_value=bars), \
+                 patch.object(daily_job.oracle, "load_book", return_value=[]), \
+                 patch.object(daily_job.oracle, "append_book_row") as append, \
+                 patch.object(daily_job, "decide", return_value={
+                     "refused": "rsi_max", "book": [out_row], "card": {"state": "no_trade"}}):
+                self.assertEqual(daily_job.run(date(2024, 1, 2), pathlib.Path(d), conn=conn), 0)
+            append.assert_called_once_with(conn, out_row)
+            self.assertTrue((pathlib.Path(d) / "signals.json").exists())
+
+    def test_oracle_mode_fails_closed_without_an_index_cache(self):
+        with tempfile.TemporaryDirectory() as d:
+            with patch.object(daily_job.oracle, "load_index_cache", return_value=None):
+                self.assertEqual(daily_job.run(date(2024, 1, 2), pathlib.Path(d), conn=object()), 2)
+            self.assertFalse((pathlib.Path(d) / "index.html").exists())
+
     def test_the_job_appends_to_the_book_instead_of_rewriting_it(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)

@@ -13,6 +13,16 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("--project-name=fno-signals", workflow)
         self.assertNotIn("fno-market-status", wrangler + workflow)
 
+    def test_ci_is_stateless_and_oracle_backed(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/fno.yml").read_text()
+        self.assertNotIn("actions/cache", workflow)
+        for secret in ("ORACLE_USER", "ORACLE_PASSWORD", "ORACLE_DSN",
+                       "ORACLE_WALLET_BASE64"):
+            self.assertIn(secret, workflow)
+        self.assertIn("--oracle", workflow)
+        self.assertIn("oracledb", workflow)
+
     def test_ci_python_matches_project_floor(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()

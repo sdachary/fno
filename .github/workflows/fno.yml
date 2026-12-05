@@ -42,37 +42,22 @@ jobs:
       # See the note on the deploy step: secrets are unreadable from a step
       # `if:`, so the presence test happens once here.
       HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      # The archive is gitignored — 869 option-chain zips and 1,420 index files is
-      # not something to commit. The index feed is still published live, so the
-      # runner rebuilds what it needs and the cache stops it refetching history
-      # every morning.
-      - name: Restore index archive
-        uses: actions/cache@v4
-        with:
-          path: data/nse/index
-          key: nse-index-${{ github.run_id }}
-          restore-keys: nse-index-
-
-      # The ledger is the one piece of state that cannot be rebuilt. Every other
-      # input is a market file the archive republishes; the paper book is what we
-      # decided and what it cost, and it lives under gitignored `data/` so each
-      # fresh runner would otherwise start the account from zero every morning
-      # and report "no trades recorded" on a live account.
-      #
-      # Same save-once-per-run shape as the index cache: unique key, prefix
-      # restore, so each run banks the state it inherited plus today's row.
-      - name: Restore the paper ledger
-        uses: actions/cache@v4
-        with:
-          path: data/paper/book.jsonl
-          key: fno-paper-${{ github.run_id }}
-          restore-keys: fno-paper-
+      # No cache restores: all persistent state (book, manifests, index cache)
+      # lives in Oracle. The runner is disposable by design; a fresh checkout
+      # with the secrets must produce the same decision as any previous run.
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet oracledb
 
       - name: Fetch index history
         # 200 calendar days is comfortably more than the 60 sessions the features
@@ -90,7 +75,7 @@ jobs:
         # not a broken workflow, so it must not turn the whole run red — and the
         # deploy below is skipped because there is no page to publish.
         run: |
-          python scripts/daily_job.py --fetch; rc=$?
+          python scripts/daily_job.py --fetch --oracle; rc=$?
           if [ "$rc" -gt 2 ]; then exit "$rc"; fi
           if [ "$rc" -eq 2 ]; then
             echo "::notice::Nothing to publish — no complete session in the archive."

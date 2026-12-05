@@ -38,7 +38,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, gates, guardrails, ledger, nse, trading  # noqa: E402
+from fno import books, contract, features, gates, guardrails, ledger, nse, oracle, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -160,7 +160,12 @@ def lot_size(symbol: str, day: date) -> int:
     return int(fallback)
 
 
-def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
+def decide(
+    day: date,
+    conditions: dict[str, Any],
+    policy: dict[str, Any],
+    bars: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Evaluate one session into one book row plus the reason it was refused.
 
     The order is fixed and load-bearing: the gate decides whether there is a
@@ -181,7 +186,8 @@ def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dic
         "net_pnl_inr": None,
     }
 
-    bars = [b for b in nse.read_index_bars(INDEX_DEST) if b["date"] <= day.isoformat()]
+    bars = [b for b in (bars if bars is not None else nse.read_index_bars(INDEX_DEST))
+            if b["date"] <= day.isoformat()]
     if not bars:
         return {"refused": "no_index_data", "book": [row], "card": no_trade_card("no_index_data")}
     if len(bars) < MIN_INDEX_BARS:
@@ -372,7 +378,7 @@ def read_book() -> list[dict[str, Any]]:
     ]
 
 
-def run(day: date, out: pathlib.Path) -> int:
+def run(day: date, out: pathlib.Path, conn: Any | None = None) -> int:
     policy = load_toml(ROOT / "config/policy.toml")
     conditions = load_toml(ROOT / "config/conditions.toml")
 
@@ -381,14 +387,20 @@ def run(day: date, out: pathlib.Path) -> int:
         print("REFUSING TO PUBLISH: " + "; ".join(reasons), file=sys.stderr)
         return 1
 
-    outcome = decide(day, conditions, policy)
+    bars = oracle.load_index_cache(conn, "archive", "NIFTY") if conn is not None else None
+    if conn is not None and not bars:
+        # Stateless mode must not quietly fall back to files on the runner.
+        print("NOTHING TO PUBLISH: no index cache in Oracle", file=sys.stderr)
+        return 2
+    outcome = decide(day, conditions, policy, bars=bars)
     if outcome["refused"] in ("no_index_data", "insufficient_history"):
         # Nothing to render that would not be a lie. Not the same as a refusal to
         # publish, which is what the policy check above returns.
         print(f"NOTHING TO PUBLISH: {REFUSAL_LABELS[outcome['refused']]}", file=sys.stderr)
         return 2
 
-    prior = [r for r in read_book() if r["date"] != day.isoformat()]
+    prior = (oracle.load_book(conn) if conn is not None else read_book())
+    prior = [r for r in prior if r["date"] != day.isoformat()]
     book = prior + outcome["book"]
     ok, problems = books.validate_book(book)
     if not ok:
@@ -412,14 +424,18 @@ def run(day: date, out: pathlib.Path) -> int:
     # Append only. An identical row already exists; a changed row for the same
     # date is a NEW row, never a rewrite of the earlier one. Rewriting the book
     # with write_text was both an append-only breach and a way to lose rows.
-    BOOK_PATH.parent.mkdir(parents=True, exist_ok=True)
-    recorded = read_book()
-    with BOOK_PATH.open("a", encoding="utf-8") as f:
+    if conn is not None:
         for row in outcome["book"]:
-            if any(existing == row for existing in recorded):
-                continue
-            f.write(json.dumps(row, sort_keys=True) + "\n")
-            recorded.append(row)
+            oracle.append_book_row(conn, row)
+    else:
+        BOOK_PATH.parent.mkdir(parents=True, exist_ok=True)
+        recorded = read_book()
+        with BOOK_PATH.open("a", encoding="utf-8") as f:
+            for row in outcome["book"]:
+                if any(existing == row for existing in recorded):
+                    continue
+                f.write(json.dumps(row, sort_keys=True) + "\n")
+                recorded.append(row)
 
     metrics = books.system_metrics(book)
     print(f"wrote {written}")
@@ -453,10 +469,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=pathlib.Path, default=OUT_DIR)
     parser.add_argument("--backfill-days", type=int, default=0,
                         help="fetch missing index closes from the last N days before deciding")
+    parser.add_argument("--oracle", action="store_true",
+                        help="read/write state in Oracle instead of local data/ files")
     args = parser.parse_args(argv)
 
+    conn = oracle.connect() if args.oracle else None
     day = args.day or datetime.now(timezone.utc).date()
-    if args.backfill_days:
+    if args.backfill_days and conn is None:
         healed = nse.backfill_index(INDEX_DEST, INDEX_MANIFEST,
                                     end=day, days=args.backfill_days)
         print(f"index backfill: {healed} session(s) fetched")
@@ -467,11 +486,17 @@ def main(argv: list[str] | None = None) -> int:
         ):
             try:
                 record = fetch(day, dest)
-                nse.append_manifest(manifest, record, feed=feed)
+                if conn is not None:
+                    oracle.upsert_manifest(conn, feed, record)
+                    if feed == "index":
+                        oracle.put_index_cache(conn, "archive", "NIFTY",
+                                               nse.read_index_bars(INDEX_DEST))
+                else:
+                    nse.append_manifest(manifest, record, feed=feed)
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)
-    return run(day, args.out)
+    return run(day, args.out, conn=conn)
 
 
 if __name__ == "__main__":

@@ -192,6 +192,31 @@ class ShippedPathActuallyRuns(unittest.TestCase):
                              {"config_version": "x", "dte_min": 3, "dte_max": 21}, policy)
         self.assertTrue(call.called)
 
+    def test_build_signals_never_invents_model_confidence(self):
+        signals = daily_job.build_signals(date(2024, 1, 1), {
+            "refused": "rsi_max", "book": [{}], "features": {"trend": "up"},
+        })
+        update = signals["days"][0]["updates"][0]
+        self.assertEqual(update["decision"], "no_trade")
+        self.assertIsNone(update["contract"])
+        self.assertEqual(update["no_trade_reason"], "rsi_max")
+        self.assertTrue(all(v is None for v in update["model_confidence"].values()))
+
+    def test_run_writes_signals_json_alongside_the_page(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            with patch.object(daily_job, "decide", return_value={
+                    "refused": "rsi_max", "book": [{
+                        "date": "2024-01-02", "provenance": "system",
+                        "suggestion": "NO_TRADE", "action": "NONE", "net_pnl_inr": None,
+                    }], "card": {"state": "no_trade"}}):
+                self.assertEqual(daily_job.run(date(2024, 1, 2), root), 0)
+            signals = json.loads((root / "signals.json").read_text())
+            self.assertEqual(signals["instrument"], "NIFTY")
+            self.assertEqual(signals["days"][0]["date"], "2024-01-02")
+            self.assertTrue((root / "index.html").exists())
+
     def test_the_job_appends_to_the_book_instead_of_rewriting_it(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)

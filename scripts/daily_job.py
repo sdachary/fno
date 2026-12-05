@@ -48,6 +48,7 @@ from fno.panel import (  # noqa: E402
     model_comparison,
     undecided_card,
     write_page,
+    write_signals_json,
 )
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -227,6 +228,7 @@ def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dic
             "refused": refusal.reason,
             "book": [row],
             "card": no_trade_card(refusal.reason, detail=refusal.detail),
+            "features": computed,
         }
 
     if not chain:
@@ -272,7 +274,62 @@ def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dic
             "required_move_pct": chosen["required_move_pct"],
         }
     )
-    return {"refused": None, "book": [row], "card": contract_card(chosen), "capital": capital}
+    return {
+        "refused": None, "book": [row], "card": contract_card(chosen),
+        "capital": capital, "features": computed, "chosen": chosen,
+    }
+
+
+def build_signals(day: date, outcome: dict[str, Any]) -> dict[str, Any]:
+    """The section-7 signals.json record for one decided session.
+
+    Model confidence stays null until a model is actually in the decision path:
+    a number here would read as a calibrated probability when none was measured.
+    """
+    refused = outcome["refused"]
+    features = outcome.get("features", {})
+    trend = features.get("trend")
+    decision = (
+        "no_trade" if refused
+        else "bullish" if trend == "up"
+        else "bearish" if trend == "down"
+        else "neutral"
+    )
+    chosen = outcome.get("chosen")
+    contract = None
+    if chosen is not None:
+        contract = {
+            "expiry": chosen["expiry"],
+            "strike": chosen["strike"],
+            "type": chosen["right"],
+            "entry": chosen["entry_fill"],
+            "stop": chosen["stop_premium"],
+            "target": chosen["target_premium"],
+            "time_stop": "15:15",
+            "lots": chosen["lot"],
+            "max_loss_inr": chosen["max_loss_inr"],
+        }
+    update = {
+        "slot": "12:00",
+        "title": "Post-close plan",
+        "basis": "Built from the archived session and the published option chain",
+        "decision": decision,
+        "label": decision.replace("_", " ").title(),
+        "champion": "rules",
+        "model_confidence": {"baseline": None, "laya": None, "jev": None},
+        "change_since_prev": None,
+        "indicators": [[name, value] for name, value in sorted(features.items())],
+        "reasons": [str(refused)] if refused else [],
+        "risk_flags": [],
+        "gate": [],
+        "contract": contract,
+        "no_trade_reason": refused,
+    }
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "instrument": "NIFTY",
+        "days": [{"date": day.isoformat(), "session_move_pct": None, "updates": [update]}],
+    }
 
 
 # Refusals where no candidate was ever examined. The page must not present these
@@ -348,7 +405,9 @@ def run(day: date, out: pathlib.Path) -> int:
         "ledger": ledger_card([]),
         "model": model_comparison(None),
     }
-    written = write_page(page, out / "index.html")
+    signals = build_signals(day, outcome)
+    write_signals_json(signals, out / "signals.json")
+    written = write_page(page, out / "index.html", signals, policy)
 
     # Append only. An identical row already exists; a changed row for the same
     # date is a NEW row, never a rewrite of the earlier one. Rewriting the book

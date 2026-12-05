@@ -134,7 +134,7 @@ class ShippedPathActuallyRuns(unittest.TestCase):
                 page, target, {"days": []}, {"capital": {"paper_capital_inr": 100000}}
             ).exists())
 
-    def test_missing_dte_config_is_a_no_trade_not_a_key_error(self):
+    def test_dte_bounds_come_from_trading_config_not_the_conditions_dict(self):
         bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
                  "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
                  "volume": 1000.0} for i in range(60)]
@@ -147,8 +147,10 @@ class ShippedPathActuallyRuns(unittest.TestCase):
             policy = {"capital": {"paper_capital_inr": 100000.0},
                       "risk": {"max_risk_per_trade_pct": 0.85}}
             outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x"}, policy)
-        self.assertEqual(outcome["refused"], "unconfigured:dte")
-        self.assertEqual(outcome["book"][0]["gate_code"], "unconfigured:dte")
+        # No dte keys in conditions: the job reads them from trading config and
+        # reaches the selector instead of raising KeyError.
+        self.assertIn(outcome["refused"], ("no_viable_contract", None))
+        self.assertNotEqual(outcome["refused"], "unconfigured:dte")
 
     def test_decide_uses_the_shared_session_builder(self):
         bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),

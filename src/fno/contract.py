@@ -47,6 +47,8 @@ from . import trading  # noqa: E402
 _CONFIG = trading.load_trading()
 DEFAULT_TARGET_INR = trading.require(_CONFIG, "selector.default_target_inr")
 MIN_NET_INR = trading.require(_CONFIG, "selector.min_net_inr")
+MIN_DTE = trading.require(_CONFIG, "execution.dte_min")
+MAX_DTE = trading.require(_CONFIG, "execution.dte_max")
 
 
 class NoViableContract(LookupError):
@@ -73,10 +75,11 @@ def select_contract(
     slippage: float,
     target_inr: float = DEFAULT_TARGET_INR,
     stop_pct: float,
-    min_dte: int = 3,
-    max_dte: int = 21,
+    min_dte: int = MIN_DTE,
+    max_dte: int = MAX_DTE,
     min_volume: int,
     min_net_inr: float = MIN_NET_INR,
+    stop_slippage: float | None = None,
 ) -> dict[str, Any]:
     """Choose one contract and price its full risk, or raise `NoViableContract`.
 
@@ -86,6 +89,10 @@ def select_contract(
     nobody can capture.
     """
     _check_pct("stop_pct", stop_pct)
+    if stop_slippage is None:
+        stop_slippage = slippage
+    if not util.finite_ge(stop_slippage, 0):
+        raise ValueError("stop_slippage must be a finite number >= 0")
     if not isinstance(min_dte, int) or not isinstance(max_dte, int) or min_dte < 0 or max_dte < min_dte:
         raise ValueError("dte bounds must be integers with 0 <= min_dte <= max_dte")
     if not util.finite_gt(risk_inr, 0):
@@ -134,7 +141,7 @@ def select_contract(
             entry_ask=c["ask"],
             exit_bid=stop_premium,
             lot=lot,
-            slippage=0.0,
+            slippage=stop_slippage,
         )
         scored.append(
             {

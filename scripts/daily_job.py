@@ -184,7 +184,8 @@ def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dic
         )
         return {"refused": code, "book": [row], "card": no_trade_card(code)}
 
-    dte_min, dte_max = conditions.get("dte_min"), conditions.get("dte_max")
+    dte_min = trading.require(_TRADING, "execution.dte_min")
+    dte_max = trading.require(_TRADING, "execution.dte_max")
     if dte_min is None or dte_max is None:
         row["gate_code"] = "unconfigured:dte"
         return {

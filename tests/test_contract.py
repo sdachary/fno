@@ -34,6 +34,22 @@ def pick(candidates, **overrides):
     return select_contract(candidates, **kwargs)
 
 
+class TestStopSlippage(unittest.TestCase):
+    def test_defaults_to_entry_slippage_and_can_be_overridden(self):
+        chosen = pick([cand(15000, 31.0, 30.5)], stop_pct=0.1, risk_inr=5000.0)
+        baseline = chosen["stop_loss_inr"]
+        lower = pick([cand(15000, 31.0, 30.5)], stop_pct=0.1,
+                     risk_inr=5000.0, stop_slippage=0.0)["stop_loss_inr"]
+        higher = pick([cand(15000, 31.0, 30.5)], stop_pct=0.1,
+                      risk_inr=5000.0, stop_slippage=1.0)["stop_loss_inr"]
+        self.assertLess(lower, baseline)
+        self.assertGreater(higher, baseline)
+
+    def test_negative_stop_slippage_is_refused(self):
+        with self.assertRaises(ValueError):
+            pick([cand(15000, 31.0, 30.5)], stop_slippage=-1.0, risk_inr=5000.0)
+
+
 class TestRiskLimitBindsMaxLoss(unittest.TestCase):
     def test_a_position_costing_exactly_the_limit_is_refused(self):
         # The finding this module exists for. A ticket of INR 800 has a maximum

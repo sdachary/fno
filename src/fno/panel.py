@@ -627,6 +627,11 @@ def _signals_body(signals_json: dict[str, Any]) -> str:
 
 def _config_panel(policy: dict[str, Any]) -> str:
     """Runtime configuration panel for capital/loss cap."""
+    from . import trading
+    cfg = trading.load_trading()
+    target = trading.require(cfg, "execution.target_inr")
+    stop = trading.require(cfg, "execution.stop_pct")
+    slippage = trading.require(cfg, "execution.slippage_inr")
     capital = policy.get("capital", {}).get("paper_capital_inr", 100000)
     loss_cap = policy.get("live", {}).get("default_total_loss_rupee_cap", 30000)
 
@@ -646,15 +651,15 @@ def _config_panel(policy: dict[str, Any]) -> str:
             </div>
             <div class="config-item">
                 <label for="target-input">Target INR / Trade</label>
-                <input type="number" id="target-input" value="450" min="100" step="50">
+                <input type="number" id="target-input" value="{target:g}" min="100" step="50">
             </div>
             <div class="config-item">
                 <label for="stop-input">Stop Loss %</label>
-                <input type="number" id="stop-input" value="0.03" min="0.01" max="0.5" step="0.005">
+                <input type="number" id="stop-input" value="{stop:g}" min="0.01" max="0.5" step="0.005">
             </div>
             <div class="config-item">
                 <label for="slippage-input">Slippage INR / Point</label>
-                <input type="number" id="slippage-input" value="0.5" min="0" step="0.1">
+                <input type="number" id="slippage-input" value="{slippage:g}" min="0" step="0.1">
             </div>
         </div>
         <button id="apply-config" class="btn-primary">Apply & Recompute</button>

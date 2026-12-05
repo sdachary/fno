@@ -36,7 +36,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from . import features, gates, nse
-from .contract import NoViableContract, select_contract
+from .contract import DEFAULT_TARGET_INR, NoViableContract, select_contract
 from .session import build_session
 from .ledger import settle_on
 
@@ -199,7 +199,7 @@ def run_backtest(
     half_spread: float,
     slippage: float,
     stop_pct: float,
-    target_inr: float = 450.0,
+    target_inr: float = DEFAULT_TARGET_INR,
     min_volume: int = nse.LOT_MIN_VOLUME,
     symbol: str = "NIFTY",
     bypass_gate: bool = False,

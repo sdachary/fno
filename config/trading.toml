@@ -1,0 +1,26 @@
+# Trading assumptions — carried over from code literals by KAN-198.
+# TODO(owner): confirm each value. A null or missing key makes the caller fail
+# closed with `unconfigured: <section>.<key>`; no code-side fallback remains.
+
+[execution]
+target_inr = 200.0
+stop_pct = 0.03
+slippage_inr = 0.5
+dte_min = 3
+dte_max = 21
+min_volume = 1000
+# Lot fallback for dates the derived timeline does not cover.
+lot_fallback_nifty = 75
+lot_fallback_before = 25
+lot_fallback_cutover = "2025-11-20"
+
+[charges]
+brokerage_per_order_inr = 20.0
+stt_sell_pct = 0.125
+exchange_pct = 0.035
+stamp_buy_pct = 0.015
+gst_pct = 18.0
+
+[selector]
+default_target_inr = 450.0
+min_net_inr = 150.0

@@ -26,7 +26,7 @@ from .backtest import (
     nifty_call_candidates,
     fo_feature_rows,
 )
-from .contract import NoViableContract, select_contract
+from .contract import DEFAULT_TARGET_INR, NoViableContract, select_contract
 from .ledger import settle_on
 
 
@@ -43,7 +43,7 @@ def build_labels(
     half_spread: float,
     slippage: float,
     stop_pct: float,
-    target_inr: float = 450.0,
+    target_inr: float = DEFAULT_TARGET_INR,
     min_volume: int = nse.LOT_MIN_VOLUME,
     symbol: str = "NIFTY",
 ) -> list[dict[str, Any]]:

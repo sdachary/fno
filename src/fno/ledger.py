@@ -34,16 +34,16 @@ from datetime import date
 from math import isfinite
 from typing import Any
 
-# Per-order, charged on both the buy and the sell.
-BROKERAGE_PER_ORDER = 20.0
-# Options STT is levied on the sell premium only.
-STT_SELL_PCT = 0.125
-# Exchange transaction charge is on premium, both sides.
-EXCHANGE_PCT = 0.035
-# Stamp duty is on the buy side only.
-STAMP_BUY_PCT = 0.015
-# GST applies to the charges above, not to the premium.
-GST_PCT = 18.0
+# Charge rates come from config/trading.toml (KAN-198). They are read once at
+# import so callers keep a plain constant API, but no rate is a code literal.
+from . import trading  # noqa: E402
+
+_CONFIG = trading.load_trading()
+BROKERAGE_PER_ORDER = trading.require(_CONFIG, "charges.brokerage_per_order_inr")
+STT_SELL_PCT = trading.require(_CONFIG, "charges.stt_sell_pct")
+EXCHANGE_PCT = trading.require(_CONFIG, "charges.exchange_pct")
+STAMP_BUY_PCT = trading.require(_CONFIG, "charges.stamp_buy_pct")
+GST_PCT = trading.require(_CONFIG, "charges.gst_pct")
 
 
 def round_trip_charges(

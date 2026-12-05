@@ -40,9 +40,13 @@ from typing import Any
 from .ledger import settle
 from . import util
 
-# The target is the owner's rupee ambition (INR 450 gross, ~INR 400 net). It is
-# in rupees because the plan is denominated in rupees, not in percent.
-DEFAULT_TARGET_INR = 450.0
+# The target is in rupees because the plan is denominated in rupees, not in
+# percent. Every number comes from config/trading.toml (KAN-198).
+from . import trading  # noqa: E402
+
+_CONFIG = trading.load_trading()
+DEFAULT_TARGET_INR = trading.require(_CONFIG, "selector.default_target_inr")
+MIN_NET_INR = trading.require(_CONFIG, "selector.min_net_inr")
 
 
 class NoViableContract(LookupError):
@@ -72,7 +76,7 @@ def select_contract(
     min_dte: int = 3,
     max_dte: int = 21,
     min_volume: int,
-    min_net_inr: float = 150.0,
+    min_net_inr: float = MIN_NET_INR,
 ) -> dict[str, Any]:
     """Choose one contract and price its full risk, or raise `NoViableContract`.
 

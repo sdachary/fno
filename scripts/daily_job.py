@@ -38,7 +38,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, gates, guardrails, ledger, nse  # noqa: E402
+from fno import books, contract, features, gates, guardrails, ledger, nse, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -65,14 +65,13 @@ OUT_DIR = ROOT / "public"
 # than reporting a generic failure.
 FO_FEED_LAST_DAY = date(2024, 7, 5)
 
-# Assumptions, not policy. None of these live in `config/policy.toml` because the
-# owner has not set them; they are collected here so a reader can see every number
-# this job invents in one place, and so Phase 3's report and this page cannot
-# quietly disagree about what "a trade" meant.
-TARGET_INR = 200.0  # matches the Phase 3 report; 450 is structurally unreachable
-STOP_PCT = 0.03  # experimental, from the stop-sensitivity sweep
-SLIPPAGE_INR = 0.5  # per premium point
-MIN_INDEX_BARS = 60  # below this ATR% and RSI are not meaningful
+# Trading assumptions live in config/trading.toml (KAN-198), not here. A
+# missing or null value fails closed as `unconfigured: <section>.<key>`.
+_TRADING = trading.load_trading()
+TARGET_INR = trading.require(_TRADING, "execution.target_inr")
+STOP_PCT = trading.require(_TRADING, "execution.stop_pct")
+SLIPPAGE_INR = trading.require(_TRADING, "execution.slippage_inr")
+MIN_INDEX_BARS = 60  # indicator warm-up, not a trading parameter
 
 # The refusal codes this job can produce. `books.reason` is a closed divergence
 # set and none of these belong in it: that field answers "why did the owner

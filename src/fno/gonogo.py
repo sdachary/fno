@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import labels, models
+from .contract import DEFAULT_TARGET_INR
 
 
 @dataclass
@@ -204,7 +205,7 @@ def run_baseline_go_no_go(
     half_spread: float,
     slippage: float,
     stop_pct: float,
-    target_inr: float = 450.0,
+    target_inr: float = DEFAULT_TARGET_INR,
     min_volume: int = 100,
     predictions: list[float] | None = None,
 ) -> GoNoGoResult:

@@ -54,6 +54,7 @@ FO_DEST = ROOT / "data/nse/fo"
 INDEX_DEST = ROOT / "data/nse/index"
 LOTS_PATH = ROOT / "data/nse/derived/lot_timeline.json"
 MANIFEST = ROOT / "data/nse/manifest.jsonl"
+INDEX_MANIFEST = ROOT / "data/nse/index_manifest.jsonl"
 BOOK_PATH = ROOT / "data/paper/book.jsonl"
 OUT_DIR = ROOT / "public"
 
@@ -363,10 +364,13 @@ def main(argv: list[str] | None = None) -> int:
 
     day = args.day or datetime.now(timezone.utc).date()
     if args.fetch:
-        for fetch, dest in ((nse.fetch_fo_day, FO_DEST), (nse.fetch_index_day, INDEX_DEST)):
+        for fetch, dest, manifest, feed in (
+            (nse.fetch_fo_day, FO_DEST, MANIFEST, "fo"),
+            (nse.fetch_index_day, INDEX_DEST, INDEX_MANIFEST, "index"),
+        ):
             try:
                 record = fetch(day, dest)
-                nse.append_manifest(MANIFEST, record)
+                nse.append_manifest(manifest, record, feed=feed)
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)

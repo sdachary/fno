@@ -149,6 +149,7 @@ def fetch_day(
     *,
     retries: int = 3,
     timeout: int = 60,
+    feed: str = "fo",
 ) -> dict[str, Any]:
     """Download one archive into `target` and return a manifest record.
 
@@ -158,6 +159,7 @@ def fetch_day(
     target.parent.mkdir(parents=True, exist_ok=True)
     record: dict[str, Any] = {
         "date": day.isoformat(),
+        "feed": feed,
         "url": url,
         "path": str(target),
         "status": None,
@@ -218,6 +220,7 @@ def fetch_fo_day(
         dest / f"fo{day.day:02d}{_MONTHS_TITLE[day.month]}{day.year}bhav.csv.zip",
         retries=retries,
         timeout=timeout,
+        feed="fo",
     )
 
 
@@ -231,6 +234,7 @@ def fetch_index_day(
         dest / f"ind_close_all_{day.day:02d}{day.month:02d}{day.year:04d}.csv",
         retries=retries,
         timeout=timeout,
+        feed="index",
     )
 
 def read_fo_rows(path: Path) -> list[dict[str, str]]:
@@ -426,8 +430,12 @@ def expiry_calendar(
     return out
 
 
-def load_manifest(path: Path) -> list[dict[str, Any]]:
-    """Read a JSONL manifest, skipping any truncated final line."""
+def load_manifest(path: Path, *, feed: str | None = None) -> list[dict[str, Any]]:
+    """Read a JSONL manifest, skipping any truncated final line.
+
+    `feed` filters records by their source; a legacy record without a feed is
+    kept only when no filter is requested, so old manifests stay readable.
+    """
     records: list[dict[str, Any]] = []
     if not path.exists():
         return records
@@ -436,14 +444,19 @@ def load_manifest(path: Path) -> list[dict[str, Any]]:
         if not line:
             continue
         try:
-            records.append(json.loads(line))
+            record = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if feed is not None and record.get("feed") not in (None, feed):
+            continue
+        records.append(record)
     return records
 
 
-def append_manifest(path: Path, record: dict[str, Any]) -> None:
+def append_manifest(path: Path, record: dict[str, Any], *, feed: str | None = None) -> None:
     """Append one record. Append-only so an interrupted run stays resumable."""
+    if feed is not None and record.get("feed") not in (None, feed):
+        raise ValueError(f"manifest feed mismatch: {record.get('feed')} != {feed}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, sort_keys=True) + "\n")
@@ -547,8 +560,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--manifest",
         type=Path,
-        default=Path("data/nse/manifest.jsonl"),
-        help="append-only JSONL manifest",
+        default=None,
+        help="append-only JSONL manifest (defaults to the one for --kind)",
     )
     parser.add_argument("--delay", type=float, default=DEFAULT_DELAY)
     parser.add_argument(
@@ -565,6 +578,11 @@ def main(argv: list[str] | None = None) -> int:
         "--dry-run", action="store_true", help="report gaps without downloading"
     )
     args = parser.parse_args(argv)
+    manifest = args.manifest or (
+        Path("data/nse/index_manifest.jsonl")
+        if args.kind == "index"
+        else Path("data/nse/manifest.jsonl")
+    )
 
     if args.kind in {"lots", "expiries"}:
         result = (
@@ -581,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
             print(body)
         return 0
 
-    records = load_manifest(args.manifest)
+    records = load_manifest(manifest, feed=args.kind)
 
     # The date check comes before both branches: `--dry-run` reports gaps in a
     # range, so it needs the range as much as a download does.
@@ -597,7 +615,7 @@ def main(argv: list[str] | None = None) -> int:
     fetch = fetch_fo_day if args.kind == "fo" else fetch_index_day
     for day in daterange(args.start, args.end):
         record = fetch(day, args.dest)
-        append_manifest(args.manifest, record)
+        append_manifest(manifest, record, feed=args.kind)
         print(
             f"{record['date']} {record['status']:>13} "
             f"{record['bytes']:>9} {record['error'] or ''}"

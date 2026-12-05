@@ -79,7 +79,7 @@ jobs:
         # need, so a cold cache still reaches a computable session on day one.
         run: |
           PYTHONPATH=src python -m fno.nse --kind index --dest data/nse/index \
-            --manifest data/nse/manifest.jsonl \
+            --manifest data/nse/index_manifest.jsonl \
             --start "$(date -u -d '200 days ago' +%Y-%m-%d)" \
             --end "$(date -u +%Y-%m-%d)"
 

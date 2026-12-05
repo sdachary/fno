@@ -521,7 +521,12 @@ def classify_gaps(
             "missing bhavcopy cannot be told apart from a holiday"
         )
     fo_have = collected_dates(fo_records)
-    attempted = {r["date"] for r in fo_records}
+
+    def permanent(record: dict[str, Any]) -> bool:
+        """Only a real 404 proves a session was never published."""
+        return record.get("status") == "missing" or "404" in str(record.get("error") or "")
+
+    attempted = {r["date"] for r in fo_records if permanent(r)}
     idx_have = has_session(index_records)
     out: dict[str, list[str]] = {
         "weekend": [],
@@ -540,6 +545,8 @@ def classify_gaps(
             if day > FO_ARCHIVE_LAST_DAY or key in attempted:
                 out["unpublished"].append(key)
             else:
+                # No attempt, or a timed-out / 5xx / empty attempt after the
+                # fetcher's retries: still recoverable, so a later run retries.
                 out["gap"].append(key)
         elif day.weekday() >= 5:
             out["weekend"].append(key)

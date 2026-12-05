@@ -187,6 +187,20 @@ class ClassifyGapsTest(unittest.TestCase):
         # entry: unpublished, not a holiday.
         self.assertEqual(out["unpublished"], ["2024-07-08"])
 
+    def test_network_error_is_recoverable_not_permanently_unpublished(self):
+        fo = self.fo + [
+            {"date": "2024-07-03", "status": "network_error", "error": "timeout"},
+            {"date": "2024-07-05", "status": "http_error", "error": "HTTP 503"},
+        ]
+        out = classify_gaps(date(2024, 7, 1), date(2024, 7, 8), fo, self.idx)
+        self.assertEqual(out["gap"], ["2024-07-03", "2024-07-05"])
+        self.assertEqual(out["unpublished"], ["2024-07-08"])
+
+    def test_real_404_is_permanently_unpublished(self):
+        fo = self.fo + [{"date": "2024-07-03", "status": "missing", "error": "HTTP 404"}]
+        out = classify_gaps(date(2024, 7, 1), date(2024, 7, 8), fo, self.idx)
+        self.assertEqual(out["unpublished"], ["2024-07-03", "2024-07-08"])
+
     def test_weekend_sorts_as_weekend_even_with_no_index(self):
         out = classify_gaps(
             date(2024, 7, 6), date(2024, 7, 7), [], self.IDX_EMPTY

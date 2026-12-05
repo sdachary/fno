@@ -360,9 +360,15 @@ def main(argv: list[str] | None = None) -> int:
         "--fetch", action="store_true", help="download the session's feeds first, best effort"
     )
     parser.add_argument("--out", type=pathlib.Path, default=OUT_DIR)
+    parser.add_argument("--backfill-days", type=int, default=0,
+                        help="fetch missing index closes from the last N days before deciding")
     args = parser.parse_args(argv)
 
     day = args.day or datetime.now(timezone.utc).date()
+    if args.backfill_days:
+        healed = nse.backfill_index(INDEX_DEST, INDEX_MANIFEST,
+                                    end=day, days=args.backfill_days)
+        print(f"index backfill: {healed} session(s) fetched")
     if args.fetch:
         for fetch, dest, manifest, feed in (
             (nse.fetch_fo_day, FO_DEST, MANIFEST, "fo"),

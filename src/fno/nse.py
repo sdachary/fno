@@ -237,6 +237,43 @@ def fetch_index_day(
         feed="index",
     )
 
+def backfill_index(
+    dest: Path,
+    manifest: Path,
+    *,
+    end: date,
+    days: int = 60,
+    delay: float = DEFAULT_DELAY,
+) -> int:
+    """Fetch index closes missing from the last `days` days, newest last.
+
+    The index feed itself is still live (verified 2026-12-04 returns 200 with
+    the current parser). A local archive that stops months earlier means runs
+    were missed, not that the URL changed. This makes the job heal itself on
+    the next run rather than silently reporting UNDECIDED for weeks.
+    """
+    collected = collected_dates(load_manifest(manifest, feed="index"))
+    written = 0
+    for offset in range(days, -1, -1):
+        day = end - timedelta(days=offset)
+        if day.weekday() >= 5:
+            continue
+        key = day.isoformat()
+        if key in collected:
+            continue
+        target = dest / f"ind_close_all_{day.day:02d}{day.month:02d}{day.year:04d}.csv"
+        if target.exists() and target.stat().st_size > 0:
+            record = {"date": key, "feed": "index", "url": index_url(day),
+                      "path": str(target), "status": "cached", "bytes": target.stat().st_size,
+                      "error": None}
+        else:
+            time.sleep(delay)
+            record = fetch_index_day(day, dest)
+        append_manifest(manifest, record, feed="index")
+        written += 1
+    return written
+
+
 def read_fo_rows(path: Path) -> list[dict[str, str]]:
     """Read one stored bhavcopy zip into row dicts.
 

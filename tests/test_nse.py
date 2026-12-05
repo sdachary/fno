@@ -1,12 +1,14 @@
 import csv
 import io
 import json
+import pathlib
 import tempfile
 import unittest
 import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 
+from fno import nse
 from fno.nse import (
     FO_ARCHIVE_LAST_DAY,
     append_manifest,
@@ -263,6 +265,28 @@ class ClassifyGapsTest(unittest.TestCase):
         self.assertEqual(
             sum(len(v) for v in out.values()), 0
         )
+
+
+class TestIndexBackfill(unittest.TestCase):
+    def test_fills_only_missing_weekdays_and_records_them(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            dest = pathlib.Path(d) / "index"
+            manifest = pathlib.Path(d) / "index_manifest.jsonl"
+            nse.append_manifest(manifest, {"date": "2026-12-01", "feed": "index",
+                                           "status": "ok", "bytes": 10}, feed="index")
+            end = date(2026, 12, 4)
+            with patch.object(nse, "fetch_index_day", return_value={
+                    "date": "2026-12-03", "feed": "index", "status": "ok", "bytes": 10}) as fetch, \
+                 patch.object(nse.time, "sleep"):
+                count = nse.backfill_index(dest, manifest, end=end, days=3, delay=0)
+            # 12-01 is already collected; 12-02/03/04 are missing weekdays.
+            self.assertEqual(count, 3)
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(fetch.call_args_list[0].args[0], date(2026, 12, 2))
+            rows = nse.load_manifest(manifest, feed="index")
+            self.assertEqual(len(rows), 4)
 
 
 class LotSizeTest(unittest.TestCase):

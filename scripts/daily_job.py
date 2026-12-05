@@ -131,15 +131,32 @@ def index_changes_for(day: date) -> list[float] | None:
 
 
 def lot_size(symbol: str, day: date) -> int:
-    """The lot size in force on `day`, from the derived timeline or the NSE rule."""
+    """The lot size in force on `day`, derived from the archive when possible.
+
+    A missing timeline is not an excuse to guess silently. The first call that
+    needs it derives it from the stored bhavcopy files, writes it once, and
+    warns; only a genuinely empty archive falls back to the configured rule.
+    """
+    rows: list[dict[str, Any]] = []
     if LOTS_PATH.exists():
         rows = json.loads(LOTS_PATH.read_text(encoding="utf-8"))
-        resolved = nse.lot_size_on(rows, symbol, day)
-        if resolved is not None:
-            return resolved
-    # The archive stops in 2024 so the timeline cannot cover a later session.
-    # NSE's own lot for NIFTY is a published rule, not an inference from data.
-    return 75 if day >= date(2025, 11, 20) else 25
+    elif FO_DEST.exists():
+        rows = nse.lot_size_timeline(FO_DEST)
+        if rows:
+            LOTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            LOTS_PATH.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+            print(f"WARNING: derived {LOTS_PATH} from the archive", file=sys.stderr)
+    resolved = nse.lot_size_on(rows, symbol, day)
+    if resolved is not None:
+        return resolved
+    cutover = date.fromisoformat(trading.require(_TRADING, "execution.lot_fallback_cutover"))
+    fallback = trading.require(
+        _TRADING,
+        "execution.lot_fallback_nifty" if day >= cutover else "execution.lot_fallback_before",
+    )
+    print(f"WARNING: no lot size for {symbol} on {day}; using configured fallback {fallback}",
+          file=sys.stderr)
+    return int(fallback)
 
 
 def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:

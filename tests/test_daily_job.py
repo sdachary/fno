@@ -134,6 +134,29 @@ class ShippedPathActuallyRuns(unittest.TestCase):
                 page, target, {"days": []}, {"capital": {"paper_capital_inr": 100000}}
             ).exists())
 
+    def test_missing_lot_timeline_is_derived_once_then_reused(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            lots = root / "derived" / "lot_timeline.json"
+            fo = root / "fo"
+            fo.mkdir()
+            derived = [{"symbol": "NIFTY", "from": "2020-01-01", "lot": 25}]
+            with patch.object(daily_job, "LOTS_PATH", lots), \
+                 patch.object(daily_job, "FO_DEST", fo), \
+                 patch.object(daily_job.nse, "lot_size_timeline", return_value=derived) as call:
+                self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 1)), 25)
+                self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 2)), 25)
+            self.assertEqual(call.call_count, 1)
+            self.assertTrue(lots.exists())
+
+    def test_empty_archive_uses_configured_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            with patch.object(daily_job, "LOTS_PATH", root / "missing.json"), \
+                 patch.object(daily_job, "FO_DEST", root), \
+                 patch.object(daily_job.nse, "lot_size_timeline", return_value=[]):
+                self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 1)), 25)
+
     def test_dte_bounds_come_from_trading_config_not_the_conditions_dict(self):
         bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
                  "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
@@ -143,7 +166,8 @@ class ShippedPathActuallyRuns(unittest.TestCase):
         rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
                  "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
         with patch.object(daily_job.nse, "read_index_bars", return_value=bars), \
-             patch.object(daily_job, "fo_rows", return_value=rows):
+             patch.object(daily_job, "fo_rows", return_value=rows), \
+             patch.object(daily_job, "lot_size", return_value=25):
             policy = {"capital": {"paper_capital_inr": 100000.0},
                       "risk": {"max_risk_per_trade_pct": 0.85}}
             outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x"}, policy)
@@ -162,6 +186,7 @@ class ShippedPathActuallyRuns(unittest.TestCase):
                   "risk": {"max_risk_per_trade_pct": 0.85}}
         with patch.object(daily_job.nse, "read_index_bars", return_value=bars), \
              patch.object(daily_job, "fo_rows", return_value=rows), \
+             patch.object(daily_job, "lot_size", return_value=25), \
              patch.object(daily_job, "build_session", wraps=daily_job.build_session) as call:
             daily_job.decide(date(2024, 1, 1),
                              {"config_version": "x", "dte_min": 3, "dte_max": 21}, policy)

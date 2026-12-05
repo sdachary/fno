@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from fno.books import divergence_summary
-from fno.panel import divergence_panel, render_panel_html, write_panel
+from fno.panel import contract_card, divergence_panel, render_panel_html, write_panel
 
 CAP = 10.0
 
@@ -192,6 +192,21 @@ class TestFailClosed(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write_panel(bad, target, CAP)
             self.assertFalse(target.exists())
+
+
+class TestContractCardFigures(unittest.TestCase):
+    def test_engine_values_are_displayed_not_recomputed(self):
+        chosen = {
+            "expiry": "2024-07-11", "strike": 15000.0, "right": "CE",
+            "entry_fill": 31.5, "stop_premium": 28.3, "target_premium": 39.5,
+            "lot": 25, "stop_loss_inr": 56.17, "required_move_pct": 30.19,
+            "net_target_inr": 175.0, "cost_inr": 49.0, "max_loss_inr": 836.58,
+        }
+        selection = contract_card(chosen)["selection"]
+        self.assertEqual(selection["stop_loss_inr"], 56.17)
+        self.assertEqual(selection["required_move_pct"], 30.19)
+        self.assertEqual(selection["net_target_inr"], 175.0)
+        self.assertEqual(selection["charges"]["total"], 49.0)
 
 
 if __name__ == "__main__":

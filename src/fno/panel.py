@@ -100,11 +100,15 @@ def contract_card(outcome: dict[str, Any] | Exception) -> dict[str, Any]:
             "entry_fill": entry,
             "lot": lot,
             "stop_premium": stop,
-            "stop_loss_inr": max_loss,
+            # The selector already priced these. Recomputing them here used to
+            # show max_loss as the stop and a required move against the ticket
+            # cost, which is a different (and much smaller) number than the
+            # move the option premium itself must make.
+            "stop_loss_inr": c.get("stop_loss_inr", max_loss),
             "target_premium": target,
-            "net_target_inr": (target - entry) * lot - (max_loss - entry * lot) if max_loss and entry and lot else 0,
-            "charges": {"total": max_loss - entry * lot} if max_loss and entry and lot else {"total": 0},
-            "required_move_pct": 100 * target / (entry * lot) if entry and lot and target else 0,
+            "net_target_inr": c.get("net_target_inr", 0),
+            "charges": {"total": c.get("cost_inr", 0)},
+            "required_move_pct": c.get("required_move_pct", 0),
             "max_loss_inr": max_loss,
         },
         "reasons": outcome.get("reasons", []),

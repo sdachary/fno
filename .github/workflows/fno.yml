@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       - name: Test
         # The archive is gitignored, so 34 of the 291 tests skip here rather
         # than fail on an empty directory. `unittest -q` reports that as
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       # The archive is gitignored — 869 option-chain zips and 1,420 index files is
       # not something to commit. The index feed is still published live, so the

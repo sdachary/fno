@@ -1,0 +1,24 @@
+"""Deploy configuration consistency (KAN-203)."""
+
+import pathlib
+import unittest
+
+
+class TestDeployConfig(unittest.TestCase):
+    def test_wrangler_project_matches_ci_deploy_target(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        wrangler = (root / "wrangler.toml").read_text()
+        workflow = (root / ".github/workflows/fno.yml").read_text()
+        self.assertIn('name = "fno-signals"', wrangler)
+        self.assertIn("--project-name=fno-signals", workflow)
+        self.assertNotIn("fno-market-status", wrangler + workflow)
+
+    def test_ci_python_matches_project_floor(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/fno.yml").read_text()
+        self.assertIn('python-version: "3.12"', workflow)
+        self.assertNotIn('python-version: "3.11"', workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -18,7 +18,6 @@ from .base import (
     DataSource,
     OptionChainRow,
     ExpiryInfo,
-    DataQuality,
 )
 
 

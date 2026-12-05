@@ -16,7 +16,7 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from .base import Candle, DataSource, DataQuality
+from .base import Candle, DataSource
 
 
 YAHOO_BASE = "https://query1.finance.yahoo.com/v8/finance/chart"

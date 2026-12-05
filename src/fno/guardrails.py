@@ -6,35 +6,6 @@ from typing import Any
 from fno.books import system_metrics
 
 
-def apply_runtime_overrides(policy: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
-    """Apply runtime overrides (capital, loss cap) to a policy copy.
-
-    Returns a new policy dict with overrides applied. Validates coherence.
-    """
-    import copy
-    policy = copy.deepcopy(policy)
-
-    # Capital override
-    if "capital" in overrides:
-        cap = float(overrides["capital"])
-        if cap <= 0:
-            raise ValueError("capital must be positive")
-        policy.setdefault("capital", {})["paper_capital_inr"] = cap
-
-    # Total loss cap override
-    if "total_loss_cap" in overrides:
-        tl_cap = float(overrides["total_loss_cap"])
-        if tl_cap <= 0:
-            raise ValueError("total_loss_cap must be positive")
-        policy.setdefault("live", {})["default_total_loss_rupee_cap"] = tl_cap
-
-    # Re-derive risk limits from new capital if risk percentages unchanged
-    # (The percentages in policy.risk stay the same; rupee values scale automatically
-    # when evaluate_paper computes them from capital.paper_capital_inr)
-
-    return policy
-
-
 def load_policy(path: str | Path) -> dict[str, Any]:
     with open(path, "rb") as f:
         return tomllib.load(f)

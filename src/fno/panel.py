@@ -1165,13 +1165,6 @@ def write_panel(
     return target
 
 
-def render_page_html(page: dict[str, Any]) -> str:
-    """Render the full page from page dict (legacy API - uses old panel)."""
-    signals_json = {"days": [{"date": page.get("date", ""), "updates": page.get("updates", [])}]}
-    policy = {"capital": {"paper_capital_inr": 100000}, "live": {"default_total_loss_rupee_cap": 30000}}
-    return render_flux_page(page, signals_json, policy)
-
-
 def write_signals_json(signals: dict[str, Any], path: str | Path) -> Path:
     """Write signals.json for Cloudflare Pages consumption."""
     target = Path(path)

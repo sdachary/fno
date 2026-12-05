@@ -5,7 +5,6 @@ from .base import (
     DataSource,
     OptionChainRow,
     ExpiryInfo,
-    DataQuality,
 )
 from .nse_mcp import (
     NSEMCPDataSource,
@@ -19,7 +18,6 @@ __all__ = [
     "DataSource",
     "OptionChainRow",
     "ExpiryInfo",
-    "DataQuality",
     "NSEMCPDataSource",
     "NSEDirectDataSource",
     "create_nse_source",

@@ -8,8 +8,8 @@ which conditions are carrying weight.
 Three rules make the config trustworthy:
 
 - **Missing data is NO_TRADE, never a pass.** A gate that skips the check it
-  cannot evaluate is the same as a gate that is off. `check_missing_data`
-  returns that verdict and nothing downstream has an override.
+  cannot evaluate is the same as a gate that is off; `evaluate_or_raise`
+  refuses before any threshold is compared.
 - **Every gate must be *evaluated*, not merely absent.** An unlisted gate in the
   config is a configuration error, so it fails loudly instead of quietly
   widening what can trade.
@@ -83,19 +83,6 @@ class NoTrade(Exception):
         self.detail = detail
         message = reason if not detail else f"{reason}: {detail}"
         super().__init__(message)
-
-
-def check_missing_data(features: dict[str, Any]) -> str:
-    """Return NO_TRADE when any gated feature is missing.
-
-    Named to match `guardrails.check_missing_data` on purpose: the same verdict
-    string has to mean the same thing everywhere, and two functions with the
-    same name returning the same constant is cheaper than a shared enum.
-    """
-    for name, value in features.items():
-        if value is None:
-            return "NO_TRADE"
-    return "GO"
 
 
 def evaluate_gates(

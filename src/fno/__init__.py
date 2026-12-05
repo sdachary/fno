@@ -5,7 +5,6 @@ from fno.datasources import (
     DataSource,
     OptionChainRow,
     ExpiryInfo,
-    DataQuality,
     create_nse_source,
     YahooIndexSource,
 )
@@ -15,7 +14,6 @@ __all__ = [
     "DataSource",
     "OptionChainRow",
     "ExpiryInfo",
-    "DataQuality",
     "create_nse_source",
     "YahooIndexSource",
 ]

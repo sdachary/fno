@@ -399,10 +399,6 @@ class TestGates(unittest.TestCase):
             gates.evaluate_or_raise({**PASSING, "event_day": True}, conditions)
         self.assertEqual(ctx.exception.reason, "event_day")
 
-    def test_check_missing_data_matches_guardrails_wording(self):
-        self.assertEqual(gates.check_missing_data({"rsi": 50.0}), "GO")
-        self.assertEqual(gates.check_missing_data({"rsi": None}), "NO_TRADE")
-
 
 @NEEDS_ARCHIVE
 class TestShippedConditions(unittest.TestCase):

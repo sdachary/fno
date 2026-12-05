@@ -1,0 +1,130 @@
+"""Oracle persistence for a stateless daily job (KAN-191/192).
+
+The driver is imported lazily so this module, its tests and the rest of the repo
+work without `oracledb` installed. Credentials come from the environment only:
+ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN and (optionally) ORACLE_WALLET_BASE64.
+A decoded wallet lives in a temp directory that is removed at process exit.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Any
+
+_WALLET_DIR: tempfile.TemporaryDirectory[str] | None = None
+
+
+def connect() -> Any:
+    """Open a thin-mode connection; never logs or returns credentials."""
+    global _WALLET_DIR
+    import oracledb  # lazy: only a real Oracle run needs the driver
+
+    kwargs: dict[str, Any] = {
+        "user": os.environ["ORACLE_USER"],
+        "password": os.environ["ORACLE_PASSWORD"],
+        "dsn": os.environ["ORACLE_DSN"],
+    }
+    wallet = os.environ.get("ORACLE_WALLET_BASE64")
+    if wallet:
+        _WALLET_DIR = tempfile.TemporaryDirectory(prefix="fno-oracle-")
+        Path(_WALLET_DIR.name).write_bytes(base64.b64decode(wallet))
+        kwargs["wallet_location"] = _WALLET_DIR.name
+        kwargs["wallet_password"] = os.environ.get("ORACLE_WALLET_PASSWORD")
+    return oracledb.connect(**kwargs)
+
+
+def append_book_row(conn: Any, row: dict[str, Any]) -> None:
+    """Append one row; corrections are new rows, never updates."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO book_rows (session_date, provenance, suggestion, action, "
+            "config_version, payload) VALUES (:d, :p, :s, :a, :v, :j)",
+            d=row["date"], p=row["provenance"], s=row["suggestion"], a=row["action"],
+            v=row.get("config_version"), j=json.dumps(row, sort_keys=True),
+        )
+    conn.commit()
+
+
+def load_book(conn: Any) -> list[dict[str, Any]]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT payload FROM book_rows ORDER BY row_id")
+        return [json.loads(row[0].read() if hasattr(row[0], "read") else row[0])
+                for row in cur]
+
+
+def upsert_manifest(conn: Any, feed: str, record: dict[str, Any]) -> None:
+    """Idempotent append for manifest attempts (one record per feed/date)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "MERGE INTO manifest m USING "
+            "(SELECT :f feed, :d session_date FROM dual) s "
+            "ON (m.feed = s.feed AND m.session_date = s.session_date) "
+            "WHEN MATCHED THEN UPDATE SET m.status = :st, m.payload = :j, "
+            "m.updated_at = SYSTIMESTAMP "
+            "WHEN NOT MATCHED THEN INSERT (feed, session_date, status, payload) "
+            "VALUES (:f, :d, :st, :j)",
+            f=feed, d=record["date"], st=record.get("status"),
+            j=json.dumps(record, sort_keys=True),
+        )
+    conn.commit()
+
+
+def load_manifest(conn: Any, feed: str) -> list[dict[str, Any]]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT payload FROM manifest WHERE feed = :f ORDER BY session_date", f=feed)
+        return [json.loads(row[0].read() if hasattr(row[0], "read") else row[0])
+                for row in cur]
+
+
+def put_index_cache(conn: Any, session_date: str, symbol: str,
+                    bars: list[dict[str, Any]]) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "MERGE INTO index_cache c USING "
+            "(SELECT :d session_date, :s symbol FROM dual) x "
+            "ON (c.session_date = x.session_date AND c.symbol = x.symbol) "
+            "WHEN MATCHED THEN UPDATE SET c.payload = :j "
+            "WHEN NOT MATCHED THEN INSERT (session_date, symbol, payload) "
+            "VALUES (:d, :s, :j)",
+            d=session_date, s=symbol, j=json.dumps(bars),
+        )
+    conn.commit()
+
+
+def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str, Any]] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT payload FROM index_cache WHERE session_date = :d AND symbol = :s",
+            d=session_date, s=symbol,
+        )
+        row = cur.fetchone()
+    if row is None:
+        return None
+    payload = row[0].read() if hasattr(row[0], "read") else row[0]
+    return json.loads(payload)
+
+
+def put_config(conn: Any, key: str, value: Any) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "MERGE INTO config c USING (SELECT :k config_key FROM dual) x "
+            "ON (c.config_key = x.config_key) "
+            "WHEN MATCHED THEN UPDATE SET c.value = :v "
+            "WHEN NOT MATCHED THEN INSERT (config_key, value) VALUES (:k, :v)",
+            k=key, v=json.dumps(value),
+        )
+    conn.commit()
+
+
+def load_config(conn: Any, key: str) -> Any | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT value FROM config WHERE config_key = :k", k=key)
+        row = cur.fetchone()
+    if row is None:
+        return None
+    value = row[0].read() if hasattr(row[0], "read") else row[0]
+    return json.loads(value)

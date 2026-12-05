@@ -1,0 +1,80 @@
+"""Offline tests for the Oracle persistence wrapper (KAN-191/192)."""
+
+import json
+import unittest
+
+from fno import oracle
+
+
+class FakeCursor:
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = []
+
+    def execute(self, sql, **params):
+        self.calls.append((sql, params))
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def __iter__(self):
+        return iter(self.rows)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FakeConn:
+    def __init__(self, rows=()):
+        self.rows = list(rows)
+        self.cursors = []
+        self.commits = 0
+
+    def cursor(self):
+        cur = FakeCursor(self.rows)
+        self.cursors.append(cur)
+        return cur
+
+    def commit(self):
+        self.commits += 1
+
+
+class TestOracleWrapper(unittest.TestCase):
+    def test_book_rows_are_appended_never_updated(self):
+        conn = FakeConn()
+        row = {"date": "2024-01-01", "provenance": "system", "suggestion": "NO_TRADE",
+               "action": "NONE", "net_pnl_inr": None}
+        oracle.append_book_row(conn, row)
+        sql = conn.cursors[0].calls[0][0]
+        self.assertIn("INSERT INTO book_rows", sql)
+        self.assertNotIn("UPDATE", sql)
+        self.assertEqual(conn.commits, 1)
+
+    def test_load_book_decodes_clobs_and_strings(self):
+        row = {"date": "2024-01-01"}
+        self.assertEqual(oracle.load_book(FakeConn([(json.dumps(row),)])), [row])
+
+    def test_manifest_is_idempotent_per_feed_and_date(self):
+        conn = FakeConn()
+        oracle.upsert_manifest(conn, "fo", {"date": "2024-01-01", "status": "ok"})
+        sql = conn.cursors[0].calls[0][0]
+        self.assertIn("MERGE INTO manifest", sql)
+        self.assertIn("feed", sql)
+        self.assertEqual(conn.commits, 1)
+
+    def test_config_and_index_cache_round_trip(self):
+        conn = FakeConn([(json.dumps([{"close": 1.0}]),)])
+        self.assertEqual(oracle.load_index_cache(conn, "2024-01-01", "NIFTY"),
+                         [{"close": 1.0}])
+        conn = FakeConn([(json.dumps(42),)])
+        self.assertEqual(oracle.load_config(conn, "target"), 42)
+
+    def test_missing_config_returns_none(self):
+        self.assertIsNone(oracle.load_config(FakeConn(), "missing"))
+
+
+if __name__ == "__main__":
+    unittest.main()

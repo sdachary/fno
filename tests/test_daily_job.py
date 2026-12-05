@@ -21,6 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import daily_job
 from daily_job import UNDECIDED, no_trade_card, row_verdict
 from fno import panel
+from fno.panel import divergence_panel, ledger_card, model_comparison
 from fno.books import validate_book
 from fno import contract
 
@@ -57,9 +58,22 @@ class UndecidedIsNotANoTrade(unittest.TestCase):
         self.assertEqual(card["state"], "no_trade")
 
     def test_an_empty_book_has_no_expectancy(self):
-        """A book with nothing closed has no expectancy."""
-        # This test would need a full page render, skipping for now
-        pass
+        """The ledger gate must not invent an expectancy for zero closed trades."""
+        from fno.books import system_metrics
+        metrics = system_metrics([])
+        self.assertIsNone(metrics["net_expectancy"])
+        self.assertEqual(metrics["closed_trades"], 0)
+        # A page built from an empty book must render a dash, not a number.
+        page = {
+            "panel": divergence_panel([], max_added_rate_pct=5.0),
+            "contract": {"state": "no_trade", "reason": "rsi_max"},
+            "ledger": ledger_card([]),
+            "model": model_comparison(None),
+        }
+        with tempfile.TemporaryDirectory() as d:
+            target = pathlib.Path(d) / "index.html"
+            panel.write_page(page, target)
+            self.assertNotIn("INR nan", target.read_text())
 
 
 class BookRowsStayValid(unittest.TestCase):

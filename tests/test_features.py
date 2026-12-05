@@ -424,6 +424,13 @@ class TestShippedConditions(unittest.TestCase):
             self.assertIn(key, gates.SUPPORTED_GATES, f"{key} is not implemented")
             self.assertNotEqual(value, None)
 
+    def test_shipped_flux_config_fails_closed_instead_of_passing(self):
+        # The shipped config has no executable gates (only visual flux keys).
+        # It must refuse a trade with a named reason, not silently pass.
+        with self.assertRaises(gates.NoTrade) as ctx:
+            gates.evaluate_or_raise(PASSING, self._load())
+        self.assertTrue(ctx.exception.reason.startswith("unconfigured:"), ctx.exception)
+
     def test_required_features_exist_in_the_computed_set(self):
         conditions = self._load()
         computed = set(features.compute(bars(RISING)))

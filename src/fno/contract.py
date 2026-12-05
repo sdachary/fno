@@ -38,6 +38,7 @@ from __future__ import annotations
 from typing import Any
 
 from .ledger import settle
+from . import util
 
 # The target is the owner's rupee ambition (INR 450 gross, ~INR 400 net). It is
 # in rupees because the plan is denominated in rupees, not in percent.
@@ -83,10 +84,10 @@ def select_contract(
     _check_pct("stop_pct", stop_pct)
     if not isinstance(min_dte, int) or not isinstance(max_dte, int) or min_dte < 0 or max_dte < min_dte:
         raise ValueError("dte bounds must be integers with 0 <= min_dte <= max_dte")
-    if risk_inr <= 0:
-        raise ValueError("risk_inr must be positive")
-    if min_volume < 0:
-        raise ValueError("min_volume must be >= 0")
+    if not util.finite_gt(risk_inr, 0):
+        raise ValueError("risk_inr must be a finite positive number")
+    if not util.finite_ge(min_volume, 0):
+        raise ValueError("min_volume must be a finite number >= 0")
 
     scored = []
     rejected = {
@@ -186,5 +187,5 @@ def max_affordable_premium(risk_inr: float, lot: int, slippage: float = 0.0) -> 
 
 
 def _check_pct(name: str, value: float) -> None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1:
-        raise ValueError(f"{name} must be a number in (0, 1)")
+    if not util.finite_gt(value, 0) or not util.finite_lt(value, 1):
+        raise ValueError(f"{name} must be a finite number in (0, 1)")

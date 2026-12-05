@@ -19,6 +19,7 @@ constituent data; it is the honest thing this archive can answer.
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any, Iterable
 
 # A warm-up period long enough for every window below to be defined, and short
@@ -202,6 +203,8 @@ def put_call_ratio(rows: list[dict[str, Any]]) -> float | None:
             oi = float(row["open_int"])
         except (KeyError, TypeError, ValueError):
             continue
+        if not isfinite(oi):
+            continue
         if str(row.get("right", "")).upper() == "CE":
             call_oi += oi
         elif str(row.get("right", "")).upper() == "PE":
@@ -225,6 +228,8 @@ def oi_change(rows: list[dict[str, Any]]) -> float | None:
         try:
             change = float(row.get("chg_in_oi", 0) or 0)
         except (TypeError, ValueError):
+            continue
+        if not isfinite(change):
             continue
         right = str(row.get("right", "")).upper()
         if right not in ("CE", "PE"):

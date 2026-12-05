@@ -30,12 +30,13 @@ def variants(parameters: dict[str, Any], factors: tuple[float, ...] = FACTORS) -
     """
     if not isinstance(parameters, dict):
         raise ValueError("unconfigured: parameters")
+    from fno.util import finite, finite_eq, finite_gt
     for factor in factors:
-        if isinstance(factor, bool) or not isinstance(factor, (int, float)) or factor <= 0 or factor == 1:
+        if not finite_gt(factor, 0) or finite_eq(factor, 1):
             raise ValueError("unconfigured: factor")
     out: dict[str, dict[str, Any]] = {}
     for key, value in parameters.items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        if not finite(value):
             continue
         for factor in factors:
             changed = dict(parameters)

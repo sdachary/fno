@@ -312,12 +312,12 @@ class FluxAnimation {
             return;
         }
 
-        this.update(dt);
+        this.update(dt, now);
         this.draw();
         requestAnimationFrame(() => this.animate());
     }
 
-    update(dt) {
+    update(dt, now) {
         const flowSpeed = (this.config.flowSpeed || 1.0) * 50; // px/sec
         const momentumForce = this.momentum * flowSpeed;
 

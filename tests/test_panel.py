@@ -194,6 +194,19 @@ class TestFailClosed(unittest.TestCase):
             self.assertFalse(target.exists())
 
 
+class TestFluxAnimation(unittest.TestCase):
+    def test_update_receives_now_from_animate(self):
+        from fno.panel import ledger_card, model_comparison, render_flux_page
+        html = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": {}, "ledger": ledger_card([]), "model": model_comparison(None)},
+            {"days": []},
+            {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertIn("update(dt, now)", html)
+        self.assertIn("this.update(dt, now)", html)
+
+
 class TestContractCardFigures(unittest.TestCase):
     def test_engine_values_are_displayed_not_recomputed(self):
         chosen = {

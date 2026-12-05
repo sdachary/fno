@@ -594,8 +594,8 @@ def _signals_body(signals_json: dict[str, Any]) -> str:
             contract_html = f"""
             <div class="contract-summary">
                 <div class="pair"><dt>Expiry</dt><dd>{html.escape(contract['expiry'])}</dd></div>
-                <div class="pair"><dt>Strike</dt><dd>{contract['strike']} {contract['type']}</dd></div>
-                <div class="pair"><dt>Entry</dt><dd>{_premium(contract['entry'])} x {contract['lots']} lots</dd></div>
+                <div class="pair"><dt>Strike</dt><dd>{html.escape(str(contract['strike']))} {html.escape(str(contract['type']))}</dd></div>
+                <div class="pair"><dt>Entry</dt><dd>{_premium(contract['entry'])} x {html.escape(str(contract['lots']))} lots</dd></div>
                 <div class="pair"><dt>Stop</dt><dd>{_premium(contract['stop'])}</dd></div>
                 <div class="pair"><dt>Target</dt><dd>{_premium(contract['target'])}</dd></div>
                 <div class="pair"><dt>Max Loss</dt><dd>{_rupees(contract['max_loss_inr'])}</dd></div>
@@ -938,10 +938,24 @@ def _panel_body(panel: dict[str, Any]) -> str:
   </section>"""
 
 
+def _json_for_script(value: Any) -> str:
+    """JSON that cannot close the surrounding <script> or break its parser."""
+    return (
+        json.dumps(value)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy: dict[str, Any]) -> str:
     """Render the full market status page with flux animation."""
     config = page.get("flux_config", {})
-    config_json = json.dumps(config)
+    # Single-quoted HTML attribute: escape quotes and angle brackets so a
+    # config value cannot break out of the attribute.
+    config_json = html.escape(json.dumps(config), quote=True)
 
     # Flux canvas
     flux_html = FLUX_CANVAS_HTML.format(config_json=config_json)
@@ -1025,7 +1039,7 @@ if (urlParams.has('slippage')) {{
 }}
 
 // Update flux from signals.json
-const signals = {json.dumps(signals_json)};
+const signals = {_json_for_script(signals_json)};
 const day = signals.days?.[0];
 if (day && day.updates) {{
     // Use check slot (12:00) for live momentum, or plan slot (09:00)

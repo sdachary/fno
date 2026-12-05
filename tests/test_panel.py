@@ -4,7 +4,10 @@ import unittest
 from pathlib import Path
 
 from fno.books import divergence_summary
-from fno.panel import contract_card, divergence_panel, render_panel_html, write_panel
+from fno.panel import (
+    contract_card, divergence_panel, ledger_card, model_comparison,
+    render_panel_html, write_panel,
+)
 
 CAP = 10.0
 
@@ -192,6 +195,27 @@ class TestFailClosed(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write_panel(bad, target, CAP)
             self.assertFalse(target.exists())
+
+
+class TestEscaping(unittest.TestCase):
+    def test_dynamic_values_cannot_break_out_of_html_or_script(self):
+        from fno.panel import contract_card, render_flux_page
+        evil = "</script><script>alert(1)</script>"
+        signals = {"days": [{"date": "2024-01-01", "updates": [{"label": evil}]}]}
+        chosen = {
+            "expiry": "2024-07-11", "strike": evil, "right": "CE",
+            "entry_fill": 31.5, "stop_premium": 28.3, "target_premium": 39.5,
+            "lot": 25, "stop_loss_inr": 56.17, "required_move_pct": 30.19,
+            "net_target_inr": 175.0, "cost_inr": 49.0, "max_loss_inr": 836.58,
+        }
+        card = contract_card(chosen)["selection"]
+        html_out = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": card, "ledger": ledger_card([]), "model": model_comparison(None)},
+            signals, {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertNotIn("</script><script>alert(1)</script>", html_out)
+        self.assertIn("\\u003c/script\\u003e", html_out)
 
 
 class TestFluxAnimation(unittest.TestCase):

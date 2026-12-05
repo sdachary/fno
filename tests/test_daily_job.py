@@ -140,13 +140,30 @@ class ShippedPathActuallyRuns(unittest.TestCase):
                  "volume": 1000.0} for i in range(60)]
         chain = [{"expiry": "2024-01-08", "dte": 7, "strike": 15000.0,
                   "bid": 100.0, "ask": 100.0, "volume": 1000}]
+        rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
+                 "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
         with patch.object(daily_job.nse, "read_index_bars", return_value=bars), \
-             patch.object(daily_job, "fo_chain", return_value=chain):
+             patch.object(daily_job, "fo_rows", return_value=rows):
             policy = {"capital": {"paper_capital_inr": 100000.0},
                       "risk": {"max_risk_per_trade_pct": 0.85}}
             outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x"}, policy)
         self.assertEqual(outcome["refused"], "unconfigured:dte")
         self.assertEqual(outcome["book"][0]["gate_code"], "unconfigured:dte")
+
+    def test_decide_uses_the_shared_session_builder(self):
+        bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
+                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
+                 "volume": 1000.0} for i in range(60)]
+        rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
+                 "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
+        policy = {"capital": {"paper_capital_inr": 100000.0},
+                  "risk": {"max_risk_per_trade_pct": 0.85}}
+        with patch.object(daily_job.nse, "read_index_bars", return_value=bars), \
+             patch.object(daily_job, "fo_rows", return_value=rows), \
+             patch.object(daily_job, "build_session", wraps=daily_job.build_session) as call:
+            daily_job.decide(date(2024, 1, 1),
+                             {"config_version": "x", "dte_min": 3, "dte_max": 21}, policy)
+        self.assertTrue(call.called)
 
     def test_the_job_appends_to_the_book_instead_of_rewriting_it(self):
         with tempfile.TemporaryDirectory() as d:

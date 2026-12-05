@@ -40,6 +40,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
 from fno import books, contract, features, gates, guardrails, ledger, nse  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
+from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
     contract_card,
     divergence_panel,
@@ -104,8 +105,8 @@ def load_toml(path: pathlib.Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
-def fo_chain(day: date) -> list[dict[str, Any]] | None:
-    """The day's NIFTY call chain, or None when the feed has none for that day.
+def fo_rows(day: date) -> list[dict[str, str]] | None:
+    """The day's raw bhavcopy rows, or None when the feed has none for that day.
 
     Found by globbing rather than by rebuilding the filename, so a differently
     cased archive file is still found instead of being reported as a missing feed.
@@ -113,10 +114,21 @@ def fo_chain(day: date) -> list[dict[str, Any]] | None:
     for path in sorted(FO_DEST.glob(f"fo*{day.year}bhav.csv.zip")):
         if nse._fo_stamp_to_date(path.name) == day:
             try:
-                return nifty_call_candidates(nse.read_fo_rows(path), day)
+                return nse.read_fo_rows(path)
             except (KeyError, IndexError, ValueError):
                 return None
     return None
+
+
+def fo_chain(day: date) -> list[dict[str, Any]] | None:
+    """The day's NIFTY call chain, or None when the feed has none for that day."""
+    rows = fo_rows(day)
+    return nifty_call_candidates(rows, day) if rows is not None else None
+
+
+def index_changes_for(day: date) -> list[float] | None:
+    """Cross-index daily changes for breadth, or None when the feed has none."""
+    return nse.read_index_changes(INDEX_DEST, day)
 
 
 def lot_size(symbol: str, day: date) -> int:
@@ -162,8 +174,8 @@ def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dic
             "card": no_trade_card("insufficient_history"),
         }
 
-    chain = fo_chain(day)
-    if chain is None:
+    rows = fo_rows(day)
+    if rows is None:
         # Named precisely: this is a missing feed, not a gate refusal and not a
         # failed download, and the two need different fixes.
         code = (
@@ -181,12 +193,15 @@ def decide(day: date, conditions: dict[str, Any], policy: dict[str, Any]) -> dic
             "book": [row],
             "card": no_trade_card("unconfigured:dte"),
         }
-    chain = [c for c in chain if dte_min <= c["dte"] <= dte_max]
 
-    # Every feature in `features` is an exponential or Wilder smoothing, so the
-    # window grows from the start of the archive rather than sliding: a fixed
-    # length would change the indicator's own parameters with the window's start.
-    computed = features.compute(bars, day=day, expiry=date.fromisoformat(chain[0]["expiry"]))
+    # One read of the chain and features for both engines. The backtest uses
+    # the same builder, so the gate sees identical readings on the same day.
+    built = build_session(
+        day, index_bars=bars, rows=rows, conditions=conditions,
+        index_changes=index_changes_for(day),
+    )
+    computed = built["features"]
+    chain = built["chain"]
     try:
         gates.evaluate_or_raise(computed, conditions)
     except gates.NoTrade as refusal:

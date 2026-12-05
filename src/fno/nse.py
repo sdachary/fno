@@ -132,6 +132,25 @@ def read_index_bars(dest: Path) -> list[dict[str, Any]]:
     return [{"date": day.isoformat(), **bars} for day, bars in sorted(seen.items())]
 
 
+def read_index_changes(dest: Path, day: date) -> list[float] | None:
+    """Published daily change (%) for every index in one session file.
+
+    Breadth needs changes across the index universe, not a single close series.
+    Returns None when the file is absent so a missing oracle fails closed.
+    """
+    path = dest / f"ind_close_all_{day.day:02d}{day.month:02d}{day.year:04d}.csv"
+    if not path.exists():
+        return None
+    changes: list[float] = []
+    with path.open(encoding="utf-8-sig") as handle:
+        for row in csv.DictReader(handle):
+            try:
+                changes.append(float(row["Change(%)"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+    return changes or None
+
+
 def daterange(start: date, end: date) -> Iterator[date]:
     """Yield every calendar date from `start` to `end` inclusive."""
     if end < start:

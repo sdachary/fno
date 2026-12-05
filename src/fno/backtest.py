@@ -37,6 +37,7 @@ from typing import Any
 
 from . import features, gates, nse
 from .contract import NoViableContract, select_contract
+from .session import build_session
 from .ledger import settle_on
 
 # The frozen split. Declared here, before any result was computed, because a
@@ -318,26 +319,16 @@ def run_backtest(
                 open_position = None
             continue
 
-        chain = nifty_call_candidates(session["rows"], day)
-        # DTE belongs to a contract, not to the index, so `compute` can only
-        # report it when handed an expiry. The gate needs one value, so the
-        # chain's nearest expiry is used; the selector independently re-checks
-        # the range per contract, which is the check that binds.
-        #
-        # Nearest *within* the configured window, not nearest overall. Taking the
-        # absolute minimum lets a 0-DTE expiry drag the reported DTE under
-        # `dte_min` and refuse the whole session on an expiry day, even though
-        # the same chain holds a valid 3-21 DTE contract that passes the very
-        # filter doing the refusing.
-        window = _expiry_window(conditions)
-        in_window = [c["dte"] for c in chain if _within(c["dte"], window)]
-        nearest = min(in_window, default=None)
-        computed = features.compute(
-            session["index"],
-            option_rows=fo_feature_rows(session["rows"]),
-            day=day,
-            expiry=day + timedelta(days=nearest) if nearest is not None else None,
+        # One read of the chain and features for both engines. The rationale for
+        # the nearest in-window DTE lives in fno.session now.
+        built = build_session(
+            day,
+            index_bars=session["index"],
+            rows=session["rows"],
+            next_rows=session.get("next_rows"),
+            conditions=conditions,
         )
+        chain, computed, nearest = built["chain"], built["features"], built["nearest_dte"]
 
         try:
             if not bypass_gate:

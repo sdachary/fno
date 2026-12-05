@@ -217,6 +217,22 @@ class ShippedPathActuallyRuns(unittest.TestCase):
             self.assertEqual(signals["days"][0]["date"], "2024-01-02")
             self.assertTrue((root / "index.html").exists())
 
+    def test_empty_nse_archive_falls_back_to_yahoo(self):
+        bars = [{"date": (date(2024, 1, 1) - timedelta(days=i)).isoformat(),
+                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
+                 "volume": 1000.0} for i in range(60)]
+        with tempfile.TemporaryDirectory() as d:
+            rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
+                     "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
+            with patch.object(daily_job.nse, "read_index_bars", return_value=[]), \
+                 patch.object(daily_job, "yahoo_index_bars", return_value=bars) as yahoo, \
+                 patch.object(daily_job, "build_session") as built, \
+                 patch.object(daily_job, "lot_size", return_value=25), \
+                 patch.object(daily_job, "fo_rows", return_value=rows):
+                daily_job.run(date(2024, 1, 2), pathlib.Path(d))
+            yahoo.assert_called_once()
+            self.assertTrue(built.called)
+
     def test_oracle_mode_reads_and_writes_state_only_through_oracle(self):
         import json
         bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),

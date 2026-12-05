@@ -33,7 +33,7 @@ import argparse
 import json
 import pathlib
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
@@ -124,6 +124,26 @@ def fo_chain(day: date) -> list[dict[str, Any]] | None:
     """The day's NIFTY call chain, or None when the feed has none for that day."""
     rows = fo_rows(day)
     return nifty_call_candidates(rows, day) if rows is not None else None
+
+
+def yahoo_index_bars(day: date, lookback: int = 90) -> list[dict[str, Any]]:
+    """Research-only fallback when the NSE index feed has no local rows.
+
+    Yahoo is unofficial and may rate-limit, so it is never the primary source:
+    the daily job reaches it only when the authoritative archive is empty.
+    """
+    import asyncio
+    from fno.datasources.yahoo import YahooIndexSource
+
+    candles = asyncio.run(
+        YahooIndexSource().get_index_candles(
+            "NIFTY", day - timedelta(days=lookback), day, "1d"
+        )
+    )
+    return [{
+        "date": c.timestamp.date().isoformat(), "open": c.open, "high": c.high,
+        "low": c.low, "close": c.close, "volume": c.volume,
+    } for c in candles]
 
 
 def index_changes_for(day: date) -> list[float] | None:
@@ -388,6 +408,10 @@ def run(day: date, out: pathlib.Path, conn: Any | None = None) -> int:
         return 1
 
     bars = oracle.load_index_cache(conn, "archive", "NIFTY") if conn is not None else None
+    if conn is None and not bars:
+        bars = yahoo_index_bars(day)
+        if bars:
+            print("WARNING: NSE index archive empty; using Yahoo fallback", file=sys.stderr)
     if conn is not None and not bars:
         # Stateless mode must not quietly fall back to files on the runner.
         print("NOTHING TO PUBLISH: no index cache in Oracle", file=sys.stderr)

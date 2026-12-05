@@ -23,6 +23,22 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("--oracle", workflow)
         self.assertIn("oracledb", workflow)
 
+    def test_committed_fixture_keeps_ci_backtest_tests_running(self):
+        import pickle
+        root = pathlib.Path(__file__).resolve().parents[1]
+        fixture = root / "tests/fixtures/backtest_sessions.pkl"
+        self.assertTrue(fixture.exists())
+        with fixture.open("rb") as f:
+            data = pickle.load(f)
+        self.assertGreaterEqual(len(data["bars"]), 260)
+        self.assertTrue(data["sessions"])
+
+    def test_ci_fails_on_excessive_skips(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/fno.yml").read_text()
+        self.assertIn("skipped=", workflow)
+        self.assertIn("exit 1", workflow)
+
     def test_ci_python_matches_project_floor(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()

@@ -113,11 +113,18 @@ def build(dest: pathlib.Path, symbol: str = "NIFTY") -> dict[str, Any]:
 
 
 def load(path: pathlib.Path = CACHE) -> dict[str, Any]:
-    if not path.exists():
-        raise FileNotFoundError(
-            f"{path} not built; run: python scripts/build_backtest_cache.py --rebuild"
-        )
-    with path.open("rb") as handle:
+    source = pathlib.Path(path)
+    if not source.exists():
+        # CI has no gitignored archive; the committed fixture keeps the
+        # backtest tests meaningful instead of skipping them silently.
+        fixture = pathlib.Path(__file__).resolve().parents[1] / "tests/fixtures/backtest_sessions.pkl"
+        if fixture.exists():
+            source = fixture
+        else:
+            raise FileNotFoundError(
+                f"{source} not built; run: python scripts/build_backtest_cache.py --rebuild"
+            )
+    with source.open("rb") as handle:
         return pickle.load(handle)
 
 

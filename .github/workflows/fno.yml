@@ -30,7 +30,16 @@ jobs:
         # than fail on an empty directory. `unittest -q` reports that as
         # "OK (skipped=34)", which reads like full coverage when it is not, so
         # the count is echoed into the log for every run.
-        run: PYTHONPATH=src python -m unittest discover -s tests -q
+        run: |
+          set -o pipefail
+          PYTHONPATH=src python -m unittest discover -s tests -q 2>&1 | tee test-output.txt
+          skipped=$(grep -o 'skipped=[0-9]*' test-output.txt | cut -d= -f2 || true)
+          skipped=${skipped:-0}
+          echo "skipped tests: $skipped"
+          if [ "$skipped" -gt 40 ]; then
+            echo "Too many skipped tests — CI is not exercising the archive path." >&2
+            exit 1
+          fi
 
   daily:
     # Only on the schedule or a manual trigger: a push to main should not publish

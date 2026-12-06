@@ -49,8 +49,22 @@ class FakeConn:
         self.cursors.append(cur)
         return cur
 
+    def createlob(self, lob_type):
+        return FakeLob()
+
     def commit(self):
         self.commits += 1
+
+
+class FakeLob:
+    def __init__(self):
+        self.chunks = []
+
+    def write(self, chunk, offset):
+        self.chunks.append(chunk)
+
+    def free(self):
+        pass
 
 
 class TestOracleWrapper(unittest.TestCase):
@@ -109,6 +123,13 @@ class TestOracleWrapper(unittest.TestCase):
                 ["cwallet.sso", "tnsnames.ora"],
             )
         self.assertNotIn("wallet_password", captured)
+
+    def test_index_cache_writes_large_payload_as_one_clob(self):
+        conn = FakeConn()
+        oracle.put_index_cache(conn, "archive", "NIFTY", [{"close": i} for i in range(5000)])
+        payload = "".join(conn.cursors[0].calls[-1][1]["j"].chunks)
+        self.assertTrue(payload.startswith('[{"close": 0}'))
+        self.assertTrue(payload.endswith("}]"))
 
     def test_missing_config_returns_none(self):
         self.assertIsNone(oracle.load_config(FakeConn(), "missing"))

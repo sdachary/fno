@@ -113,22 +113,23 @@ def put_index_cache(conn: Any, session_date: str, symbol: str,
     which looks like an empty/invalid cache on the next read. `EMPTY_CLOB()`
     plus chunked `write()` is the reliable path for a multi-hundred-KB payload.
     """
+    import oracledb
     payload = json.dumps(bars)
+    lob = conn.createlob(oracledb.DB_TYPE_CLOB)
+    for offset in range(0, len(payload), 32000):
+        lob.write(payload[offset:offset + 32000], offset + 1)
     with conn.cursor() as cur:
         cur.execute(
-            "DELETE FROM index_cache WHERE session_date = :d AND symbol = :s",
-            d=session_date, s=symbol,
+            "MERGE INTO index_cache c USING "
+            "(SELECT :d session_date, :s symbol FROM dual) x "
+            "ON (c.session_date = x.session_date AND c.symbol = x.symbol) "
+            "WHEN MATCHED THEN UPDATE SET c.payload = :j "
+            "WHEN NOT MATCHED THEN INSERT (session_date, symbol, payload) "
+            "VALUES (:d, :s, :j)",
+            d=session_date, s=symbol, j=lob,
         )
-        cur.setinputsizes(lob=_clob_type())
-        cur.execute(
-            "INSERT INTO index_cache (session_date, symbol, payload) "
-            "VALUES (:d, :s, EMPTY_CLOB()) RETURNING payload INTO :lob",
-            d=session_date, s=symbol,
-        )
-        lob = cur.fetchone()[0]
-        for offset in range(0, len(payload), 32000):
-            lob.write(payload[offset:offset + 32000], offset + 1)
     conn.commit()
+    lob.free()
 
 
 def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str, Any]] | None:

@@ -185,7 +185,7 @@ streak failed the run for bad luck. The shipped set:
 
 | Limit | Value | Rupees | Absorbs |
 |---|---|---|---|
-| Risk per trade | 0.8% | 800 | one trade. Binds the **maximum loss** (premium + round trip), not the ticket cost — see the premium cap above. |
+| Risk per trade | 0.85% | 850 | one trade. Binds the **maximum loss** (premium + round trip), not the ticket cost — see the premium cap above. |
 | Daily loss stop | 2.55% | 2,550 | 3 losing trades |
 | Paper drawdown | 10% | 10,000 | 12 losing trades |
 | Total loss cap | INR 30,000 | 30,000 | kill switch, above the drawdown limit |
@@ -329,7 +329,7 @@ absorbed, and new conditions are always tested on later data.
 
 - **This repository cannot approve or execute live trading; any future live
   system would require a separate reviewed change after go/no-go.**
-- No live rupee cap is set; the owner must still supply and approve one.
+- The default live total-loss cap is INR 30,000 (owner-approved 2026-09-26). It is a kill switch only; live trading and order placement remain disabled, and any live system needs a separate reviewed change.
 - Live execution does not exist in this codebase.
 - Even a policy that looks fully enabled with a positive cap must still fail
   because this repository is paper-only.

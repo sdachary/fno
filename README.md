@@ -12,8 +12,8 @@ No secrets are stored in this repository. All configuration lives in
 `config/policy.toml` and is machine-readable.
 
 This repository cannot approve or execute live trading; any future live system
-would require a separate reviewed change after go/no-go. No live rupee cap is
-set. Live flags (`live_trading`, `order_placement`) are disabled and must never
+would require a separate reviewed change after go/no-go. The default live
+total-loss cap is INR 30,000 (owner-approved); it never enables trading. Live flags (`live_trading`, `order_placement`) are disabled and must never
 be enabled in this codebase.
 
 ## Policy summary (guardrails)
@@ -24,13 +24,13 @@ be enabled in this codebase.
 - **Minimum paper evidence:** 50 trading days and 30 closed trades.
 - **Net expectancy:** strictly greater than INR 0 after all costs.
 - **Maximum paper drawdown:** 10 percent of paper capital.
-- **Maximum risk per trade:** 0.5 percent; daily loss stop: 2 percent.
+- **Maximum risk per trade:** 0.85 percent; daily loss stop: 2.55 percent.
 - **Scheduled-run reliability:** missed/failed runs below 2 percent, zero rule violations.
 - **Market regimes:** results must hold in up, down, and sideways regimes.
 - **Model baseline:** any model must beat the rules-only baseline after costs;
   otherwise the rules-only strategy remains the candidate.
-- **Live cap:** no default live total-loss rupee cap. A missing
-  owner-approved cap makes any live approval fail closed.
+- **Live cap:** INR 30,000 default total-loss kill switch; a missing or
+  missing-cap approval still makes any live approval fail closed.
 
 ## Two books: suggested versus taken
 

@@ -9,14 +9,14 @@ Private, two-person research project (owner: Deepak, plus one friend). It produc
 suggestions for **long Nifty (weekly expiry) and Bank Nifty (monthly expiry) options**, shown on a private
 web page with two updates a day (placeholders: 09:00 plan, 12:00 check, IST). R&D runs for roughly 3-4 months
 with **no real money**, then a go/no-go decided by gates written in advance. Hypothetical capital is
-₹20,000. The owner's "₹250/day" is an aspiration, not a gate. This is research, not investment advice.
+₹1,00,000. The owner's "₹250/day" is an aspiration, not a gate. This is research, not investment advice.
 
 ## 2. Hard rules
 
 1. **Paper trading only.** Write no code that places, modifies or cancels real orders. No broker order endpoints, no
    "execute" flag, no live-order stubs. Live trading needs a new, explicit instruction from the owner in a new file.
 2. **Fail closed.** Missing data, missing config, or a null threshold means `NO_TRADE` with a reason.
-3. **Do not invent trading parameters.** Thresholds go in `config/*.yaml` as `null` with `# TODO(owner)`.
+3. **Do not invent trading parameters.** Thresholds go in `config/*.toml` as omitted/empty keys with `# TODO(owner)`.
    A rule whose value is null is "unconfigured": the gate returns `NO_TRADE` with reason `unconfigured: <rule>`.
 4. **Secrets** come from environment variables only. Never commit `.env`; never log tokens.
 5. **One code path** for backtest and live: same feature, gate, sizing and cost functions.
@@ -29,7 +29,7 @@ with **no real money**, then a go/no-go decided by gates written in advance. Hyp
 
 ## 3. Intended architecture (decided; verify against the code)
 
-- **Runner:** GitHub Actions only (private repo, free minutes, no payment method). Container via `Containerfile`.
+- **Runner:** GitHub Actions with stateless Oracle-backed state (book/manifests/index cache in Oracle ATP); no persistent runner state. Access via Cloudflare Pages behind Cloudflare Access.
   The scheduled workflow stays **disabled** (`schedule:` commented out) until the owner enables it.
 - **Data:** NSE bhavcopy for end-of-day history (free, formats change; cache raw files, never overwrite them).
   Fyers API for intraday candles and the live option chain (account not yet verified; keep it a stub behind the interface).
@@ -37,7 +37,7 @@ with **no real money**, then a go/no-go decided by gates written in advance. Hyp
 - **Interface:** `DataSource` in `src/datasources/base.py`. Backtest and live use the same interface.
 - **Decision pipeline, in this order:**
   1. Features (trend, RSI, MACD, ATR%, volume ratio, breadth, OI/PCR, IV level, days to expiry).
-  2. **Condition gate** from `config/conditions.yaml`. Default outcome is `NO_TRADE`.
+  2. **Condition gate** from `config/conditions.toml`. Default outcome is `NO_TRADE`.
   3. **Underlying view** (bullish / neutral / bearish) from the champion rules; models run as challengers.
   4. **Edge test:** expected favourable move in premium terms must exceed round-trip costs times a configured multiple, else `NO_TRADE`.
   5. **Contract selector** (deterministic; models never pick strikes): expiry, strike, entry, stop, target, time stop.
@@ -47,7 +47,7 @@ with **no real money**, then a go/no-go decided by gates written in advance. Hyp
   - Champion: rules + gate. Baseline: gradient boosting or logistic regression (trained offline, artifact loaded on CPU).
   - Challengers in **shadow mode** (logged, never change the signal): Laya (ONNX on CPU) and Jev (hosted API via a gateway;
     key from env; skip cleanly if unset). Nex-N2.5-mini is **not** a decision model (35B agentic model); at most an optional explainer later.
-  - Promotion rule (numbers set by the owner in `config/gates.yaml`): a challenger replaces or filters the champion only if it beats it
+  - Promotion rule (numbers set by the owner in `config/policy.toml`): a challenger replaces or filters the champion only if it beats it
     on calibration (Brier score) and on net paper P&L after costs over the forward period.
 - **Paper fills:** buy at ask plus slippage, sell at bid minus slippage, all charges, correct lot size for the date.
 - **Output:** `signals.json` (schema in section 7) plus the paper ledger, published to a private static page
@@ -119,7 +119,7 @@ Report net expectancy, hit rate, max drawdown and worst losing streak. The live 
 *Done when* tests cover "no contract fits the risk budget", expiry-day rules and every BLOCK reason.
 
 **T8. Models.** The `DecisionModel` interface, JSONL call logging, a baseline model trained offline with its artifact loaded on CPU,
-and shadow-mode adapters for Laya (ONNX) and Jev (HTTP, key from env). No keys means a skipped adapter, not an error.
+and a local Ollama adapter (`POST /v1/systemone`, models nimble/tev1). Laya (MLX) and hosted Jev are retired; no keys means a skipped adapter, not an error.
 *Done when* a run with no keys still completes and logs the champion and the baseline.
 
 **T9. Outputs and page.** Write `signals.json` (section 7) and the append-only paper ledger. Build `site/index.html` reading `signals.json`:

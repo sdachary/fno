@@ -11,14 +11,14 @@
 | Decision | Detail |
 |----------|--------|
 | **Starter page** | Market status with flux animation (money flow, market momentum visualization) |
-| **Fyers** | **REMOVE** — use NSE MCPs only, zero local dependencies, Cloudflare Pages deployment |
+| **Fyers** | Removed from the decision path; `docs/FYERS-FACTS.md` remains the measured reference. 552 post-cutoff sessions need a data source (Yahoo fallback for index closes is wired). |
 | **Personal entry conditions** | Not understood — pivot to visual/flux-based market status instead of rule-based gates |
 | **Yahoo Index Source** | **IMPLEMENT** — cross-check source for Nifty/Bank Nifty |
 | **LogisticBaseline training** | Free tier AI APIs or Oracle Flex VM (later) |
-| **Ollama/Jev** | Not available — remove from codebase |
+| **Ollama/Jev** | Laya (MLX) and hosted Jev retired; local Ollama `/v1/systemone` (nimble/tev1) is the planned model path. |
 | **Paper capital** | INR 1,00,000 default, **configurable at runtime** (may increase) |
 | **Total loss cap** | INR 30,000 default, **scales with capital** (30% of capital) |
-| **Deployment** | Cloudflare Pages (user has account, will integrate GitHub repo) — **no GitHub Actions deploy needed** |
+| **Deployment** | Cloudflare Pages `fno-signals` behind Cloudflare Access; GitHub Actions runs the stateless Oracle-backed daily job and deploys the page. |
 | **GitLab option** | May move repo to GitLab |
 
 ---
@@ -33,7 +33,7 @@
 - `config/conditions.toml` starter defaults — pivot to visual flux approach
 - `Containerfile` — not needed (Cloudflare Pages serves static)
 - `run-local.sh` — not needed (Cloudflare Pages serves static)
-- GitHub Actions workflow — Cloudflare Pages handles deploy
+- `.github/workflows/fno.yml` — runs tests and the stateless Oracle-backed daily job, then deploys to Cloudflare Pages
 
 ### Added/Changed
 - **DataSource interface** (`src/datasources/base.py`) — common interface for NSE + Yahoo
@@ -143,7 +143,7 @@ Owner wants to proceed directly to implementation. T1 (day-trader-skill review) 
 ### T10: Cloudflare Pages Deployment
 - `wrangler.toml` for Cloudflare Pages
 - GitHub integration (user will configure)
-- No GitHub Actions needed
+- GitHub Actions deploys the page after a successful stateless daily run
 
 ---
 

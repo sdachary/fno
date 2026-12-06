@@ -39,6 +39,21 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("skipped=", workflow)
         self.assertIn("exit 1", workflow)
 
+    def test_schedule_runs_weekdays_only(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/fno.yml").read_text()
+        self.assertIn("cron: \"20 14 * * 1-5\"", workflow)
+        self.assertNotIn("20 14 * * 1-7", workflow)
+
+    def test_backfill_workflow_migrates_full_archive_from_ci(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/backfill-oracle.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("--kind fo", workflow)
+        self.assertIn("--kind index", workflow)
+        self.assertIn("scripts/seed_oracle.py", workflow)
+        self.assertIn("ORACLE_WALLET_BASE64", workflow)
+
     def test_oracle_seed_workflow_is_dispatch_only_and_secret_gated(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/seed-oracle.yml").read_text()

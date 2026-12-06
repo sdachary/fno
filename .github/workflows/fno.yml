@@ -3,11 +3,11 @@ name: fno
 on:
   push:
     branches: [main]
-  # Schedule deliberately disabled until the owner enables it (AGENTS.md §3).
-  # The slot was 14:20 UTC = 19:50 IST; off the hour so a late bhavcopy is not
-  # read as an absent session. Manual dispatch is the only live trigger for now.
-  # schedule:
-  #   - cron: "20 14 * * 1-5"
+  # Weekdays only (1-5): NSE has no sessions on Saturday or Sunday, and the
+  # job itself returns rc 2 on a holiday so nothing is published then.
+  # 14:20 UTC = 19:50 IST, off the hour so a late bhavcopy is not misread.
+  schedule:
+    - cron: "20 14 * * 1-5"
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,78 @@
+name: fno-oracle-backfill
+
+# Migrates the full free NSE archive into Oracle from GitHub Actions. No local
+# machine and no committed 584 MB archive needed: the runner fetches the public
+# files into its disposable data/ directory, then the existing seed writes them
+# to Oracle. Dispatch-only; secrets never printed.
+on:
+  workflow_dispatch:
+    inputs:
+      fo_start:
+        description: "First FO bhavcopy date (archive ends 2024-07-05)"
+        required: true
+        default: "2021-01-01"
+      fo_end:
+        description: "Last FO bhavcopy date"
+        required: true
+        default: "2024-07-05"
+      index_end:
+        description: "Last index date (today is fine)"
+        required: true
+        default: "2026-12-06"
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HAS_ORACLE: ${{ secrets.ORACLE_USER != '' && secrets.ORACLE_PASSWORD != '' && secrets.ORACLE_DSN != '' && secrets.ORACLE_WALLET_BASE64 != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refuse to run without Oracle secrets
+        if: env.HAS_ORACLE != 'true'
+        run: |
+          echo "::error::ORACLE_* secrets are required"
+          exit 1
+
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet oracledb
+
+      - name: Fetch full FO bhavcopy archive
+        run: |
+          mkdir -p data/nse/fo
+          PYTHONPATH=src python -m fno.nse --kind fo \
+            --start "${{ inputs.fo_start }}" --end "${{ inputs.fo_end }}" \
+            --dest data/nse/fo --manifest data/nse/manifest.jsonl --delay 0.1
+
+      - name: Fetch full index close archive
+        run: |
+          mkdir -p data/nse/index
+          PYTHONPATH=src python -m fno.nse --kind index \
+            --start "${{ inputs.fo_start }}" --end "${{ inputs.index_end }}" \
+            --dest data/nse/index --manifest data/nse/index_manifest.jsonl --delay 0.1
+
+      - name: Migrate fetched archive into Oracle
+        run: PYTHONPATH=src python scripts/seed_oracle.py
+
+      - name: Verify stored rows
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          from fno import oracle
+          c = oracle.connect()
+          print("book:", len(oracle.load_book(c)))
+          print("fo:", len(oracle.load_manifest(c, "fo")))
+          print("index:", len(oracle.load_manifest(c, "index")))
+          print("bars:", len(oracle.load_index_cache(c, "archive", "NIFTY") or []))
+          PY

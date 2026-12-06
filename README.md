@@ -53,6 +53,14 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 ## Data
 
+**Oracle Autonomous Database is the only production source of truth.** The
+daily job reads the paper book, manifests, lot timeline and index cache from
+Oracle and writes new rows there; the runner keeps no state. A one-time CI
+backfill (`fno-oracle-backfill`) migrated the full NSE archive into Oracle
+(book 4, fo 1,282, index 2,166 records, 1,468 index bars). The previous local
+`data/` directory has been removed. Small committed slices under
+`tests/fixtures/` keep offline tests and CI meaningful.
+
 Phase 1 fetches the official NSE F&O bhavcopy from `nsearchives.nseindia.com`.
 It needs no API key and is the automatic fallback when the primary broker API
 is unavailable, so broker maintenance cannot create a hole in the paper-trading

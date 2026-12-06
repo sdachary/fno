@@ -20,7 +20,7 @@ class TestDeployConfig(unittest.TestCase):
         for secret in ("ORACLE_USER", "ORACLE_PASSWORD", "ORACLE_DSN",
                        "ORACLE_WALLET_BASE64"):
             self.assertIn(secret, workflow)
-        self.assertIn("--oracle", workflow)
+        self.assertIn("python scripts/daily_job.py --fetch", workflow)
         self.assertIn("oracledb", workflow)
 
     def test_committed_fixture_keeps_ci_backtest_tests_running(self):

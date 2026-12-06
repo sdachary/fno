@@ -33,6 +33,7 @@ import argparse
 import json
 import pathlib
 import sys
+import tempfile
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -52,12 +53,11 @@ from fno.panel import (  # noqa: E402
 )
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-FO_DEST = ROOT / "data/nse/fo"
-INDEX_DEST = ROOT / "data/nse/index"
-LOTS_PATH = ROOT / "data/nse/derived/lot_timeline.json"
-MANIFEST = ROOT / "data/nse/manifest.jsonl"
-INDEX_MANIFEST = ROOT / "data/nse/index_manifest.jsonl"
-BOOK_PATH = ROOT / "data/paper/book.jsonl"
+# Fetched market files are disposable runner scratch, never persistent state.
+# Book, manifests, lot timeline and the index cache live only in Oracle.
+_SCRATCH = pathlib.Path(tempfile.mkdtemp(prefix="fno-fetch-"))
+FO_DEST = _SCRATCH / "fo"
+INDEX_DEST = _SCRATCH / "index"
 OUT_DIR = ROOT / "public"
 
 # The last day the free option chain exists, verified live: 05-Jul-2024 returns
@@ -126,47 +126,14 @@ def fo_chain(day: date) -> list[dict[str, Any]] | None:
     return nifty_call_candidates(rows, day) if rows is not None else None
 
 
-def yahoo_index_bars(day: date, lookback: int = 90) -> list[dict[str, Any]]:
-    """Research-only fallback when the NSE index feed has no local rows.
-
-    Yahoo is unofficial and may rate-limit, so it is never the primary source:
-    the daily job reaches it only when the authoritative archive is empty.
-    """
-    import asyncio
-    from fno.datasources.yahoo import YahooIndexSource
-
-    candles = asyncio.run(
-        YahooIndexSource().get_index_candles(
-            "NIFTY", day - timedelta(days=lookback), day, "1d"
-        )
-    )
-    return [{
-        "date": c.timestamp.date().isoformat(), "open": c.open, "high": c.high,
-        "low": c.low, "close": c.close, "volume": c.volume,
-    } for c in candles]
-
-
 def index_changes_for(day: date) -> list[float] | None:
     """Cross-index daily changes for breadth, or None when the feed has none."""
     return nse.read_index_changes(INDEX_DEST, day)
 
 
-def lot_size(symbol: str, day: date) -> int:
-    """The lot size in force on `day`, derived from the archive when possible.
-
-    A missing timeline is not an excuse to guess silently. The first call that
-    needs it derives it from the stored bhavcopy files, writes it once, and
-    warns; only a genuinely empty archive falls back to the configured rule.
-    """
-    rows: list[dict[str, Any]] = []
-    if LOTS_PATH.exists():
-        rows = json.loads(LOTS_PATH.read_text(encoding="utf-8"))
-    elif FO_DEST.exists():
-        rows = nse.lot_size_timeline(FO_DEST)
-        if rows:
-            LOTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-            LOTS_PATH.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
-            print(f"WARNING: derived {LOTS_PATH} from the archive", file=sys.stderr)
+def lot_size(symbol: str, day: date, conn: Any) -> int:
+    """The lot size in force on `day`, from the timeline stored in Oracle."""
+    rows = oracle.load_config(conn, "lot_timeline") or []
     resolved = nse.lot_size_on(rows, symbol, day)
     if resolved is not None:
         return resolved
@@ -184,6 +151,7 @@ def decide(
     day: date,
     conditions: dict[str, Any],
     policy: dict[str, Any],
+    conn: Any,
     bars: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Evaluate one session into one book row plus the reason it was refused.
@@ -267,7 +235,7 @@ def decide(
     try:
         chosen = contract.select_contract(
             chain,
-            lot=lot_size(symbol, day),
+            lot=lot_size(symbol, day, conn),
             risk_inr=risk_inr,
             slippage=SLIPPAGE_INR,
             target_inr=TARGET_INR,
@@ -388,17 +356,8 @@ def no_trade_card(code: str, detail: str = "") -> dict[str, Any]:
     }
 
 
-def read_book() -> list[dict[str, Any]]:
-    if not BOOK_PATH.exists():
-        return []
-    return [
-        json.loads(line)
-        for line in BOOK_PATH.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-
-
-def run(day: date, out: pathlib.Path, conn: Any | None = None) -> int:
+def run(day: date, out: pathlib.Path) -> int:
+    conn = oracle.connect()
     policy = load_toml(ROOT / "config/policy.toml")
     conditions = load_toml(ROOT / "config/conditions.toml")
 
@@ -407,23 +366,19 @@ def run(day: date, out: pathlib.Path, conn: Any | None = None) -> int:
         print("REFUSING TO PUBLISH: " + "; ".join(reasons), file=sys.stderr)
         return 1
 
-    bars = oracle.load_index_cache(conn, "archive", "NIFTY") if conn is not None else None
-    if conn is None and not bars:
-        bars = yahoo_index_bars(day)
-        if bars:
-            print("WARNING: NSE index archive empty; using Yahoo fallback", file=sys.stderr)
-    if conn is not None and not bars:
-        # Stateless mode must not quietly fall back to files on the runner.
+    bars = oracle.load_index_cache(conn, "archive", "NIFTY")
+    if not bars:
+        # Never fall back to local files or an unofficial source in production.
         print("NOTHING TO PUBLISH: no index cache in Oracle", file=sys.stderr)
         return 2
-    outcome = decide(day, conditions, policy, bars=bars)
+    outcome = decide(day, conditions, policy, conn, bars=bars)
     if outcome["refused"] in ("no_index_data", "insufficient_history"):
         # Nothing to render that would not be a lie. Not the same as a refusal to
         # publish, which is what the policy check above returns.
         print(f"NOTHING TO PUBLISH: {REFUSAL_LABELS[outcome['refused']]}", file=sys.stderr)
         return 2
 
-    prior = (oracle.load_book(conn) if conn is not None else read_book())
+    prior = oracle.load_book(conn)
     prior = [r for r in prior if r["date"] != day.isoformat()]
     book = prior + outcome["book"]
     ok, problems = books.validate_book(book)
@@ -445,21 +400,10 @@ def run(day: date, out: pathlib.Path, conn: Any | None = None) -> int:
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)
 
-    # Append only. An identical row already exists; a changed row for the same
-    # date is a NEW row, never a rewrite of the earlier one. Rewriting the book
-    # with write_text was both an append-only breach and a way to lose rows.
-    if conn is not None:
-        for row in outcome["book"]:
-            oracle.append_book_row(conn, row)
-    else:
-        BOOK_PATH.parent.mkdir(parents=True, exist_ok=True)
-        recorded = read_book()
-        with BOOK_PATH.open("a", encoding="utf-8") as f:
-            for row in outcome["book"]:
-                if any(existing == row for existing in recorded):
-                    continue
-                f.write(json.dumps(row, sort_keys=True) + "\n")
-                recorded.append(row)
+    # Append only in Oracle. A changed row for the same date is a NEW row,
+    # never a rewrite of the earlier one.
+    for row in outcome["book"]:
+        oracle.append_book_row(conn, row)
 
     metrics = books.system_metrics(book)
     print(f"wrote {written}")
@@ -491,36 +435,25 @@ def main(argv: list[str] | None = None) -> int:
         "--fetch", action="store_true", help="download the session's feeds first, best effort"
     )
     parser.add_argument("--out", type=pathlib.Path, default=OUT_DIR)
-    parser.add_argument("--backfill-days", type=int, default=0,
-                        help="fetch missing index closes from the last N days before deciding")
-    parser.add_argument("--oracle", action="store_true",
-                        help="read/write state in Oracle instead of local data/ files")
     args = parser.parse_args(argv)
 
-    conn = oracle.connect() if args.oracle else None
     day = args.day or datetime.now(timezone.utc).date()
-    if args.backfill_days and conn is None:
-        healed = nse.backfill_index(INDEX_DEST, INDEX_MANIFEST,
-                                    end=day, days=args.backfill_days)
-        print(f"index backfill: {healed} session(s) fetched")
     if args.fetch:
-        for fetch, dest, manifest, feed in (
-            (nse.fetch_fo_day, FO_DEST, MANIFEST, "fo"),
-            (nse.fetch_index_day, INDEX_DEST, INDEX_MANIFEST, "index"),
+        conn = oracle.connect()
+        for fetch, dest, feed in (
+            (nse.fetch_fo_day, FO_DEST, "fo"),
+            (nse.fetch_index_day, INDEX_DEST, "index"),
         ):
             try:
                 record = fetch(day, dest)
-                if conn is not None:
-                    oracle.upsert_manifest(conn, feed, record)
-                    if feed == "index":
-                        oracle.put_index_cache(conn, "archive", "NIFTY",
-                                               nse.read_index_bars(INDEX_DEST))
-                else:
-                    nse.append_manifest(manifest, record, feed=feed)
+                oracle.upsert_manifest(conn, feed, record)
+                if feed == "index":
+                    oracle.put_index_cache(conn, "archive", "NIFTY",
+                                           nse.read_index_bars(INDEX_DEST))
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)
-    return run(day, args.out, conn=conn)
+    return run(day, args.out)
 
 
 if __name__ == "__main__":

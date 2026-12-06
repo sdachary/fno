@@ -133,7 +133,16 @@ class VerdictWording(unittest.TestCase):
         self.assertTrue(verdict.startswith("NO_TRADE"), verdict)
 
 
-class ShippedPathActuallyRuns(unittest.TestCase):
+class StatelessOraclePath(unittest.TestCase):
+    """The production path reads and writes state only in Oracle."""
+
+    def setUp(self):
+        self.bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
+                      "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
+                      "volume": 1000.0} for i in range(60)]
+        self.row = {"date": "2024-01-02", "provenance": "system",
+                    "suggestion": "NO_TRADE", "action": "NONE", "net_pnl_inr": None}
+
     def test_write_page_accepts_both_call_shapes(self):
         with tempfile.TemporaryDirectory() as d:
             target = pathlib.Path(d) / "index.html"
@@ -148,62 +157,37 @@ class ShippedPathActuallyRuns(unittest.TestCase):
                 page, target, {"days": []}, {"capital": {"paper_capital_inr": 100000}}
             ).exists())
 
-    def test_missing_lot_timeline_is_derived_once_then_reused(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = pathlib.Path(d)
-            lots = root / "derived" / "lot_timeline.json"
-            fo = root / "fo"
-            fo.mkdir()
-            derived = [{"symbol": "NIFTY", "from": "2020-01-01", "lot": 25}]
-            with patch.object(daily_job, "LOTS_PATH", lots), \
-                 patch.object(daily_job, "FO_DEST", fo), \
-                 patch.object(daily_job.nse, "lot_size_timeline", return_value=derived) as call:
-                self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 1)), 25)
-                self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 2)), 25)
-            self.assertEqual(call.call_count, 1)
-            self.assertTrue(lots.exists())
+    def test_lot_size_comes_from_oracle_config_with_configured_fallback(self):
+        with patch.object(daily_job.oracle, "load_config",
+                          return_value=[{"symbol": "NIFTY", "from": "2020-01-01", "lot": 25}]) as load:
+            self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 1), object()), 25)
+            self.assertTrue(load.called)
+        with patch.object(daily_job.oracle, "load_config", return_value=None):
+            # Config fallback for a date before the 2025 cutover is 25.
+            self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 1), object()), 25)
 
-    def test_empty_archive_uses_configured_fallback(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = pathlib.Path(d)
-            with patch.object(daily_job, "LOTS_PATH", root / "missing.json"), \
-                 patch.object(daily_job, "FO_DEST", root), \
-                 patch.object(daily_job.nse, "lot_size_timeline", return_value=[]):
-                self.assertEqual(daily_job.lot_size("NIFTY", date(2024, 1, 1)), 25)
-
-    def test_dte_bounds_come_from_trading_config_not_the_conditions_dict(self):
-        bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
-                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
-                 "volume": 1000.0} for i in range(60)]
-        chain = [{"expiry": "2024-01-08", "dte": 7, "strike": 15000.0,
-                  "bid": 100.0, "ask": 100.0, "volume": 1000}]
-        rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
-                 "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
-        with patch.object(daily_job.nse, "read_index_bars", return_value=bars), \
-             patch.object(daily_job, "fo_rows", return_value=rows), \
-             patch.object(daily_job, "lot_size", return_value=25):
-            policy = {"capital": {"paper_capital_inr": 100000.0},
-                      "risk": {"max_risk_per_trade_pct": 0.85}}
-            outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x"}, policy)
-        # No dte keys in conditions: the job reads them from trading config and
-        # reaches the selector instead of raising KeyError.
-        self.assertIn(outcome["refused"], ("no_viable_contract", None))
-        self.assertNotEqual(outcome["refused"], "unconfigured:dte")
-
-    def test_decide_uses_the_shared_session_builder(self):
-        bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
-                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
-                 "volume": 1000.0} for i in range(60)]
+    def test_dte_bounds_come_from_trading_config(self):
         rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
                  "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
         policy = {"capital": {"paper_capital_inr": 100000.0},
                   "risk": {"max_risk_per_trade_pct": 0.85}}
-        with patch.object(daily_job.nse, "read_index_bars", return_value=bars), \
-             patch.object(daily_job, "fo_rows", return_value=rows), \
+        with patch.object(daily_job, "fo_rows", return_value=rows), \
+             patch.object(daily_job, "lot_size", return_value=25):
+            outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x"},
+                                       policy, object(), bars=self.bars)
+        self.assertIn(outcome["refused"], ("no_viable_contract", None))
+        self.assertNotEqual(outcome["refused"], "unconfigured:dte")
+
+    def test_decide_uses_the_shared_session_builder(self):
+        rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
+                 "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
+        policy = {"capital": {"paper_capital_inr": 100000.0},
+                  "risk": {"max_risk_per_trade_pct": 0.85}}
+        with patch.object(daily_job, "fo_rows", return_value=rows), \
              patch.object(daily_job, "lot_size", return_value=25), \
              patch.object(daily_job, "build_session", wraps=daily_job.build_session) as call:
-            daily_job.decide(date(2024, 1, 1),
-                             {"config_version": "x", "dte_min": 3, "dte_max": 21}, policy)
+            daily_job.decide(date(2024, 1, 1), {"config_version": "x"},
+                             policy, object(), bars=self.bars)
         self.assertTrue(call.called)
 
     def test_build_signals_never_invents_model_confidence(self):
@@ -216,75 +200,32 @@ class ShippedPathActuallyRuns(unittest.TestCase):
         self.assertEqual(update["no_trade_reason"], "rsi_max")
         self.assertTrue(all(v is None for v in update["model_confidence"].values()))
 
-    def test_run_writes_signals_json_alongside_the_page(self):
-        import json
-        with tempfile.TemporaryDirectory() as d:
-            root = pathlib.Path(d)
-            with patch.object(daily_job, "decide", return_value={
-                    "refused": "rsi_max", "book": [{
-                        "date": "2024-01-02", "provenance": "system",
-                        "suggestion": "NO_TRADE", "action": "NONE", "net_pnl_inr": None,
-                    }], "card": {"state": "no_trade"}}):
-                self.assertEqual(daily_job.run(date(2024, 1, 2), root), 0)
-            signals = json.loads((root / "signals.json").read_text())
-            self.assertEqual(signals["instrument"], "NIFTY")
-            self.assertEqual(signals["days"][0]["date"], "2024-01-02")
-            self.assertTrue((root / "index.html").exists())
-
-    def test_empty_nse_archive_falls_back_to_yahoo(self):
-        bars = [{"date": (date(2024, 1, 1) - timedelta(days=i)).isoformat(),
-                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
-                 "volume": 1000.0} for i in range(60)]
-        with tempfile.TemporaryDirectory() as d:
-            rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
-                     "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
-            with patch.object(daily_job.nse, "read_index_bars", return_value=[]), \
-                 patch.object(daily_job, "yahoo_index_bars", return_value=bars) as yahoo, \
-                 patch.object(daily_job, "build_session") as built, \
-                 patch.object(daily_job, "lot_size", return_value=25), \
-                 patch.object(daily_job, "fo_rows", return_value=rows):
-                daily_job.run(date(2024, 1, 2), pathlib.Path(d))
-            yahoo.assert_called_once()
-            self.assertTrue(built.called)
-
-    def test_oracle_mode_reads_and_writes_state_only_through_oracle(self):
-        import json
-        bars = [{"date": (date(2024, 1, 1) - timedelta(days=60 - i)).isoformat(),
-                 "close": 15000.0 + i, "high": 15010.0, "low": 14990.0,
-                 "volume": 1000.0} for i in range(60)]
-        out_row = {"date": "2024-01-02", "provenance": "system", "suggestion": "NO_TRADE",
-                   "action": "NONE", "net_pnl_inr": None}
+    def test_run_writes_signals_and_appends_to_oracle(self):
         conn = object()
         with tempfile.TemporaryDirectory() as d:
-            with patch.object(daily_job.oracle, "load_index_cache", return_value=bars), \
+            with patch.object(daily_job.oracle, "connect", return_value=conn), \
+                 patch.object(daily_job.oracle, "load_index_cache", return_value=self.bars), \
                  patch.object(daily_job.oracle, "load_book", return_value=[]), \
                  patch.object(daily_job.oracle, "append_book_row") as append, \
                  patch.object(daily_job, "decide", return_value={
-                     "refused": "rsi_max", "book": [out_row], "card": {"state": "no_trade"}}):
-                self.assertEqual(daily_job.run(date(2024, 1, 2), pathlib.Path(d), conn=conn), 0)
-            append.assert_called_once_with(conn, out_row)
-            self.assertTrue((pathlib.Path(d) / "signals.json").exists())
+                     "refused": "rsi_max", "book": [self.row], "card": {"state": "no_trade"}}):
+                self.assertEqual(daily_job.run(date(2024, 1, 2), pathlib.Path(d)), 0)
+            append.assert_called_once_with(conn, self.row)
+            signals = json.loads((pathlib.Path(d) / "signals.json").read_text())
+            self.assertEqual(signals["days"][0]["date"], "2024-01-02")
+            self.assertTrue((pathlib.Path(d) / "index.html").exists())
 
-    def test_oracle_mode_fails_closed_without_an_index_cache(self):
+    def test_run_fails_closed_without_an_oracle_index_cache(self):
         with tempfile.TemporaryDirectory() as d:
-            with patch.object(daily_job.oracle, "load_index_cache", return_value=None):
-                self.assertEqual(daily_job.run(date(2024, 1, 2), pathlib.Path(d), conn=object()), 2)
+            with patch.object(daily_job.oracle, "connect", return_value=object()), \
+                 patch.object(daily_job.oracle, "load_index_cache", return_value=None):
+                self.assertEqual(daily_job.run(date(2024, 1, 2), pathlib.Path(d)), 2)
             self.assertFalse((pathlib.Path(d) / "index.html").exists())
 
-    def test_the_job_appends_to_the_book_instead_of_rewriting_it(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = pathlib.Path(d)
-            book = root / "book.jsonl"
-            old = {"date": "2024-01-01", "provenance": "system", "suggestion": "NO_TRADE",
-                   "action": "NONE", "net_pnl_inr": None}
-            book.write_text(json.dumps(old, sort_keys=True) + "\n")
-            new = {**old, "date": "2024-01-02"}
-            with patch.object(daily_job, "BOOK_PATH", book), \
-                 patch.object(daily_job, "decide", return_value={
-                     "refused": "rsi_max", "book": [new], "card": {"state": "no_trade"}}):
-                self.assertEqual(daily_job.run(date(2024, 1, 2), root), 0)
-            rows = [json.loads(x) for x in book.read_text().splitlines()]
-            self.assertEqual(rows, [old, new])
+    def test_no_local_state_paths_remain_in_the_job(self):
+        source = (pathlib.Path(daily_job.__file__)).read_text()
+        for forbidden in ("BOOK_PATH", "MANIFEST", "LOTS_PATH", "read_book()", "--oracle"):
+            self.assertNotIn(forbidden, source)
 
 
 if __name__ == "__main__":

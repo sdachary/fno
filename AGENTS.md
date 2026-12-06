@@ -52,7 +52,7 @@ with **no real money**, then a go/no-go decided by gates written in advance. Hyp
 - **Paper fills:** buy at ask plus slippage, sell at bid minus slippage, all charges, correct lot size for the date.
 - **Output:** `signals.json` (schema in section 7) plus the paper ledger, published to a private static page
   (Cloudflare Pages behind Access). The page shows each day's two updates side by side, a "No trade" state, the contract card, the ledger, and a model comparison.
-**Owner decision (2026-11-29):** no rule-based personal entry conditions — the page is a visual flux market status. `config/conditions.toml` therefore has no gate keys by design; the gate returns `NO_TRADE (unconfigured: …)` with a reason, which is the honest state until the owner supplies conditions.
+**Owner decisions:** 2026-11-29 pivot to a visual flux market status instead of legacy rule-based conditions. 2026-12-06 refinement: the sole entry gate is `flux_direction`, derived from the momentum/bias thresholds already in `config/conditions.toml` — no new numeric thresholds were invented. A non-bullish flux returns `NO_TRADE (flux_direction)` with a reason.
 
 - Update times are config, not code. Do not tune them by scanning every window: test only pre-declared candidate windows.
 

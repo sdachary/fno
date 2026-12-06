@@ -1,6 +1,9 @@
 # Owner decision 2026-11-29: no rule-based personal entry conditions.
-# The page is a visual flux market status; this file deliberately has no gate
-# keys. The gate returns NO_TRADE (unconfigured: ...) until the owner sets them.
+# The page is a visual flux market status. The only gate is flux_direction,
+# derived from the bias thresholds already in this file; no new numbers.
+# Owner decision 2026-12-06: flux-derived entry conditions. The only gate is
+# `flux_direction`, which uses the bullish_momentum threshold already declared
+# below under [bias_thresholds]; no new numeric threshold was invented.
 # Visual Flux Configuration — Market Status Page
 #
 # This replaces the rule-based condition gate with visual flux parameters.
@@ -9,7 +12,8 @@
 #
 # Config version. Every trade row carries this; evaluate_config_segmentation
 # refuses a counted window spanning more than one version.
-config_version = "flux-visual-v1"
+config_version = "flux-visual-v2"
+flux_direction = "bullish"
 
 # Required features for the visual gate (all must be computable).
 # These feed the flux visualization, not hard gates.
@@ -21,6 +25,7 @@ required_features = [
   "atr_pct",
   "volume_ratio",
   "dte",
+  "flux_direction",
 ]
 
 # Visual flux parameters (tunable via UI, not hard gates).

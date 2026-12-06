@@ -12,7 +12,7 @@
 |----------|--------|
 | **Starter page** | Market status with flux animation (money flow, market momentum visualization) |
 | **Broker API** | Retired — no broker source, credentials or files remain. Option-chain history comes from the archived NSE bhavcopy in Oracle. |
-| **Personal entry conditions** | Not understood — pivot to visual/flux-based market status instead of rule-based gates |
+| **Personal entry conditions** | Flux-derived (2026-12-06): sole gate `flux_direction=bullish`, using the existing `bullish_momentum` threshold; no new numeric thresholds |
 | **Yahoo Index Source** | **IMPLEMENT** — cross-check source for Nifty/Bank Nifty |
 | **LogisticBaseline training** | Free tier AI APIs or Oracle Flex VM (later) |
 | **Ollama/Jev** | Laya (MLX) and hosted Jev retired; local Ollama `/v1/systemone` (nimble/tev1) is the planned model path. |

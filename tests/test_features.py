@@ -400,6 +400,17 @@ class TestGates(unittest.TestCase):
         self.assertEqual(ctx.exception.reason, "event_day")
 
 
+    def test_flux_direction_gate_uses_the_declared_visual_state(self):
+        conditions = {"flux_direction": "bullish"}
+        gates.evaluate_or_raise({"flux_direction": "bullish"}, conditions)
+        with self.assertRaises(gates.NoTrade) as ctx:
+            gates.evaluate_or_raise({"flux_direction": "bearish"}, conditions)
+        self.assertEqual(ctx.exception.reason, "flux_direction")
+        with self.assertRaises(gates.NoTrade) as ctx:
+            gates.evaluate_or_raise({}, conditions)
+        self.assertEqual(ctx.exception.reason, "flux_direction")
+
+
 @NEEDS_ARCHIVE
 class TestShippedConditions(unittest.TestCase):
     """The starter config must load and be self-consistent, or it is decoration."""
@@ -429,7 +440,7 @@ class TestShippedConditions(unittest.TestCase):
         # It must refuse a trade with a named reason, not silently pass.
         with self.assertRaises(gates.NoTrade) as ctx:
             gates.evaluate_or_raise(PASSING, self._load())
-        self.assertTrue(ctx.exception.reason.startswith("unconfigured:"), ctx.exception)
+        self.assertIn(ctx.exception.reason, ("missing_data", "flux_direction"), ctx.exception)
 
     def test_required_features_exist_in_the_computed_set(self):
         conditions = self._load()

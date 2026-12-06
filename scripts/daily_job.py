@@ -88,6 +88,7 @@ REFUSAL_LABELS = {
     "option_chain_not_yet_published": "NSE has not published this session's chain yet",
     "no_call_candidates": "no NIFTY call in the DTE band is liquid enough to consider",
     "no_viable_contract": "no candidate fits inside the risk budget after charges",
+    "flux_direction": "flux direction did not reach the declared bullish bias",
 }
 
 

@@ -1,8 +1,10 @@
 """Visual flux readout tests (market status, not a trading gate)."""
 
+import tomllib
 import unittest
+from pathlib import Path
 
-from fno import flux
+from fno import flux, gates
 from fno.panel import divergence_panel, render_flux_page
 from fno.panel import ledger_card, model_comparison
 
@@ -43,6 +45,18 @@ class TestFlux(unittest.TestCase):
     def test_missing_config_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "unconfigured: flux.macd_weight"):
             flux.compute_flux({}, {"flux": {}, "bias_thresholds": {}})
+
+    def test_shipped_config_gate_accepts_bullish_flux(self):
+        root = Path(__file__).resolve().parents[1]
+        with (root / "config/conditions.toml").open("rb") as f:
+            conditions = tomllib.load(f)
+        readings = {"trend": "up", "rsi": 70.0, "macd": 12.0, "macd_signal": 5.0,
+                    "atr_pct": 1.0, "volume_ratio": 1.2, "dte": 8,
+                    "breadth": 0.8, "flux_direction": "bullish"}
+        gates.evaluate_or_raise(readings, conditions)
+        with self.assertRaises(gates.NoTrade) as ctx:
+            gates.evaluate_or_raise({**readings, "flux_direction": "bearish"}, conditions)
+        self.assertEqual(ctx.exception.reason, "flux_direction")
 
     def test_page_renders_the_money_flow_readout(self):
         signals = {"days": [{"date": "2026-12-06", "updates": [{

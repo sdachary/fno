@@ -173,7 +173,12 @@ class StatelessOraclePath(unittest.TestCase):
                   "risk": {"max_risk_per_trade_pct": 0.85}}
         with patch.object(daily_job, "fo_rows", return_value=rows), \
              patch.object(daily_job, "lot_size", return_value=25):
-            outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x"},
+            outcome = daily_job.decide(date(2024, 1, 1), {"config_version": "x", "flux": {"macd_weight": 0.2, "rsi_weight": 0.2,
+                                              "breadth_weight": 0.2, "volume_weight": 0.3},
+                 "bias_thresholds": {"strong_bullish_momentum": 0.7,
+                                     "bullish_momentum": 0.3,
+                                     "bearish_momentum": -0.3,
+                                     "strong_bearish_momentum": -0.7}},
                                        policy, object(), bars=self.bars)
         self.assertIn(outcome["refused"], ("no_viable_contract", None))
         self.assertNotEqual(outcome["refused"], "unconfigured:dte")
@@ -186,7 +191,12 @@ class StatelessOraclePath(unittest.TestCase):
         with patch.object(daily_job, "fo_rows", return_value=rows), \
              patch.object(daily_job, "lot_size", return_value=25), \
              patch.object(daily_job, "build_session", wraps=daily_job.build_session) as call:
-            daily_job.decide(date(2024, 1, 1), {"config_version": "x"},
+            daily_job.decide(date(2024, 1, 1), {"config_version": "x", "flux": {"macd_weight": 0.2, "rsi_weight": 0.2,
+                                              "breadth_weight": 0.2, "volume_weight": 0.3},
+                 "bias_thresholds": {"strong_bullish_momentum": 0.7,
+                                     "bullish_momentum": 0.3,
+                                     "bearish_momentum": -0.3,
+                                     "strong_bearish_momentum": -0.7}},
                              policy, object(), bars=self.bars)
         self.assertTrue(call.called)
 

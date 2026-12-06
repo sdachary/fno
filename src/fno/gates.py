@@ -45,12 +45,20 @@ GATE_FEATURE = {
     "latest_entry": "entry_time",
     "max_trades_per_day": "trades_taken_today",
     "event_day": "event_day",
+    "flux_direction": "flux_direction",
 }
 
 # Keys that configure the gate rather than being gates. `required_features` is
 # the fail-closed list and `config_version` is the provenance stamp; neither is
 # a condition, so neither may be mistaken for an unimplemented one.
 META_KEYS = ("required_features", "config_version")
+
+# Non-gate config sections: the visual status page owns these, and they are
+# deliberately not conditions. Unknown keys outside this set still fail closed.
+CONFIG_SECTIONS = (
+    "flux", "bias_thresholds", "risk_display", "animation", "schedule",
+    "promotion",
+)
 
 SUPPORTED_GATES = (
     "trend",
@@ -67,6 +75,7 @@ SUPPORTED_GATES = (
     "latest_entry",
     "max_trades_per_day",
     "event_day",
+    "flux_direction",
 )
 
 
@@ -100,7 +109,8 @@ def evaluate_gates(
     result means the gate did not run, which `evaluate_or_raise` treats as a
     refusal.
     """
-    unknown = sorted(set(conditions) - set(SUPPORTED_GATES) - set(META_KEYS))
+    unknown = sorted(set(conditions) - set(SUPPORTED_GATES) - set(META_KEYS)
+                     - set(CONFIG_SECTIONS))
     if unknown:
         # A typo or a config section the gate does not understand is not a
         # passing setup: the trade path catches NoTrade and records it, whereas
@@ -183,6 +193,11 @@ def evaluate_gates(
         gate("max_trades_per_day",
              trades_taken_today < conditions["max_trades_per_day"],
              trades_taken_today)
+    if "flux_direction" in conditions:
+        # The visual state is the owner's agreed entry condition. It is derived
+        # from the bias thresholds already in config, not from a new number.
+        gate("flux_direction", features.get("flux_direction") == conditions["flux_direction"],
+             features.get("flux_direction"))
     if "event_day" in conditions:
         # `False` in the config means "no entry on an event day". A missing or
         # null feature is *unknown*, not "not an event day" — a gate that skips

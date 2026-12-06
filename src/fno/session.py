@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from fno import features
+from fno import features, flux
 
 
 def build_session(
@@ -40,6 +40,9 @@ def build_session(
         day=day,
         expiry=day + timedelta(days=nearest) if nearest is not None else None,
     )
+    reading = flux.compute_flux(computed, conditions)
+    computed["flux_direction"] = reading["direction"]
+    computed["flux_momentum_score"] = reading["momentum_score"]
     return {
         "date": day,
         "index": index_bars,

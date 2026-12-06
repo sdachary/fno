@@ -31,6 +31,12 @@ CONDITIONS = {
     "dte_max": 21,
     "required_features": ["trend", "rsi", "macd", "macd_signal", "atr_pct", "volume_ratio", "dte"],
     "config_version": "test-v1",
+    # The visual flux readout is part of the shared session now. These are the
+    # weights already declared in config/conditions.toml, not new thresholds.
+    "flux": {"macd_weight": 0.2, "rsi_weight": 0.2,
+             "breadth_weight": 0.2, "volume_weight": 0.3},
+    "bias_thresholds": {"strong_bullish_momentum": 0.7, "bullish_momentum": 0.3,
+                        "bearish_momentum": -0.3, "strong_bearish_momentum": -0.7},
 }
 RISK = 850.0
 LOT_25 = [{"symbol": "NIFTY", "from": "2020-01-01", "lot": 25}]

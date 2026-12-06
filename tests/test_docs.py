@@ -35,8 +35,8 @@ class TestDocsMatchPolicy(unittest.TestCase):
     def test_conditions_decision_is_recorded(self):
         agents = (ROOT / "AGENTS.md").read_text()
         conditions = (ROOT / "config/conditions.toml").read_text()
-        self.assertIn("no rule-based personal entry conditions", agents)
-        self.assertIn("deliberately has no gate", conditions)
+        self.assertIn("sole entry gate is `flux_direction`", agents)
+        self.assertIn('flux_direction = "bullish"', conditions)
 
     def test_current_policy_numbers_are_present(self):
         self.assertIn("0.85 percent", (ROOT / "README.md").read_text())

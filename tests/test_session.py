@@ -7,7 +7,13 @@ from unittest.mock import patch
 from fno import session
 
 
-CONDITIONS = {"config_version": "session-test-v1", "dte_min": 3, "dte_max": 21}
+CONDITIONS = {
+    "config_version": "session-test-v1", "dte_min": 3, "dte_max": 21,
+    "flux": {"macd_weight": 0.2, "rsi_weight": 0.2,
+             "breadth_weight": 0.2, "volume_weight": 0.3},
+    "bias_thresholds": {"strong_bullish_momentum": 0.7, "bullish_momentum": 0.3,
+                        "bearish_momentum": -0.3, "strong_bearish_momentum": -0.7},
+}
 ROWS = [{
     "SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
     "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000",
@@ -31,7 +37,11 @@ class TestSharedSession(unittest.TestCase):
 
     def test_no_expiry_in_window_leaves_nearest_none(self):
         built = session.build_session(date(2024, 1, 1), index_bars=BARS,
-                                      rows=ROWS, conditions={"dte_min": 30, "dte_max": 40})
+                                      rows=ROWS, conditions={
+                                          "dte_min": 30, "dte_max": 40,
+                                          "flux": CONDITIONS["flux"],
+                                          "bias_thresholds": CONDITIONS["bias_thresholds"],
+                                      })
         self.assertIsNone(built["nearest_dte"])
         self.assertIsNone(built["features"]["dte"])
 

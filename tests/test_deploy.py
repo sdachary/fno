@@ -39,6 +39,17 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("skipped=", workflow)
         self.assertIn("exit 1", workflow)
 
+    def test_oracle_seed_workflow_is_dispatch_only_and_secret_gated(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/seed-oracle.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("schedule:", workflow)
+        self.assertNotIn("push:", workflow)
+        for secret in ("ORACLE_USER", "ORACLE_PASSWORD", "ORACLE_DSN",
+                       "ORACLE_WALLET_BASE64"):
+            self.assertIn(secret, workflow)
+        self.assertIn("scripts/seed_oracle.py", workflow)
+
     def test_ci_python_matches_project_floor(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()

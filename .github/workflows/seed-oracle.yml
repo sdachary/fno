@@ -1,0 +1,40 @@
+name: fno-oracle-seed
+
+# One-time seed of the Oracle tables from the committed archive data.
+# Dispatch-only: it must never run on push or schedule. The wallet and
+# credentials come from repository secrets and are never printed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    env:
+      # Gate on env, not on a step `if`: GitHub rejects the whole workflow if
+      # `secrets` is referenced directly in a step-level condition.
+      HAS_ORACLE: ${{ secrets.ORACLE_USER != '' && secrets.ORACLE_PASSWORD != '' && secrets.ORACLE_DSN != '' && secrets.ORACLE_WALLET_BASE64 != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refuse to run without Oracle secrets
+        if: env.HAS_ORACLE != 'true'
+        run: |
+          echo "::error::ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN and ORACLE_WALLET_BASE64 secrets are required"
+          exit 1
+
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet oracledb
+
+      - name: Seed Oracle from the archive
+        run: PYTHONPATH=src python scripts/seed_oracle.py

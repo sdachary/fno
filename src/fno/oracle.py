@@ -107,17 +107,26 @@ def load_manifest(conn: Any, feed: str) -> list[dict[str, Any]]:
 
 def put_index_cache(conn: Any, session_date: str, symbol: str,
                     bars: list[dict[str, Any]]) -> None:
+    """Replace a derived cache row, writing the CLOB in chunks.
+
+    Binding a large JSON string in a MERGE silently truncates at 32,767 bytes,
+    which looks like an empty/invalid cache on the next read. `EMPTY_CLOB()`
+    plus chunked `write()` is the reliable path for a multi-hundred-KB payload.
+    """
+    payload = json.dumps(bars)
     with conn.cursor() as cur:
-        cur.setinputsizes(j=_clob_type())
         cur.execute(
-            "MERGE INTO index_cache c USING "
-            "(SELECT :d session_date, :s symbol FROM dual) x "
-            "ON (c.session_date = x.session_date AND c.symbol = x.symbol) "
-            "WHEN MATCHED THEN UPDATE SET c.payload = :j "
-            "WHEN NOT MATCHED THEN INSERT (session_date, symbol, payload) "
-            "VALUES (:d, :s, :j)",
-            d=session_date, s=symbol, j=json.dumps(bars),
+            "DELETE FROM index_cache WHERE session_date = :d AND symbol = :s",
+            d=session_date, s=symbol,
         )
+        cur.execute(
+            "INSERT INTO index_cache (session_date, symbol, payload) "
+            "VALUES (:d, :s, EMPTY_CLOB()) RETURNING payload INTO :lob",
+            d=session_date, s=symbol,
+        )
+        lob = cur.fetchone()[0]
+        for offset in range(0, len(payload), 32000):
+            lob.write(payload[offset:offset + 32000], offset + 1)
     conn.commit()
 
 

@@ -20,13 +20,19 @@ BOOK = ROOT / "data/paper/book.jsonl"
 FO_MANIFEST = ROOT / "data/nse/manifest.jsonl"
 INDEX_MANIFEST = ROOT / "data/nse/index_manifest.jsonl"
 INDEX_DIR = ROOT / "data/nse/index"
+# CI has no gitignored data/; these committed slices keep the seed meaningful.
+FIXTURES = ROOT / "tests/fixtures"
+
+
+def _source(path: pathlib.Path, name: str) -> pathlib.Path:
+    return path if path.exists() else FIXTURES / name
 
 
 def main() -> int:
     conn = oracle.connect()
-    book = nse.load_manifest(BOOK)
-    fo = nse.load_manifest(FO_MANIFEST, feed="fo")
-    idx = nse.load_manifest(INDEX_MANIFEST, feed="index")
+    book = nse.load_manifest(_source(BOOK, "book.jsonl"))
+    fo = nse.load_manifest(_source(FO_MANIFEST, "manifest.jsonl"), feed="fo")
+    idx = nse.load_manifest(_source(INDEX_MANIFEST, "index_manifest.jsonl"), feed="index")
     for row in book:
         oracle.append_book_row(conn, row)
     for record in fo:
@@ -34,6 +40,10 @@ def main() -> int:
     for record in idx:
         oracle.upsert_manifest(conn, "index", record)
     bars = nse.read_index_bars(INDEX_DIR)
+    if not bars:
+        import pickle
+        with (FIXTURES / "backtest_sessions.pkl").open("rb") as f:
+            bars = pickle.load(f)["bars"]
     if bars:
         oracle.put_index_cache(conn, "archive", "NIFTY", bars)
     print(f"seeded: book={len(book)} fo={len(fo)} index={len(idx)} bars={len(bars)}")

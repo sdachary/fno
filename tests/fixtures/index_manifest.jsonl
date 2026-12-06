@@ -1,0 +1,3 @@
+{"bytes": 8388, "date": "2021-01-01", "error": null, "path": "data/nse/index/ind_close_all_01012021.csv", "status": "ok", "url": "https://nsearchives.nseindia.com/content/indices/ind_close_all_01012021.csv"}
+{"bytes": 0, "date": "2021-01-02", "error": "HTTP 404", "path": "data/nse/index/ind_close_all_02012021.csv", "status": "missing", "url": "https://nsearchives.nseindia.com/content/indices/ind_close_all_02012021.csv"}
+{"bytes": 0, "date": "2021-01-03", "error": "HTTP 404", "path": "data/nse/index/ind_close_all_03012021.csv", "status": "missing", "url": "https://nsearchives.nseindia.com/content/indices/ind_close_all_03012021.csv"}

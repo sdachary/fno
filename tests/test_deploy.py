@@ -21,7 +21,7 @@ class TestDeployConfig(unittest.TestCase):
                        "ORACLE_WALLET_BASE64"):
             self.assertIn(secret, workflow)
         self.assertIn("python scripts/daily_job.py --fetch", workflow)
-        self.assertIn("oracledb", workflow)
+        self.assertIn("-r requirements.txt", workflow)
 
     def test_committed_fixture_keeps_ci_backtest_tests_running(self):
         import pickle
@@ -53,6 +53,30 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("--kind index", workflow)
         self.assertIn("scripts/seed_oracle.py", workflow)
         self.assertIn("ORACLE_WALLET_BASE64", workflow)
+
+    def test_workflow_inputs_never_enter_shell_directly(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/backfill-oracle.yml").read_text()
+        self.assertNotIn('"${{ inputs.', workflow)
+        self.assertIn("date.fromisoformat", workflow)
+        self.assertIn("FO_START: ${{ inputs.fo_start }}", workflow)
+
+    def test_oracle_driver_is_pinned_in_every_workflow(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        self.assertIn("oracledb==26.2.0", (root / "requirements.txt").read_text())
+        for name in ("fno.yml", "seed-oracle.yml", "backfill-oracle.yml"):
+            text = (root / ".github/workflows" / name).read_text()
+            self.assertIn("-r requirements.txt", text)
+            self.assertNotIn("pip install --quiet oracledb", text)
+
+    def test_security_posture_is_documented(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        doc = (root / "docs/SECURITY.md").read_text()
+        self.assertIn("Cloudflare Access", doc)
+        self.assertIn("fno_app", doc)
+        self.assertIn("rotate", doc.lower())
+        self.assertFalse((root / ".env").exists())
+        self.assertFalse(any(root.glob("Wallet_*.zip")))
 
     def test_oracle_seed_workflow_is_dispatch_only_and_secret_gated(self):
         root = pathlib.Path(__file__).resolve().parents[1]

@@ -1,0 +1,3 @@
+# The only third-party runtime dependency: Oracle thin-mode driver.
+# Pinned so a CI run cannot silently pick up a new release.
+oracledb==26.2.0

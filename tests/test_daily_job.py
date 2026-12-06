@@ -239,6 +239,9 @@ class StatelessOraclePath(unittest.TestCase):
             signals = json.loads((pathlib.Path(d) / "signals.json").read_text())
             self.assertEqual(signals["days"][0]["date"], "2024-01-02")
             self.assertTrue((pathlib.Path(d) / "index.html").exists())
+            headers = (pathlib.Path(d) / "_headers").read_text()
+            self.assertIn("X-Frame-Options: DENY", headers)
+            self.assertIn("frame-ancestors 'none'", headers)
 
     def test_run_fails_closed_without_an_oracle_index_cache(self):
         with tempfile.TemporaryDirectory() as d:

@@ -66,7 +66,7 @@ jobs:
       # lives in Oracle. The runner is disposable by design; a fresh checkout
       # with the secrets must produce the same decision as any previous run.
       - name: Install Oracle thin driver
-        run: python -m pip install --quiet oracledb
+        run: python -m pip install --quiet -r requirements.txt
 
       - name: Fetch index history
         # 200 calendar days is comfortably more than the 60 sessions the features

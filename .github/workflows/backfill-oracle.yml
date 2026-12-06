@@ -34,6 +34,11 @@ jobs:
       ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
       ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
       ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+      # Dispatch inputs go through env, never straight into a shell string:
+      # a GitHub expression inside `run:` is evaluated before bash parses it.
+      FO_START: ${{ inputs.fo_start }}
+      FO_END: ${{ inputs.fo_end }}
+      INDEX_END: ${{ inputs.index_end }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,20 +52,30 @@ jobs:
           exit 1
 
       - name: Install Oracle thin driver
-        run: python -m pip install --quiet oracledb
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Validate dispatch dates
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import date
+          for name in ("FO_START", "FO_END", "INDEX_END"):
+              date.fromisoformat(os.environ[name])
+          print("dispatch dates are valid ISO dates")
+          PY
 
       - name: Fetch full FO bhavcopy archive
         run: |
           mkdir -p data/nse/fo
           PYTHONPATH=src python -m fno.nse --kind fo \
-            --start "${{ inputs.fo_start }}" --end "${{ inputs.fo_end }}" \
+            --start "$FO_START" --end "$FO_END" \
             --dest data/nse/fo --manifest data/nse/manifest.jsonl --delay 0.1
 
       - name: Fetch full index close archive
         run: |
           mkdir -p data/nse/index
           PYTHONPATH=src python -m fno.nse --kind index \
-            --start "${{ inputs.fo_start }}" --end "${{ inputs.index_end }}" \
+            --start "$FO_START" --end "$INDEX_END" \
             --dest data/nse/index --manifest data/nse/index_manifest.jsonl --delay 0.1
 
       - name: Migrate fetched archive into Oracle

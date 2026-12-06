@@ -34,7 +34,7 @@ jobs:
           exit 1
 
       - name: Install Oracle thin driver
-        run: python -m pip install --quiet oracledb
+        run: python -m pip install --quiet -r requirements.txt
 
       - name: Seed Oracle from the archive
         run: PYTHONPATH=src python scripts/seed_oracle.py

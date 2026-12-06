@@ -400,6 +400,13 @@ def run(day: date, out: pathlib.Path) -> int:
         "ledger": ledger_card([]),
         "model": model_comparison(None),
     }
+    # Cloudflare Pages reads _headers from the deployed directory. The page is
+    # self-contained with inline JS/CSS, so those are the only unsafe-inline
+    # allowances; framing, referrers and external connections are blocked.
+    headers = ROOT / "config/_headers"
+    if headers.exists():
+        (out / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
+
     signals = build_signals(day, outcome, conditions)
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)

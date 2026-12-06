@@ -1,7 +1,15 @@
 """Offline tests for the Oracle persistence wrapper (KAN-191/192)."""
 
+import base64
+import io
 import json
+import os
+import sys
+import types
 import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 from fno import oracle
 
@@ -71,6 +79,32 @@ class TestOracleWrapper(unittest.TestCase):
                          [{"close": 1.0}])
         conn = FakeConn([(json.dumps(42),)])
         self.assertEqual(oracle.load_config(conn, "target"), 42)
+
+    def test_base64_wallet_zip_is_extracted_to_a_directory(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("cwallet.sso", b"wallet")
+            z.writestr("tnsnames.ora", b"FNO = (DESCRIPTION=)")
+        captured = {}
+
+        def fake_connect(**kwargs):
+            captured.update(kwargs)
+            return "connection"
+
+        fake = types.SimpleNamespace(connect=fake_connect)
+        env = {
+            "ORACLE_USER": "FNO", "ORACLE_PASSWORD": "secret",
+            "ORACLE_DSN": "FNO_high",
+            "ORACLE_WALLET_BASE64": base64.b64encode(buf.getvalue()).decode(),
+        }
+        with patch.dict(sys.modules, {"oracledb": fake}), patch.dict(os.environ, env, clear=False):
+            self.assertEqual(oracle.connect(), "connection")
+        self.assertTrue(Path(captured["wallet_location"]).is_dir())
+        self.assertEqual(
+            sorted(p.name for p in Path(captured["wallet_location"]).iterdir()),
+            ["cwallet.sso", "tnsnames.ora"],
+        )
+        self.assertNotIn("wallet_password", captured)
 
     def test_missing_config_returns_none(self):
         self.assertIsNone(oracle.load_config(FakeConn(), "missing"))

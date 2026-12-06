@@ -9,9 +9,11 @@ A decoded wallet lives in a temp directory that is removed at process exit.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -30,10 +32,16 @@ def connect() -> Any:
     }
     wallet = os.environ.get("ORACLE_WALLET_BASE64")
     if wallet:
+        # The secret is base64 of the wallet ZIP downloaded from Oracle. It
+        # must be extracted into a directory: writing the decoded bytes onto
+        # the directory path itself fails before any connection is attempted.
         _WALLET_DIR = tempfile.TemporaryDirectory(prefix="fno-oracle-")
-        Path(_WALLET_DIR.name).write_bytes(base64.b64decode(wallet))
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(wallet))) as archive:
+            archive.extractall(_WALLET_DIR.name)
         kwargs["wallet_location"] = _WALLET_DIR.name
-        kwargs["wallet_password"] = os.environ.get("ORACLE_WALLET_PASSWORD")
+        password = os.environ.get("ORACLE_WALLET_PASSWORD")
+        if password:
+            kwargs["wallet_password"] = password
     return oracledb.connect(**kwargs)
 
 

@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from fno import learning, monitor, sensitivity
+from fno import learning, monitor, promotion, sensitivity
 from fno.experiments import RUNS_PATH, load_runs, run_experiments
 from fno.sensitivity import FACTORS, WEAKNESS_PATH
 from fno.strategy import (
@@ -38,6 +38,8 @@ def run_cycle(
     min_expectancy_inr: float,
     factors: tuple[float, ...] = FACTORS,
     cycle_id: str | None = None,
+    control_runner: Callable[[Strategy], dict[str, Any]] | None = None,
+    research_path: str | Path = promotion.RESEARCH_PATH,
 ) -> dict[str, Any]:
     """Run one closed loop and return its audit summary."""
     if not callable(runner):
@@ -52,14 +54,44 @@ def run_cycle(
     by_id = {s.strategy_id: s for s in runnable}
 
     findings: list[dict[str, Any]] = []
+    promotions: list[dict[str, Any]] = []
     # Accumulate across all baselines: only the last candidate's variants were
     # previously visible to monitoring.
     variant_runs: list[dict[str, Any]] = []
     variant_count = 0
+    blocked: list[str] = []
+    config = promotion.load_research(research_path)
     for run in baseline_runs:
         strategy = by_id[run["strategy_id"]]
         if run["status"] != "ok":
             continue  # the error already becomes an investigate_data signal
+
+        # Promotion is never implicit: a candidate needs a random-entry
+        # control and a declared significance threshold before it can be
+        # believed. Missing either blocks with a reason.
+        try:
+            alpha = promotion.require(config, "promotion.alpha")
+            floor = promotion.require(config, "promotion.min_candidates_for_correction")
+        except promotion.Unconfigured as exc:
+            blocked.append(str(exc))
+        else:
+            if control_runner is None:
+                blocked.append("unconfigured: random_control")
+            else:
+                control = control_runner(strategy)
+                passed, reasons = promotion.evaluate_promotion(
+                    expectancy=run["result"].get("net_expectancy"),
+                    random_expectancy=control.get("net_expectancy"),
+                    p_value=control.get("p_value"),
+                    n_candidates=len(baseline_runs),
+                    min_expectancy_inr=min_expectancy_inr,
+                    alpha=alpha, correction_floor=floor,
+                )
+                promotions.append({"strategy_id": strategy.strategy_id,
+                                   "promoted": passed, "reasons": reasons})
+                if not passed:
+                    blocked.extend(f"{strategy.strategy_id}: {r}" for r in reasons)
+
         variants = sensitivity.variants(strategy.parameters, factors)
         if not variants:
             continue
@@ -94,7 +126,8 @@ def run_cycle(
     cycle_runs = baseline_runs + variant_runs
     signals = monitor.feedback_signals(cycle_runs, findings)
     monitor.record_feedback(signals, feedback_path, cid)
-    children, blocked = learning.apply_feedback(signals, strategies_path, conditions_path)
+    learned, learn_blocked = learning.apply_feedback(signals, strategies_path, conditions_path)
+    blocked.extend(learn_blocked)
 
     return {
         "cycle_id": cid,
@@ -102,7 +135,8 @@ def run_cycle(
         "variants": variant_count,
         "findings": findings,
         "signals": signals,
-        "children": [c.strategy_id for c in children],
+        "children": [c.strategy_id for c in learned],
+        "promotions": promotions,
         "blocked": blocked,
         "total_runs": len(load_runs(runs_path)),
     }

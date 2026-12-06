@@ -1,0 +1,8 @@
+# Research-method thresholds (KAN-A). Omitted/empty keys are undecided and
+# block promotion with `unconfigured: <key>`; no method parameter is a literal
+# in Python. Statistical alpha is a method choice, not a trading threshold.
+[promotion]
+# Bonferroni family-wise error rate for N candidate strategies.
+alpha = 0.05
+# Minimum number of candidates before a multiplicity correction is applied.
+min_candidates_for_correction = 2

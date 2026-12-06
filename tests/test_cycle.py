@@ -28,7 +28,7 @@ class TestResearchCycle(unittest.TestCase):
             self.registry, self.conditions,
         )
 
-    def cycle(self, runner=fixture_runner, cid="cycle-1"):
+    def cycle(self, runner=fixture_runner, cid="cycle-1", control_runner=None):
         return run_cycle(
             runner,
             strategies_path=self.registry,
@@ -38,6 +38,7 @@ class TestResearchCycle(unittest.TestCase):
             conditions_path=self.conditions,
             min_expectancy_inr=0.0,
             cycle_id=cid,
+            control_runner=control_runner,
         )
 
     def test_one_cycle_evaluates_critiques_monitors_and_learns(self):
@@ -105,6 +106,20 @@ class TestResearchCycle(unittest.TestCase):
         self.assertEqual(result["total_runs"], 6)
         self.assertEqual(sum(1 for s in result["signals"]
                              if s["signal"] == "investigate_data"), 4)
+
+    def test_promotion_requires_a_random_control_and_blocks_without_one(self):
+        result = self.cycle()
+        self.assertTrue(any("random_control" in b for b in result["blocked"]), result)
+        self.assertEqual(result["promotions"], [])
+
+    def test_a_candidate_with_a_real_control_can_be_promoted(self):
+        def control(strategy):
+            return {"net_expectancy": -5.0, "p_value": 0.001}
+
+        result = self.cycle(cid="cycle-promote", control_runner=control)
+        self.assertEqual(len(result["promotions"]), 1)
+        self.assertTrue(result["promotions"][0]["promoted"], result)
+        self.assertFalse(any("does_not_beat_random" in b for b in result["blocked"]))
 
     def test_no_order_or_live_fields_are_written_anywhere(self):
         self.cycle()

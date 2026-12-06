@@ -75,6 +75,15 @@ class TestValidationBeforeDeployment(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("config_version mismatch" in r for r in reasons), reasons)
 
+    def test_unpromoted_candidate_blocks_deployment(self):
+        ok, reasons = validate_before_deployment(
+            self.policy, self.book, self.root,
+            promotion_results=[{"strategy_id": "s1", "promoted": False,
+                                "reasons": ["does_not_beat_random_entry"]}],
+        )
+        self.assertFalse(ok)
+        self.assertTrue(any("promotion blocked for s1" in r for r in reasons), reasons)
+
     def test_syntax_error_blocks(self):
         (self.root / "scripts" / "broken.py").write_text("def broken(:\n")
         self.assertTrue(any("syntax error" in r for r in check_syntax(self.root)))

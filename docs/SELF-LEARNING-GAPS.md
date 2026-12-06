@@ -95,6 +95,17 @@ hypothesise → evaluate (real engine, frozen windows) → critique → learn
 No live trading or order path is part of any step. Thresholds stay in config
 until the owner sets them; a `null` blocks the cycle with a reason.
 
+## Promotion gates — 2026-12-06
+
+G5 is now wired: `fno/promotion.py` requires a random-entry control, the policy
+expectancy floor and a Bonferroni-corrected p-value before a candidate is
+promoted; `config/research.toml` holds the method parameters. `cycle.run_cycle`
+calls it for every evaluated candidate and records blocked reasons, and
+`validate_before_deployment(promotion_results=...)` refuses a deployment whose
+candidate was not promoted. A missing control or p-value is always a blocking
+reason, never a pass. This is a statistical gate, not a licence to trade —
+the owner's entry conditions in `config/conditions.toml` are still unset.
+
 ## Open question for the owner
 
 The "steps" said to have been clarified are not present in any accessible

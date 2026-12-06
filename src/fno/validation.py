@@ -60,6 +60,7 @@ def validate_before_deployment(
     policy_path: str | Path = POLICY_PATH,
     book_path: str | Path = BOOK_PATH,
     root: str | Path = Path("."),
+    promotion_results: list[dict[str, Any]] | None = None,
 ) -> tuple[bool, list[str]]:
     """Return (passed, reasons). Any missing input is a blocking reason."""
     reasons: list[str] = []
@@ -91,6 +92,12 @@ def validate_before_deployment(
         floor = policy["expectancy"]["net_min_inr"]
         if metrics["net_expectancy"] is None or metrics["net_expectancy"] <= floor:
             reasons.append(f"net expectancy {metrics['net_expectancy']} <= {floor}")
+
+    if promotion_results is not None:
+        for item in promotion_results:
+            if not item.get("promoted"):
+                reasons.append("promotion blocked for " + str(item.get("strategy_id"))
+                               + ": " + ", ".join(item.get("reasons", [])))
 
     reasons.extend(check_syntax(root))
     return not reasons, reasons

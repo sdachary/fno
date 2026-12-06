@@ -23,13 +23,6 @@ _WALLET_DIR: tempfile.TemporaryDirectory[str] | None = None
 def connect() -> Any:
     """Open a thin-mode connection; never logs or returns credentials."""
     global _WALLET_DIR
-    import oracledb  # lazy: only a real Oracle run needs the driver
-
-    kwargs: dict[str, Any] = {
-        "user": os.environ["ORACLE_USER"],
-        "password": os.environ["ORACLE_PASSWORD"],
-        "dsn": os.environ["ORACLE_DSN"],
-    }
     wallet = os.environ.get("ORACLE_WALLET_BASE64")
     if wallet:
         # The secret is base64 of the wallet ZIP downloaded from Oracle. It
@@ -38,11 +31,19 @@ def connect() -> Any:
         _WALLET_DIR = tempfile.TemporaryDirectory(prefix="fno-oracle-")
         with zipfile.ZipFile(io.BytesIO(base64.b64decode(wallet))) as archive:
             archive.extractall(_WALLET_DIR.name)
-        kwargs["wallet_location"] = _WALLET_DIR.name
-        # A TNS alias in tnsnames.ora needs TNS_ADMIN; wallet_location only
-        # tells the driver where the wallet files are, not where to resolve
-        # the DSN alias from.
+        # A TNS alias needs TNS_ADMIN, and the driver reads it at import time,
+        # so this must happen BEFORE importing oracledb.
         os.environ["TNS_ADMIN"] = _WALLET_DIR.name
+
+    import oracledb  # lazy: only a real Oracle run needs the driver
+
+    kwargs: dict[str, Any] = {
+        "user": os.environ["ORACLE_USER"],
+        "password": os.environ["ORACLE_PASSWORD"],
+        "dsn": os.environ["ORACLE_DSN"],
+    }
+    if wallet:
+        kwargs["wallet_location"] = _WALLET_DIR.name
         password = os.environ.get("ORACLE_WALLET_PASSWORD")
         if password:
             kwargs["wallet_password"] = password

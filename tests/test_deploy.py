@@ -39,11 +39,20 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("skipped=", workflow)
         self.assertIn("exit 1", workflow)
 
-    def test_schedule_runs_weekdays_only(self):
+    def test_schedule_refreshes_every_15_minutes_on_weekdays(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()
-        self.assertIn("cron: \"20 14 * * 1-5\"", workflow)
-        self.assertNotIn("20 14 * * 1-7", workflow)
+        self.assertIn('cron: "*/15 4-9 * * 1-5"', workflow)
+        self.assertIn('cron: "45 3 * * 1-5"', workflow)
+        self.assertNotIn("Fetch index history", workflow)
+        self.assertNotIn("200 days ago", workflow)
+
+    def test_live_refresh_is_not_cdn_cached(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        headers = (root / "config/_headers").read_text()
+        self.assertIn("/index.html", headers)
+        self.assertIn("/signals.json", headers)
+        self.assertEqual(headers.count("Cache-Control: no-store"), 2)
 
     def test_backfill_workflow_migrates_full_archive_from_ci(self):
         root = pathlib.Path(__file__).resolve().parents[1]

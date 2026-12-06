@@ -76,6 +76,9 @@ class TestFlux(unittest.TestCase):
         self.assertIn("Money flow: bullish", html)
         self.assertIn("Momentum +0.51", html)
         self.assertIn("flow-bar", html)
+        self.assertIn("setInterval", html)
+        self.assertIn("signals.json?ts=", html)
+        self.assertIn("textContent", html)
 
 
 if __name__ == "__main__":

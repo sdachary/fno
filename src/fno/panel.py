@@ -1076,24 +1076,41 @@ if (urlParams.has('slippage')) {{
     document.getElementById('slippage-input').value = urlParams.get('slippage');
 }}
 
-// Update flux from signals.json
-const signals = {_json_for_script(signals_json)};
-const day = signals.days?.[0];
-if (day && day.updates) {{
-    // Use check slot (12:00) for live momentum, or plan slot (09:00)
-    const update = day.updates.find(u => u.slot === 'check') || day.updates[0];
-    if (update) {{
-        // Compute momentum from flux score
-        const fluxIndicator = update.indicators?.find(i => i[0] === 'Flux Score');
-        if (fluxIndicator) {{
-            const momentum = parseFloat(fluxIndicator[1]);
-            const bias = update.decision;
-            window.updateFlux?.(momentum, bias);
-            document.getElementById('flux-bias').textContent = 'Bias: ' + bias.replace('_', ' ').replace(/\\b\\w/g, c => c.toUpperCase());
-            document.getElementById('momentum-value').textContent = momentum.toFixed(3);
-        }}
+// Live refresh: re-read signals.json every 60s. All values are written with
+// textContent, never innerHTML, so fetched data cannot inject markup.
+const initialSignals = {_json_for_script(signals_json)};
+function applySignals(signals) {{
+    const day = signals?.days?.[0];
+    const update = day?.updates?.find(u => u.slot === '12:00' || u.slot === 'check')
+        || day?.updates?.[0];
+    if (!update) return;
+    const flux = update.flux || {{}};
+    const momentum = flux.momentum_score;
+    const direction = flux.direction || update.decision || 'neutral';
+    if (typeof momentum === 'number' && Number.isFinite(momentum)) {{
+        window.updateFlux?.(momentum, direction);
+        const bias = document.getElementById('flux-bias');
+        const value = document.getElementById('momentum-value');
+        if (bias) bias.textContent = 'Bias: ' + String(direction).replaceAll('_', ' ');
+        if (value) value.textContent = momentum.toFixed(3);
     }}
+    document.querySelectorAll('.flow-heading').forEach(el => {{
+        const known = flux.flow_known ? 'Measured' : 'NO FLOW DATA';
+        el.textContent = 'Money flow: ' + String(direction).replaceAll('_', ' ') + ' · ' + known;
+        el.className = 'flow-heading ' + String(direction).replace(/[^a-z_]/g, '');
+    }});
+    document.querySelectorAll('.flow-score').forEach(el => {{
+        el.textContent = 'Momentum ' + (typeof momentum === 'number' ? (momentum >= 0 ? '+' : '') + momentum.toFixed(2) : 'n/a')
+            + ' · trend ' + String(flux.trend || 'unknown');
+    }});
 }}
+applySignals(initialSignals);
+setInterval(() => {{
+    fetch('signals.json?ts=' + Date.now(), {{ cache: 'no-store' }})
+        .then(r => r.ok ? r.json() : null)
+        .then(s => {{ if (s) applySignals(s); }})
+        .catch(() => {{}});
+}}, 60000);
 """
 
     return _document(

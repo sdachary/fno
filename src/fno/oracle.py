@@ -50,9 +50,20 @@ def connect() -> Any:
     return oracledb.connect(**kwargs)
 
 
+def _clob_type() -> Any:
+    # None keeps the wrapper usable with a fake connection in offline tests;
+    # a real run always has the driver installed by the workflow.
+    try:
+        import oracledb
+    except ImportError:
+        return None
+    return oracledb.DB_TYPE_CLOB
+
+
 def append_book_row(conn: Any, row: dict[str, Any]) -> None:
     """Append one row; corrections are new rows, never updates."""
     with conn.cursor() as cur:
+        cur.setinputsizes(j=_clob_type())
         cur.execute(
             "INSERT INTO book_rows (session_date, provenance, suggestion, action, "
             "config_version, payload) VALUES (:d, :p, :s, :a, :v, :j)",
@@ -72,6 +83,7 @@ def load_book(conn: Any) -> list[dict[str, Any]]:
 def upsert_manifest(conn: Any, feed: str, record: dict[str, Any]) -> None:
     """Idempotent append for manifest attempts (one record per feed/date)."""
     with conn.cursor() as cur:
+        cur.setinputsizes(j=_clob_type())
         cur.execute(
             "MERGE INTO manifest m USING "
             "(SELECT :f feed, :d session_date FROM dual) s "
@@ -96,6 +108,7 @@ def load_manifest(conn: Any, feed: str) -> list[dict[str, Any]]:
 def put_index_cache(conn: Any, session_date: str, symbol: str,
                     bars: list[dict[str, Any]]) -> None:
     with conn.cursor() as cur:
+        cur.setinputsizes(j=_clob_type())
         cur.execute(
             "MERGE INTO index_cache c USING "
             "(SELECT :d session_date, :s symbol FROM dual) x "
@@ -123,6 +136,7 @@ def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str
 
 def put_config(conn: Any, key: str, value: Any) -> None:
     with conn.cursor() as cur:
+        cur.setinputsizes(j=_clob_type())
         cur.execute(
             "MERGE INTO config c USING (SELECT :k config_key FROM dual) x "
             "ON (c.config_key = x.config_key) "

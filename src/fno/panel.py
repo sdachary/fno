@@ -567,6 +567,33 @@ def _model_body(comparison: dict[str, Any]) -> str:
 </section>"""
 
 
+def _flux_body(reading: dict[str, Any] | None) -> str:
+    """Trend and money-flow readout for one update."""
+    if not reading:
+        return ""
+    direction = str(reading.get("direction", "unknown"))
+    trend = str(reading.get("trend", "unknown"))
+    score = reading.get("momentum_score")
+    score_text = f"{float(score):+.2f}" if isinstance(score, (int, float)) else "n/a"
+    width = max(0.0, min(100.0, (float(score) + 1.0) * 50.0)) if isinstance(score, (int, float)) else 50.0
+    rows = []
+    for key, label in (("breadth", "Breadth"), ("volume_ratio", "Volume ratio"),
+                       ("put_call_ratio", "Put/Call ratio"), ("oi_change", "OI change")):
+        value = reading.get(key)
+        if value is not None:
+            rows.append(f"<tr><th>{label}</th><td>{html.escape(str(value))}</td></tr>")
+    known = "Measured" if reading.get("flow_known") else "NO FLOW DATA"
+    return f"""
+    <div class="flux-readout">
+        <p class="flow-heading {html.escape(direction)}">
+            Money flow: {html.escape(direction.replace('_', ' '))} · {known}</p>
+        <p class="flow-score">Momentum {html.escape(score_text)} · trend {html.escape(trend)}</p>
+        <div class="flow-bar"><span style="width: {width:.1f}%"></span></div>
+        <table>{''.join(rows)}</table>
+    </div>
+    """
+
+
 def _signals_body(signals_json: dict[str, Any]) -> str:
     """Render the two updates side by side."""
     day_data = signals_json["days"][0] if signals_json.get("days") else {}
@@ -607,6 +634,7 @@ def _signals_body(signals_json: dict[str, Any]) -> str:
             <h3>{slot_time} {slot.capitalize()}</h3>
             <p class="fig {bias_class}">{html.escape(label)}</p>
             <p class="note">{html.escape(u.get('basis', ''))}</p>
+            {_flux_body(u.get('flux'))}
             {contract_html}
             <details class="indicators">
                 <summary>Indicators</summary>
@@ -806,6 +834,16 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .update-card h3 { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .update-card .fig { font-size: 1.25rem; margin: .25rem 0; }
 .update-card .note { font-size: .75rem; margin-bottom: .75rem; }
+.flux-readout { margin: .5rem 0 .75rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: rgba(110, 168, 254, .04); }
+.flow-heading { font-weight: 600; font-size: .9rem; margin: 0 0 .25rem; }
+.flow-heading.bullish, .flow-heading.strong_bullish { color: var(--good); }
+.flow-heading.bearish, .flow-heading.strong_bearish { color: var(--bad); }
+.flow-score { font-size: .78rem; color: var(--muted); margin: 0 0 .4rem; font-variant-numeric: tabular-nums; }
+.flow-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.flow-bar span { display: block; height: 100%; background: var(--accent); }
+.flux-readout table { width: 100%; margin-top: .4rem; font-size: .78rem; }
+.flux-readout th { text-align: left; color: var(--muted); font-weight: 400; }
+.flux-readout td { text-align: right; font-variant-numeric: tabular-nums; }
 .contract-summary { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .contract-summary .pair { display: flex; gap: .5rem; margin: .25rem 0; font-size: .82rem; }
 .contract-summary dt { color: var(--muted); min-width: 70px; }

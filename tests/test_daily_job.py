@@ -200,6 +200,21 @@ class StatelessOraclePath(unittest.TestCase):
         self.assertEqual(update["no_trade_reason"], "rsi_max")
         self.assertTrue(all(v is None for v in update["model_confidence"].values()))
 
+    def test_signals_carry_the_visual_flux_readout(self):
+        conditions = {"flux": {"macd_weight": 0.2, "rsi_weight": 0.2,
+                               "breadth_weight": 0.2, "volume_weight": 0.3},
+                      "bias_thresholds": {"strong_bullish_momentum": 0.7,
+                                          "bullish_momentum": 0.3,
+                                          "bearish_momentum": -0.3,
+                                          "strong_bearish_momentum": -0.7}}
+        signals = daily_job.build_signals(date(2024, 1, 1), {
+            "refused": "rsi_max", "book": [self.row],
+            "features": {"trend": "up", "rsi": 70.0, "breadth": 0.8},
+        }, conditions)
+        flux = signals["days"][0]["updates"][0]["flux"]
+        self.assertEqual(flux["trend"], "up")
+        self.assertIn(flux["direction"], ("bullish", "strong_bullish"))
+
     def test_run_writes_signals_and_appends_to_oracle(self):
         conn = object()
         with tempfile.TemporaryDirectory() as d:

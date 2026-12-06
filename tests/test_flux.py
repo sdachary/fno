@@ -1,0 +1,68 @@
+"""Visual flux readout tests (market status, not a trading gate)."""
+
+import unittest
+
+from fno import flux
+from fno.panel import divergence_panel, render_flux_page
+from fno.panel import ledger_card, model_comparison
+
+
+CONDITIONS = {
+    "flux": {"macd_weight": 0.2, "rsi_weight": 0.2,
+             "breadth_weight": 0.2, "volume_weight": 0.3},
+    "bias_thresholds": {"strong_bullish_momentum": 0.7, "bullish_momentum": 0.3,
+                        "bearish_momentum": -0.3, "strong_bearish_momentum": -0.7},
+}
+
+
+class TestFlux(unittest.TestCase):
+    def test_bullish_inputs_give_a_bullish_direction(self):
+        reading = flux.compute_flux({
+            "trend": "up", "rsi": 70.0, "macd": 12.0, "macd_signal": 5.0,
+            "breadth": 0.8, "volume_ratio": 1.4,
+        }, CONDITIONS)
+        self.assertEqual(reading["direction"], "bullish")
+        self.assertGreater(reading["momentum_score"], 0.3)
+        self.assertEqual(reading["trend"], "up")
+        self.assertTrue(reading["flow_known"])
+
+    def test_bearish_inputs_give_a_bearish_direction(self):
+        reading = flux.compute_flux({
+            "trend": "down", "rsi": 30.0, "macd": 2.0, "macd_signal": 9.0,
+            "breadth": 0.2, "volume_ratio": 0.7,
+        }, CONDITIONS)
+        self.assertEqual(reading["direction"], "bearish")
+        self.assertLess(reading["momentum_score"], -0.3)
+
+    def test_missing_flow_inputs_are_reported_not_fabricated(self):
+        reading = flux.compute_flux({"trend": "up"}, CONDITIONS)
+        self.assertFalse(reading["flow_known"])
+        self.assertIsNone(reading["breadth"])
+        self.assertIn(reading["direction"], ("bullish", "neutral"))
+
+    def test_missing_config_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "unconfigured: flux.macd_weight"):
+            flux.compute_flux({}, {"flux": {}, "bias_thresholds": {}})
+
+    def test_page_renders_the_money_flow_readout(self):
+        signals = {"days": [{"date": "2026-12-06", "updates": [{
+            "slot": "12:00", "slot_time": "12:00", "decision": "no_trade",
+            "label": "No trade", "basis": "Flux readout", "indicators": [],
+            "gate": [], "contract": None,
+            "flux": {"trend": "up", "direction": "bullish",
+                     "momentum_score": 0.51, "breadth": 0.75,
+                     "volume_ratio": 1.2, "flow_known": True},
+        }]}]}
+        html = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": {"state": "no_trade"},
+             "ledger": ledger_card([]), "model": model_comparison(None)},
+            signals, {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertIn("Money flow: bullish", html)
+        self.assertIn("Momentum +0.51", html)
+        self.assertIn("flow-bar", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

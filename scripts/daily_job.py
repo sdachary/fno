@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, gates, guardrails, ledger, nse, oracle, trading  # noqa: E402
+from fno import books, contract, features, flux, gates, guardrails, ledger, nse, oracle, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -274,7 +274,9 @@ def decide(
     }
 
 
-def build_signals(day: date, outcome: dict[str, Any]) -> dict[str, Any]:
+def build_signals(
+    day: date, outcome: dict[str, Any], conditions: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The section-7 signals.json record for one decided session.
 
     Model confidence stays null until a model is actually in the decision path:
@@ -318,6 +320,7 @@ def build_signals(day: date, outcome: dict[str, Any]) -> dict[str, Any]:
         "gate": [],
         "contract": contract,
         "no_trade_reason": refused,
+        "flux": flux.compute_flux(features, conditions or {}) if conditions else None,
     }
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -396,7 +399,7 @@ def run(day: date, out: pathlib.Path) -> int:
         "ledger": ledger_card([]),
         "model": model_comparison(None),
     }
-    signals = build_signals(day, outcome)
+    signals = build_signals(day, outcome, conditions)
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)
 

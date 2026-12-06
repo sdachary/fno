@@ -129,7 +129,6 @@ def put_index_cache(conn: Any, session_date: str, symbol: str,
             d=session_date, s=symbol, j=lob,
         )
     conn.commit()
-    lob.free()
 
 
 def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str, Any]] | None:

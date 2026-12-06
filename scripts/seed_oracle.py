@@ -33,8 +33,13 @@ def main() -> int:
     book = nse.load_manifest(_source(BOOK, "book.jsonl"))
     fo = nse.load_manifest(_source(FO_MANIFEST, "manifest.jsonl"), feed="fo")
     idx = nse.load_manifest(_source(INDEX_MANIFEST, "index_manifest.jsonl"), feed="index")
+    recorded = oracle.load_book(conn)
     for row in book:
+        # Idempotent: re-running the workflow must not double-count evidence.
+        if any(existing == row for existing in recorded):
+            continue
         oracle.append_book_row(conn, row)
+        recorded.append(row)
     for record in fo:
         oracle.upsert_manifest(conn, "fo", record)
     for record in idx:

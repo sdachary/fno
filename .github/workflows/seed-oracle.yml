@@ -47,5 +47,8 @@ jobs:
           print("book:", len(oracle.load_book(c)))
           print("fo:", len(oracle.load_manifest(c, "fo")))
           print("index:", len(oracle.load_manifest(c, "index")))
+          with c.cursor() as cur:
+              cur.execute("SELECT session_date, symbol, LENGTH(payload) FROM index_cache")
+              print("index_cache rows:", list(cur))
           print("bars:", len(oracle.load_index_cache(c, "archive", "NIFTY") or []))
           PY

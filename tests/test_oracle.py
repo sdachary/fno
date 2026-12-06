@@ -99,11 +99,12 @@ class TestOracleWrapper(unittest.TestCase):
         }
         with patch.dict(sys.modules, {"oracledb": fake}), patch.dict(os.environ, env, clear=False):
             self.assertEqual(oracle.connect(), "connection")
-        self.assertTrue(Path(captured["wallet_location"]).is_dir())
-        self.assertEqual(
-            sorted(p.name for p in Path(captured["wallet_location"]).iterdir()),
-            ["cwallet.sso", "tnsnames.ora"],
-        )
+            self.assertEqual(os.environ.get("TNS_ADMIN"), captured["wallet_location"])
+            self.assertTrue(Path(captured["wallet_location"]).is_dir())
+            self.assertEqual(
+                sorted(p.name for p in Path(captured["wallet_location"]).iterdir()),
+                ["cwallet.sso", "tnsnames.ora"],
+            )
         self.assertNotIn("wallet_password", captured)
 
     def test_missing_config_returns_none(self):

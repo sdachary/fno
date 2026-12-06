@@ -5,6 +5,27 @@ live credentials in the repo, and no personal data beyond a paper ledger. The
 goal is that nobody else can read the page, change the data, or exploit the
 rendered output.
 
+## Owner-accepted posture (2026-12-06)
+
+The owner confirms that the GitHub repository is private, the Oracle secrets
+were set personally, and access to the system is **through Cloudflare Pages
+only**. Therefore:
+
+- Keeping the personally-set Oracle credentials in GitHub Secrets is accepted
+  for now; the least-privilege `fno_app` user is optional hardening, not a
+  blocker. Rotate the secrets periodically.
+- The Cloudflare API token may remain as set; reducing it to Pages:Edit is
+  recommended defence-in-depth, not required for the system to work.
+- Cloudflare Access on the Pages URL is the access-control boundary that must
+  be enabled and verified.
+
+## What the deploy token is for
+
+`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` are used by exactly one step:
+`wrangler pages deploy public --project-name=fno-signals --branch=main`. It
+uploads the generated static `index.html`, `signals.json` and `_headers`. The
+browser never sees this token and the page never calls Cloudflare's API.
+
 ## Access control (manual, in Cloudflare)
 
 - The page is deployed to Cloudflare Pages project `fno-signals`.

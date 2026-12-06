@@ -119,6 +119,7 @@ def put_index_cache(conn: Any, session_date: str, symbol: str,
             "DELETE FROM index_cache WHERE session_date = :d AND symbol = :s",
             d=session_date, s=symbol,
         )
+        cur.setinputsizes(lob=_clob_type())
         cur.execute(
             "INSERT INTO index_cache (session_date, symbol, payload) "
             "VALUES (:d, :s, EMPTY_CLOB()) RETURNING payload INTO :lob",

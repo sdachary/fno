@@ -11,7 +11,7 @@
 | Decision | Detail |
 |----------|--------|
 | **Starter page** | Market status with flux animation (money flow, market momentum visualization) |
-| **Fyers** | Removed from the decision path; `docs/FYERS-FACTS.md` remains the measured reference. 552 post-cutoff sessions need a data source (Yahoo fallback for index closes is wired). |
+| **Broker API** | Retired — no broker source, credentials or files remain. Option-chain history comes from the archived NSE bhavcopy in Oracle. |
 | **Personal entry conditions** | Not understood — pivot to visual/flux-based market status instead of rule-based gates |
 | **Yahoo Index Source** | **IMPLEMENT** — cross-check source for Nifty/Bank Nifty |
 | **LogisticBaseline training** | Free tier AI APIs or Oracle Flex VM (later) |
@@ -26,8 +26,6 @@
 ## Revised Architecture (Post-Decisions)
 
 ### Removed
-- `src/fno/fyers.py` — Fyers API client
-- `src/fno/fyers_archive.py` — Fyers archive rebuild
 - `src/fno/models.py` OllamaDecisionModel — not available
 - `src/fno/models.py` LogisticBaseline — deferred (free tier AI later)
 - `config/conditions.toml` starter defaults — pivot to visual flux approach
@@ -64,8 +62,6 @@
 | File | Status | Action |
 |------|--------|--------|
 | `src/fno/nse.py` | **Keep** | Core data source, enhance for MCP |
-| `src/fno/fyers.py` | **DELETE** | Remove — Fyers eliminated |
-| `src/fno/fyers_archive.py` | **DELETE** | Remove — Fyers eliminated |
 | `src/fno/features.py` | **Keep** | Core features |
 | `src/fno/gates.py` | **Simplify** | Visual-driven, fewer hard gates |
 | `src/fno/contract.py` | **Keep** | Contract selector |

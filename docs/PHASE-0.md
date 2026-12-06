@@ -1,70 +1,33 @@
-# Phase 0 — Accounts and Guardrails
+# Phase 0/1 — Verified facts (historical record)
 
-**Status:** Private repository, payment-method verification, and paper guardrails complete. Live-cap input, account, API, and data checks are OPEN.
+**Status:** Paper guardrails, repository and public-data foundation are complete.
+Account/provider items from the original plan were retired by owner decision
+(2026-11-29): no broker source, no rule-based entry conditions — the page is a
+visual flux market status. See `docs/STATUS.md` for the decisions and
+`docs/GUARDRAILS.md` for the enforced limits.
 
-## Checklist
+## Complete
 
-- [x] Create a private GitHub repository
-  - **DONE:** User-created private repo `sdachary/fno` is the origin.
-- [x] Confirm no payment method is attached
-  - **DONE:** Verified GitHub Free, no payment method, no next payment due, and metered usage fully covered by included usage.
-- [ ] Open the Fyers account and create an API app
-  - **OPEN:** Requires account access. Fyers confirmed as the single provider (free, no payment method, minute history from 2017).
-- [ ] Prove unattended Fyers login works (fallback: Angel One)
-  - **OPEN:** Requires account access.
-- [ ] Check Fyers option-chain fields: bid, ask, OI, IV, greeks
-  - **OPEN:** Requires API access.
-- [ ] Check how far back Fyers intraday candles go
-  - **OPEN:** Requires API access.
-- [ ] Join the TypeSafe Jev waitlist and note gateway fallbacks
-  - **OPEN:** Requires external sign-up.
-- [ ] Create the Cloudflare account and a Pages project
-  - **OPEN:** Requires account creation.
-- [ ] Create a Kaggle account for training notebooks
-  - **OPEN:** Requires account creation.
-- [ ] Write the go-live gates and the total-loss cap with numbers
-  - **DONE:** Paper gates are documented in `docs/GUARDRAILS.md`, enforced in `config/policy.toml`, and missing live-cap approval fails closed.
-  - **OPEN:** The owner must supply and approve a concrete total-loss rupee cap.
+- Private repo `sdachary/fno`, no payment method attached.
+- Paper gates documented in `docs/GUARDRAILS.md` and enforced by
+  `config/policy.toml`; missing live-cap approval fails closed.
+- Go-live gates and total-loss cap set by the owner: INR 30,000.
 
-## Next phase
-
-Phases overlap; Phase 1 (Data foundation) work may begin alongside open Phase 0 items. Account items are not a hard gate.
-
-## Data sources (decided 2026-09-26)
-
-- **Primary:** Fyers API — free, minute history from 2017-07-03, full option-chain greeks.
-- **Fallback:** NSE archives (`nsearchives.nseindia.com` bhavcopy / FO) — official, free, no API key. Used automatically when Fyers is unavailable so a broker maintenance window cannot create a gap in the paper-trading sample.
-- **Cross-check:** overlapping Fyers and NSE bars are compared; disagreements are flagged for review.
-- **Excluded:** TradingView. No official API — every client reverse-engineers its private WebSocket, anonymous access caps at 5,000 bars, and its ToS restrict automated collection. Not reproducible enough for evidence.
-- NSE's live `/api/option-chain-indices` JSON needs a cookie handshake and is ToS-restricted: occasional checks only, never the pipeline backbone.
-
-### NSE F&O bhavcopy ends 2024-07-05 (verified 2026-09-26)
-
-The fallback is **not** a substitute for the broker at recent dates. Live probe:
+## NSE F&O bhavcopy ends 2024-07-05 (verified 2026-09-26)
 
 | Archive | 2024-07-05 | 2024-07-08 | 2026-09-25 |
 | --- | --- | --- | --- |
 | `fo{DD}{Mon}{YYYY}bhav.csv.zip` | 200 | **404** | **404** |
 | `ind_close_all_{DDMMYYYY}.csv` | 200 | 200 | 200 |
 
-NSE discontinued the daily F&O bhavcopy after 2024-07-05; the index close archive
-continues to the present. So:
+- **2021-01-01 to 2024-07-05** — 869 trading days of free option chain. The
+  fetcher touched all 2,095 calendar dates and collected every session the
+  archive offers.
+- **2024-07-08 onward** — no free option chain exists. The full archive was
+  migrated to Oracle by `fno-oracle-backfill` (2026-12-06): 1,282 FO manifest
+  records, 2,166 index records, 1,468 index bars.
 
-- **2021-01-01 to 2024-07-05** — 869 trading days of free option chain, enough for
-  the backtest. This range is complete: the fetcher touched all 2,095 calendar
-  dates in 2021-01-01 to 2026-09-26 and collected every session the archive
-  offers.
-- **2024-07-08 onward** — ~560 trading days of option chain exist nowhere free.
-  The broker API is the only source.
-
-Consequence: the backtest window is fixed at 2021-01-01 to 2024-07-05, and the
-50-day paper forward test *requires* Fyers credentials. Fyers is therefore load
-bearing for anything after 2024-07-05, not merely preferred.
-
-### Verified backfill classification (2026-09-26)
-
-The index close archive was pulled for the same 2,095 calendar dates and used as
-the session oracle. Every uncollected date is now accounted for:
+### Backfill classification (verified 2026-09-26)
 
 | Bucket | Count | Meaning |
 | --- | --- | --- |
@@ -74,38 +37,23 @@ the session oracle. Every uncollected date is now accounted for:
 | unpublished | 553 | confirmed session, no free source (552 post-cutoff + 2021-03-30) |
 | **gap** | **0** | **recoverable — none remain** |
 
-1,421 confirmed sessions = 869 collected + 552 post-cutoff. **Zero recoverable
-gaps**, so the 2021-01-01 to 2024-07-05 option chain is complete as a free
-source can make it. The single pre-cutoff absence is 2021-03-30, the date of
-NSE's full-day technical outage: the index close was published but no bhavcopy
-was ever filed, confirmed 404 on retry.
+`classify_gaps` in `src/fno/nse.py` reports `gap` only for a confirmed session
+the F&O manifest has no attempt record for. Without index records it raises
+rather than guessing, because otherwise every gap would look like a holiday.
+The "~80-session hole 2024-07-06 → 2024-10-31" claim in older documents was
+**false** (see `docs/AUDIT-2026-12-04.md`).
 
-`classify_gaps` in `src/fno/nse.py` reports `gap` only for a confirmed session the
-F&O manifest has no attempt record for, so "retryable" means never tried rather
-than "tried and failed". Without index records it raises rather than guessing,
-because otherwise every gap would look like a holiday.
+## Lot sizes and expiry calendar, derived from the bhavcopy
 
-Phase 1 details live in the plan: `wiki/plans/fno/signals-plan.md`.
-### Lot sizes and expiry calendar, derived from the bhavcopy (2026-09-26)
-
-The bhavcopy carries no lot-size column, so the sizes were previously taken from
-recollection. They are now **derived from the archive itself**. NSE publishes
-traded value for every row, and for a futures row that value is
-`CLOSE x CONTRACTS x market_lot`, so the lot size falls out of the file already
-on disk:
+The bhavcopy carries no lot-size column, so sizes are derived from traded
+value: for a futures row `CLOSE × CONTRACTS × market_lot`, hence
 
 ```
-lot = VAL_INLAKH x 100000 / (CLOSE x CONTRACTS)
+lot = VAL_INLAKH × 100000 / (CLOSE × CONTRACTS)
 ```
 
-Futures rows only. Their price is an index-level number, so valuing the day at
-the close is accurate; on an option premium the same approximation is far
-looser. The result is a ratio rather than an integer, landing within ~1.5% of
-the true size, so a value is only believed as a change once it has persisted for
-three consecutive sessions — otherwise one corrupt download would invent a
-regime and silently reprice every option cost downstream.
-
-Run over all 869 stored days, all expiries within a day agreeing to 0.01:
+Futures rows only; a value is believed as a change only after three consecutive
+sessions. Over all 869 stored days:
 
 | Symbol | In force from | Lot size |
 | --- | --- | --- |
@@ -115,18 +63,11 @@ Run over all 869 stored days, all expiries within a day agreeing to 0.01:
 | BANKNIFTY | 2021-01-01 | 25 |
 | BANKNIFTY | 2023-05-26 | 15 |
 
-This corrected a real error. The July 2024 liquidity analysis had assumed NIFTY
-lot 50, but the size in force from 2024-04-26 was **25**, so every NIFTY lot cost
-in that analysis was overstated by 2x. `docs/GUARDRAILS.md` has been
-recomputed. The sizing conclusion survives and in fact strengthens, because an
-INR 850 position at lot 25 buys a premium of up to INR 31.53, deep inside the
-liquid band.
+This corrected a real error: the July 2024 liquidity analysis assumed NIFTY lot
+50, but lot 25 had been in force since 2024-04-26, doubling every cost estimate.
 
-The expiry calendar is read the same way, from `EXPIRY_DT`: 869 sessions per
-symbol, every session listing its live expiries, 203 distinct NIFTY expiries over
-the window, on a 7-day weekly cadence with long-dated calendars alongside. This
-covers the backtest window only. Expiries for sessions after 2024-07-05 are not
-derivable from the archive and belong to the broker feed.
+The expiry calendar comes from `EXPIRY_DT`: 869 sessions per symbol, 203 distinct
+NIFTY expiries, 7-day weekly cadence with long-dated calendars alongside.
 
 ```sh
 PYTHONPATH=src python3 -m fno.nse --kind lots

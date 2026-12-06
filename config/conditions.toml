@@ -1,3 +1,6 @@
+# Owner decision 2026-11-29: no rule-based personal entry conditions.
+# The page is a visual flux market status; this file deliberately has no gate
+# keys. The gate returns NO_TRADE (unconfigured: ...) until the owner sets them.
 # Visual Flux Configuration — Market Status Page
 #
 # This replaces the rule-based condition gate with visual flux parameters.

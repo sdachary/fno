@@ -32,7 +32,7 @@ with **no real money**, then a go/no-go decided by gates written in advance. Hyp
 - **Runner:** GitHub Actions with stateless Oracle-backed state (book/manifests/index cache in Oracle ATP); no persistent runner state. Access via Cloudflare Pages behind Cloudflare Access.
   The scheduled workflow stays **disabled** (`schedule:` commented out) until the owner enables it.
 - **Data:** NSE bhavcopy for end-of-day history (free, formats change; cache raw files, never overwrite them).
-  Fyers API for intraday candles and the live option chain (account not yet verified; keep it a stub behind the interface).
+  Option-chain history comes from the NSE bhavcopy archive stored in Oracle; there is no broker source.
   Optional research-only source: Yahoo index candles for `^NSEI` / `^NSEBANK` (unofficial, may rate-limit cloud IPs; cache heavily).
 - **Interface:** `DataSource` in `src/datasources/base.py`. Backtest and live use the same interface.
 - **Decision pipeline, in this order:**
@@ -52,6 +52,8 @@ with **no real money**, then a go/no-go decided by gates written in advance. Hyp
 - **Paper fills:** buy at ask plus slippage, sell at bid minus slippage, all charges, correct lot size for the date.
 - **Output:** `signals.json` (schema in section 7) plus the paper ledger, published to a private static page
   (Cloudflare Pages behind Access). The page shows each day's two updates side by side, a "No trade" state, the contract card, the ledger, and a model comparison.
+**Owner decision (2026-11-29):** no rule-based personal entry conditions — the page is a visual flux market status. `config/conditions.toml` therefore has no gate keys by design; the gate returns `NO_TRADE (unconfigured: …)` with a reason, which is the honest state until the owner supplies conditions.
+
 - Update times are config, not code. Do not tune them by scanning every window: test only pre-declared candidate windows.
 
 ## 4. Facts the planner reported but you must verify
@@ -62,7 +64,6 @@ Write each verified fact, with its source and date checked, to `docs/facts.md`. 
 - Expiry rules (Nifty weekly; Bank Nifty monthly, last Tuesday), plus NSE holiday calendars.
 - Bhavcopy format and URLs. A June 2026 circular reportedly phases out older formats from 12 Oct 2026.
 - Current charge rates: brokerage (broker-dependent), STT on option sell premium, exchange fees, GST, stamp duty.
-- What Fyers returns for option chains (bid, ask, OI, IV, greeks), how far back intraday candles go, and whether unattended login works.
 - Whether Yahoo returns about 60 days of 5-minute bars for `^NSEI` and `^NSEBANK`, and whether it blocks GitHub-hosted runners.
 
 ## 5. Upstream reference: `Jakeschincariol/day-trader-skill`
@@ -102,7 +103,7 @@ Trading-day and expiry helpers using only rules recorded in `docs/facts.md`. IST
 *Done when* tests cover null handling (fail closed), date-effective lookups and holidays.
 
 **T3. Data sources.** A `Candle` schema with timezone-aware timestamps. `BhavcopySource` (download with retries, raw cache, parquet, tolerant parsing of format changes).
-`YahooIndexSource` for the two indices, research-only, cached, with backoff on HTTP 429. A data-quality module (gaps, duplicates, missing strikes). `FyersSource` stays a stub.
+`YahooIndexSource` for the two indices, research-only, cached, with backoff on HTTP 429. A data-quality module (gaps, duplicates, missing strikes). No broker data source exists.
 *Done when* tests pass on small fixtures and no network is used in tests.
 
 **T4. Features and condition gate.** Implement features and the gate from config. Output is a per-rule pass/fail list plus an overall result with reasons.

@@ -83,7 +83,7 @@ REFUSAL_LABELS = {
     "insufficient_history": f"fewer than {MIN_INDEX_BARS} index sessions of history",
     "option_chain_unavailable": (
         f"NSE discontinued the F&O bhavcopy after {FO_FEED_LAST_DAY:%d-%b-%Y}; "
-        "live quotes need the Fyers feed, which is still unverified"
+        "no live option chain is available from the archived sources"
     ),
     "option_chain_not_yet_published": "NSE has not published this session's chain yet",
     "no_call_candidates": "no NIFTY call in the DTE band is liquid enough to consider",

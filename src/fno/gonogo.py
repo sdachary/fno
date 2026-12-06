@@ -2,7 +2,7 @@
 
 Brier score, reliability curve, and random-entry control for the label set.
 This costs a day and gates the entire model line. If the answer is no,
-no choice of model helps — and that is learned before the Fyers window
+no choice of model helps — and that is learned before any forward window is spent
 is spent, not after.
 """
 

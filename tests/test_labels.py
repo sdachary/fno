@@ -42,6 +42,22 @@ class TestLabels(unittest.TestCase):
     def test_horizons_constant(self):
         self.assertEqual(labels.HORIZONS, (1, 3, 5))
 
+    def test_last_session_without_next_rows_is_skipped(self):
+        from fno import labels as label_module
+        from fno import trading
+        config = trading.load_trading()
+        sessions = [{
+            "date": date(2024, 1, 1), "index": [{"close": 100.0 + i, "high": 101.0 + i,
+                "low": 99.0 + i, "volume": 1000.0} for i in range(60)],
+            "rows": [], "next_rows": None,
+        }]
+        self.assertEqual(label_module.build_labels(
+            sessions=sessions, conditions={"config_version": "v1"}, risk_inr=800.0,
+            lot_timeline=[{"symbol": "NIFTY", "from": "2020-01-01", "lot": 25}],
+            capital_inr=100000.0, half_spread=0.5, slippage=0.5, stop_pct=0.03,
+            target_inr=float(trading.require(config, "execution.target_inr")),
+        ), [])
+
     def test_build_labels_produces_the_declared_horizons_from_a_fixture(self):
         start = date(2024, 1, 1)
         sessions = [session(start + timedelta(days=i), selectable=i == 0) for i in range(7)]

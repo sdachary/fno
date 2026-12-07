@@ -118,7 +118,10 @@ def build_labels(
         except NoViableContract:
             continue
 
-        # Entry price (next session open + half_spread)
+        # Entry price (next session open + half_spread). The last session has
+        # no successor: it can never be entered, so skip it explicitly.
+        if not session.get("next_rows"):
+            continue
         entry_open = _open_for(session["next_rows"], chosen)
         if entry_open is None:
             continue

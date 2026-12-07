@@ -3,146 +3,214 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FNO — private market status</title>
+<title>FNO — market status</title>
 <style>
-:root { color-scheme: dark; --bg:#0f1115; --panel:#171a21; --line:#282d38;
-  --text:#e7ebf3; --muted:#8f9bb3; --good:#5fca8b; --bad:#f2686a; --accent:#6ea8fe; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text);
-  font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-header { padding:1.2rem 1.4rem .6rem; }
-h1 { margin:0; font-size:1.35rem; }
-h2 { margin:0 0 .6rem; font-size:1rem; color:var(--muted); font-weight:600; }
-.note { color:var(--muted); font-size:.78rem; }
-main { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
-  padding:.6rem 1.4rem 2rem; align-items:start; }
-.card { background:var(--panel); border:1px solid var(--line); border-radius:.7rem; padding:1rem; }
-.fig { font-size:1.25rem; margin:.2rem 0; font-variant-numeric:tabular-nums; }
-.up,.bullish,.strong_bullish { color:var(--good); }
-.down,.bearish,.strong_bearish { color:var(--bad); }
-.chips { display:flex; flex-wrap:wrap; gap:.4rem; }
-.chip { padding:.25rem .5rem; border-radius:1rem; border:1px solid var(--line);
-  font-size:.78rem; font-variant-numeric:tabular-nums; }
-svg { width:100%; height:auto; display:block; }
-.status { padding:.6rem 1.4rem; color:var(--muted); font-size:.8rem; }
+:root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;
+ --up:#2f9e5f;--upbg:#e7f5ec;--upline:#9fd8b5;--down:#d6455d;--downbg:#fbe9ec;
+ --downline:#f0a9b5;--blue:#3b5bdb;--gold:#b7791f}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+ font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cond{font-family:"Arial Narrow","Roboto Condensed",Impact,sans-serif;letter-spacing:.5px}
+header{display:flex;align-items:center;gap:14px;padding:12px 22px 6px;flex-wrap:wrap}
+header h1{margin:0;font:700 19px "Arial Narrow","Roboto Condensed",sans-serif;letter-spacing:.8px}
+header .sub{color:var(--muted);font-size:11.5px}
+header .sp{flex:1}
+.live{font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up);animation:pl 1.2s infinite}
+@keyframes pl{50%{opacity:.25}}
+main{padding:6px 22px 26px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-width:0;position:relative}
+.card h2{margin:0 0 6px;font:700 12px "Arial Narrow",sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+.wide{grid-column:span 12}.half{grid-column:span 6}
+.hero{grid-column:span 8}.side{grid-column:span 4}
+@media(max-width:900px){.hero,.side,.half{grid-column:span 12}}
+.fig{font:700 24px "Arial Narrow",sans-serif;letter-spacing:.4px;margin:2px 0;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--muted)}
+.note{color:var(--muted);font-size:10.5px;margin-top:8px;line-height:1.5}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:7px}
+.bar i{display:block;height:100%;background:var(--blue);transform-origin:left;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.rr{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:8px}
+.rr i{display:block;height:100%;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.rrl{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:3px}
+.tiles{display:flex;flex-wrap:wrap;gap:6px}
+.tile{border:1px solid var(--upline);background:var(--upbg);border-radius:3px;padding:4px 7px;min-width:92px;transition:transform .15s,box-shadow .15s;cursor:default}
+.tile.bear{border-color:var(--downline);background:var(--downbg)}
+.tile:hover{transform:translateY(-2px);box-shadow:0 6px 14px -10px rgba(20,26,38,.4)}
+.tile b{font:700 12px "Arial Narrow",sans-serif;letter-spacing:.3px;display:block;white-space:nowrap}
+.tile span{font-size:10.5px;font-variant-numeric:tabular-nums}
+canvas{width:100%;display:block}
+#spark{height:74px}#chart{height:210px}
+.gauge{display:flex;align-items:center;gap:14px}
+.gauge svg{width:74px;height:74px;flex:none}
+.gauge .arc{transition:stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1)}
+#tip{position:fixed;pointer-events:none;background:#fff;border:1px solid var(--line);
+ box-shadow:0 6px 20px rgba(20,26,38,.16);padding:7px 9px;font-size:10.5px;line-height:1.5;z-index:50;display:none;min-width:180px}
+#tip b{font:700 13px "Arial Narrow",sans-serif}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header><h1>FNO — market status</h1>
-<p class="note">Private research page. Delayed cash-market data, 1–3 min. Not investment advice.</p></header>
-<div class="status" id="status">Connecting…</div>
-<main>
-  <section class="card"><h2>Live cash market</h2>
-    <p class="fig" id="live-nifty">—</p><p class="note" id="live-note">—</p>
-    <div class="chips" id="live-chips"></div></section>
-  <section class="card"><h2>Paper suggestion — index points</h2>
-    <p class="fig" id="suggestion">—</p><p class="note" id="suggestion-note">—</p></section>
-  <section class="card"><h2>Flow readout</h2>
-    <p class="fig" id="flux">—</p><p class="note" id="flux-note">—</p></section>
-  <section class="card"><h2>Nifty last 30 sessions</h2><svg id="spark" viewBox="0 0 300 64"></svg></section>
-  <section class="card"><h2>Daily structure</h2><svg id="chart" viewBox="0 0 600 220"></svg>
-    <p class="note" id="chart-note">—</p></section>
-  <section class="card"><h2>Relative strength vs Nifty 50</h2>
-    <div class="chips" id="sector"></div></section>
-</main>
+<header><h1>FNO · MARKET STATUS</h1>
+ <span class="sub">NSE cash · delayed 1–3 min · research only, not advice</span>
+ <span class="sp"></span><span class="live"><span class="dot"></span><span id="status">CONNECTING</span></span></header>
+<main><div class="grid">
+ <section class="card hero">
+  <h2>Live market</h2><div class="fig" id="live-nifty">—</div>
+  <div class="tiles" id="live-chips"></div>
+  <div class="note" id="live-note">Waiting for NSE…</div>
+ </section>
+ <section class="card side">
+  <h2>Flow gauge</h2><div class="gauge">
+   <svg viewBox="0 0 80 80" aria-hidden="true">
+    <circle cx="40" cy="40" r="30" fill="none" stroke="var(--line)" stroke-width="8"/>
+    <circle id="arc" class="arc" cx="40" cy="40" r="30" fill="none" stroke="var(--blue)"
+      stroke-width="8" stroke-linecap="round" transform="rotate(-90 40 40)"
+      stroke-dasharray="188.5" stroke-dashoffset="188.5"/>
+   </svg>
+   <div><div class="fig" id="flux-score">—</div><div class="note" id="flux-note">—</div></div>
+  </div>
+ </section>
+ <section class="card half">
+  <h2>Paper suggestion · index points</h2><div class="fig" id="suggestion">—</div>
+  <div class="rr"><i id="rr-win" style="background:var(--up)"></i><i id="rr-loss" style="background:var(--down)"></i></div>
+  <div class="rrl"><span id="rr-risk">Risk —</span><span id="rr-reward">Reward —</span></div>
+  <div class="note" id="suggestion-note">—</div>
+ </section>
+ <section class="card half">
+  <h2>Nifty · last 30 sessions</h2><canvas id="spark"></canvas>
+  <div class="note" id="spark-note">—</div>
+ </section>
+ <section class="card wide">
+  <h2>Daily structure · candlesticks + live zones</h2><canvas id="chart"></canvas>
+  <div class="note" id="chart-note">Hover a bar for OHLC.</div>
+ </section>
+ <section class="card wide">
+  <h2>Relative strength vs Nifty 50</h2><div class="tiles" id="sector"></div>
+ </section>
+</div></main>
+<div id="tip"></div>
 <script>
-const SVG = 'http://www.w3.org/2000/svg';
-const $ = (id) => document.getElementById(id);
-function el(tag, attrs = {}, text) {
-  const node = document.createElementNS(SVG, tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-  if (text != null) node.textContent = text;
-  return node;
+const C={up:'#2f9e5f',down:'#d6455d',upL:'#9fd8b5',downL:'#f0a9b5',ink:'#141a26',blue:'#3b5bdb',grid:'#dfe3ea'};
+const $=id=>document.getElementById(id);
+const tip=(html,e)=>{const t=$('tip');if(e){t.innerHTML=html;t.style.display='block';
+ t.style.left=Math.min(e.clientX+14,innerWidth-240)+'px';t.style.top=(e.clientY+14)+'px';}else t.style.display='none';};
+const ease=t=>1-Math.pow(1-t,3);
+let STATE=null,ANIM={t0:0,from:null};
+
+function ladder(canvas,bars,prev){
+ if(!bars||bars.length<2)return;
+ const dpr=devicePixelRatio||1,W=canvas.clientWidth,H=canvas.clientHeight;
+ if(!W||!H)return;canvas.width=W*dpr;canvas.height=H*dpr;
+ const x=canvas.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+ const vals=bars.map(b=>+b.close).filter(Number.isFinite);
+ if(vals.length<2)return;
+ const lo=Math.min(...vals),hi=Math.max(...vals),span=(hi-lo)||1;
+ const Y=v=>H-4-(v-lo)/span*(H-10);
+ const base=vals[0],w=W/vals.length;
+ const frame=()=>{
+  x.clearRect(0,0,W,H);
+  const k=prev?ease(Math.min(1,(performance.now()-ANIM.t0)/650)):1;
+  vals.forEach((v,i)=>{
+   const old=prev&&prev[i]!=null?prev[i]:v;
+   const shown=old+(v-old)*k;
+   const prior=i>0?vals[i-1]:base;
+   x.fillStyle=v>=base?(v>=prior?C.up:C.upL):(v<prior?C.down:C.downL);
+   for(let y=H-2;y>Y(shown);y-=3)x.fillRect(i*w+.5,y,Math.max(1,w-1.2),1.2);
+  });
+  x.strokeStyle=C.ink;x.setLineDash([2,2]);x.beginPath();x.moveTo(0,Y(vals.at(-1)));
+  x.lineTo(W,Y(vals.at(-1)));x.stroke();x.setLineDash([]);
+  if(k<1)requestAnimationFrame(frame);
+ };
+ requestAnimationFrame(frame);
 }
-function chip(name, pct) {
-  const node = document.createElement('span');
-  node.className = 'chip ' + (pct >= 0 ? 'up' : 'down');
-  node.textContent = name + ' ' + (pct >= 0 ? '+' : '') + Number(pct).toFixed(2) + '%';
-  return node;
+function chart(canvas,st){
+ if(!st||!st.candles||st.candles.length<2)return;
+ const dpr=devicePixelRatio||1,W=canvas.clientWidth,H=canvas.clientHeight;
+ canvas.width=W*dpr;canvas.height=H*dpr;
+ const x=canvas.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+ const bars=st.candles.map(b=>({date:b.date,open:+b.open,high:+b.high,low:+b.low,close:+b.close}));
+ const prices=bars.flatMap(b=>[b.high,b.low]);
+ for(const z of (st.zones||[]))prices.push(+z.high,+z.low);
+ const lo=Math.min(...prices),hi=Math.max(...prices),span=(hi-lo)||1;
+ const Y=v=>10+(hi-v)/span*(H-24);
+ for(const z of (st.zones||[])){
+  x.fillStyle=z.kind==='bullish'?'rgba(47,158,95,.10)':'rgba(214,69,93,.10)';
+  x.fillRect(0,Y(+z.high),W,Math.max(1,Y(+z.low)-Y(+z.high)));
+ }
+ for(const l of (st.levels||[])){
+  x.strokeStyle=C.muted||'#6b7385';x.setLineDash([4,4]);x.beginPath();
+  x.moveTo(0,Y(l.price));x.lineTo(W,Y(l.price));x.stroke();x.setLineDash([]);
+ }
+ const step=W/bars.length,bw=Math.max(2,step*.6);
+ bars.forEach((b,i)=>{
+  const cx=i*step+step/2,up=b.close>=b.open,col=up?C.up:C.down;
+  x.strokeStyle=col;x.lineWidth=1;x.beginPath();x.moveTo(cx,Y(b.high));x.lineTo(cx,Y(b.low));x.stroke();
+  x.fillStyle=col;x.fillRect(cx-bw/2,Y(Math.max(b.open,b.close)),bw,Math.max(1,Y(Math.min(b.open,b.close))-Y(Math.max(b.open,b.close))));
+ });
+ canvas.onmousemove=e=>{
+  const r=canvas.getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*bars.length);
+  const b=bars[i];if(!b)return tip('',null);
+  tip('<b>'+b.date+'</b><br>O '+b.open+' · H '+b.high+'<br>L '+b.low+' · C '+b.close,e);
+ };
+ canvas.onmouseleave=()=>tip('',null);
 }
-function render(data) {
-  if (!data || data.state !== 'ok') { $('status').textContent = 'Feed unavailable'; return; }
-  $('status').textContent = 'NSE ' + (data.timestamp || 'n/a') + ' · refreshed ' + new Date().toLocaleTimeString();
-  const nifty = data.nifty || {};
-  const last = Number(nifty.last), pct = Number(nifty.percChange);
-  if (Number.isFinite(last)) {
-    $('live-nifty').textContent = 'Nifty ' + last.toFixed(2) + ' · ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
-    $('live-nifty').className = 'fig ' + (pct >= 0 ? 'up' : 'down');
-  }
-  const breadth = data.breadth || {};
-  $('live-note').textContent = 'Advances ' + (breadth.rose ?? 'n/a') + ' · declines ' + (breadth.fell ?? 'n/a') +
-    ' · NSE feed delayed 1–3 minutes, research only';
-  $('live-chips').replaceChildren(...(data.sector_indices || []).slice(0, 8)
-    .filter((i) => Number.isFinite(Number(i.percChange)))
-    .map((i) => chip(i.indexName, Number(i.percChange))));
-
-  const s = data.suggestion || {};
-  if (s.state === 'paper_suggestion') {
-    $('suggestion').textContent = 'Entry ' + s.entry + ' · Stop ' + s.stop + ' · Target ' + s.target;
-    $('suggestion-note').textContent = 'Bias ' + s.decision + ' · R:R ' + s.reward_to_risk + ' · ' + s.basis;
-  } else { $('suggestion').textContent = 'Not available'; $('suggestion-note').textContent = s.reason || ''; }
-
-  const f = data.flux || {};
-  $('flux').textContent = String(f.direction || 'unknown').replaceAll('_', ' ') +
-    ' · momentum ' + (f.momentum_score ?? 'n/a');
-  $('flux-note').textContent = 'Trend ' + (f.trend || 'unknown') +
-    ' · breadth ' + (f.breadth == null ? 'n/a' : f.breadth.toFixed(2)) +
-    ' · ' + (f.flow_known ? 'measured' : 'no flow data');
-
-  const points = data.sparkline || [];
-  const svg = $('spark'); svg.replaceChildren();
-  if (points.length > 1) {
-    const values = points.map((p) => Number(p.close)).filter(Number.isFinite);
-    const low = Math.min(...values), high = Math.max(...values), span = (high - low) || 1;
-    const coords = values.map((c, i) => (i * 300 / (values.length - 1)).toFixed(1) + ',' +
-      (55 - (c - low) / span * 45).toFixed(1)).join(' ');
-    svg.appendChild(el('polyline', { points: coords, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
-    svg.appendChild(el('circle', { cx: 300, cy: (55 - (values[values.length - 1] - low) / span * 45).toFixed(1),
-      r: 3, fill: 'var(--good)' }));
-  }
-
-  const st = data.structure || {};
-  const chart = $('chart'); chart.replaceChildren();
-  const candles = st.candles || [];
-  if (candles.length > 1) {
-    const prices = candles.flatMap((c) => [Number(c.high), Number(c.low)]);
-    for (const z of (st.zones || [])) prices.push(Number(z.high), Number(z.low));
-    const low = Math.min(...prices), high = Math.max(...prices), span = (high - low) || 1;
-    const y = (p) => 10 + (high - Number(p)) / span * 186;
-    for (const z of (st.zones || [])) {
-      chart.appendChild(el('rect', { x: 0, y: y(z.high).toFixed(1), width: 600,
-        height: Math.max(1, y(z.low) - y(z.high)).toFixed(1),
-        fill: z.kind === 'bullish' ? 'var(--good)' : 'var(--bad)', opacity: 0.10 }));
-    }
-    for (const level of (st.levels || [])) {
-      chart.appendChild(el('line', { x1: 0, y1: y(level.price).toFixed(1), x2: 600,
-        y2: y(level.price).toFixed(1), stroke: 'var(--muted)', 'stroke-width': 1,
-        'stroke-dasharray': '4 4', opacity: 0.6 }));
-    }
-    const step = 600 / candles.length, bodyW = Math.max(2, step * 0.6);
-    candles.forEach((c, i) => {
-      const x = i * step + step / 2, colour = c.close >= c.open ? 'var(--good)' : 'var(--bad)';
-      chart.appendChild(el('line', { x1: x.toFixed(1), y1: y(c.high).toFixed(1),
-        x2: x.toFixed(1), y2: y(c.low).toFixed(1), stroke: colour, 'stroke-width': 1 }));
-      chart.appendChild(el('rect', { x: (x - bodyW / 2).toFixed(1), y: y(Math.max(c.open, c.close)).toFixed(1),
-        width: bodyW.toFixed(1), height: Math.max(1, y(Math.min(c.open, c.close)) - y(Math.max(c.open, c.close))).toFixed(1),
-        fill: colour }));
-    });
-    $('chart-note').textContent = candles.length + ' daily bars · ' + (st.zones || []).length + ' live structure zones';
-  }
-
-  const sector = data.sector || {};
-  $('sector').replaceChildren(...(sector.rows || []).slice(0, 10)
-    .map((r) => chip(r.name, r.vs_benchmark_pct)));
+function tile(name,value,pct,tiptext){
+ const node=document.createElement('div');
+ node.className='tile '+(pct>=0?'':'bear');
+ node.innerHTML='<b></b><span></span>';
+ node.querySelector('b').textContent=name;
+ node.querySelector('span').textContent=value;
+ if(tiptext!==undefined)node.onmousemove=e=>tip(tiptext,e);
+ if(tiptext!==undefined)node.onmouseleave=()=>tip('',null);
+ return node;
 }
-async function poll() {
-  try {
-    const response = await fetch('/api/live', { cache: 'no-store' });
-    if (response.ok) render(await response.json());
-    else $('status').textContent = 'Feed unavailable';
-  } catch (error) { $('status').textContent = 'Feed unavailable'; }
+function render(d){
+ if(!d||d.state!=='ok'){$('status').textContent='FEED UNAVAILABLE';return;}
+ $('status').textContent='LIVE · '+(d.timestamp||'—');
+ const n=d.nifty||{},last=+n.last,pct=+n.percChange;
+ if(Number.isFinite(last)){
+  $('live-nifty').textContent='NIFTY '+last.toFixed(2)+'  '+(pct>=0?'+':'')+pct.toFixed(2)+'%';
+  $('live-nifty').className='fig '+(pct>=0?'up':'down');
+ }
+ const br=d.breadth||{};
+ $('live-note').textContent='Advances '+(br.rose??'—')+' · declines '+(br.fell??'—')+' · NSE delayed 1–3 min';
+ $('live-chips').replaceChildren(...(d.sector_indices||[]).slice(0,8)
+  .filter(i=>Number.isFinite(+i.percChange))
+  .map(i=>tile(i.indexName,(+i.percChange>=0?'+':'')+(+i.percChange).toFixed(2)+'%',+i.percChange,
+    '<b>'+i.indexName+'</b><br>last '+i.last+'<br>change '+i.change)));
+ const f=d.flux||{},score=+f.momentum_score;
+ $('flux-score').textContent=(Number.isFinite(score)?(score>=0?'+':'')+score.toFixed(3):'—');
+ $('flux-score').className='fig '+(f.direction&&f.direction.includes('bear')?'down':'up');
+ $('flux-note').textContent=String(f.direction||'—').replaceAll('_',' ')+' · trend '+(f.trend||'—')+' · '+(f.flow_known?'measured':'no flow data');
+ $('arc').style.strokeDashoffset=String(188.5*(1-(Number.isFinite(score)?(score+1)/2:0)));
+ const s=d.suggestion||{};
+ if(s.state==='paper_suggestion'){
+  $('suggestion').textContent='Entry '+s.entry+' · Stop '+s.stop+' · Target '+s.target;
+  $('suggestion-note').textContent=s.decision+' · R:R '+s.reward_to_risk+' · index points, not premium';
+  const denom=(s.reward_points+s.risk_points)||1;
+  $('rr-win').style.width=(s.reward_points/denom*100)+'%';
+  $('rr-loss').style.width=(s.risk_points/denom*100)+'%';
+  $('rr-risk').textContent='Risk '+s.risk_points;
+  $('rr-reward').textContent='Reward '+s.reward_points;
+ }else{$('suggestion').textContent='Not available';$('suggestion-note').textContent=s.reason||'';}
+ const prev=STATE&&STATE.sparkline?STATE.sparkline.map(p=>+p.close):null;
+ ANIM.from=prev;ANIM.t0=performance.now();STATE=d;
+ ladder($('spark'),d.sparkline,prev);
+ $('spark-note').textContent=(d.sparkline||[]).length+' sessions · close series';
+ chart($('chart'),d.structure||{});
+ $('chart-note').textContent=(d.structure?.candles||[]).length+' daily bars · '+(d.structure?.zones||[]).length+' live zones';
+ $('sector').replaceChildren(...(((d.sector||{}).rows)||[]).slice(0,10)
+  .map(r=>tile(r.name,(r.vs_benchmark_pct>=0?'+':'')+r.vs_benchmark_pct.toFixed(2)+'%',r.vs_benchmark_pct,
+   '<b>'+r.name+'</b><br>vs Nifty '+(r.vs_benchmark_pct>=0?'+':'')+r.vs_benchmark_pct.toFixed(2)+'%')));
 }
-poll(); setInterval(poll, 30000);
+async function poll(){
+ try{const r=await fetch('/api/live',{cache:'no-store'});if(r.ok)render(await r.json());else $('status').textContent='FEED UNAVAILABLE';}
+ catch(e){$('status').textContent='FEED UNAVAILABLE';}
+}
+poll();setInterval(poll,30000);
+addEventListener('resize',()=>{if(STATE)render(STATE)});
 </script>
 </body>
 </html>

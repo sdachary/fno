@@ -796,6 +796,41 @@ def _signals_body(signals_json: dict[str, Any]) -> str:
     """
 
 
+def _live_body(live: dict[str, Any] | None) -> str:
+    """Live NSE cash-market snapshot (observation only, 1-3 min delayed)."""
+    if not live or live.get("state") != "ok":
+        return ""
+    nifty = live.get("nifty", {})
+    try:
+        last = float(nifty.get("last", 0.0))
+        change = float(nifty.get("percChange", 0.0))
+    except (TypeError, ValueError):
+        return ""
+    rows = []
+    for index in live.get("sector_indices", [])[:6]:
+        name = str(index.get("indexName", ""))
+        try:
+            pct = float(index.get("percChange", 0.0))
+        except (TypeError, ValueError):
+            continue
+        rows.append(
+            f'<span class="sector-chip {"up" if pct >= 0 else "down"}">'
+            f'{html.escape(name)} {pct:+.2f}%</span>'
+        )
+    breadth = live.get("breadth", {})
+    return f"""
+    <section class="card live-card">
+        <h2>Live cash market · {html.escape(str(live.get('timestamp', 'n/a')))}</h2>
+        <p class="fig {"bias-bullish" if change >= 0 else "bias-bearish"}">
+            Nifty {last:.2f} · {change:+.2f}%</p>
+        <p class="note">Advances {html.escape(str(breadth.get('rose', 'n/a')))} ·
+            declines {html.escape(str(breadth.get('fell', 'n/a')))} · NSE feed 1-3 min delayed,
+            research only</p>
+        <div class="sector-chips">{''.join(rows)}</div>
+    </section>
+    """
+
+
 def _sector_body(reading: dict[str, Any] | None) -> str:
     """Leader/laggard chips from NSE index closes (visual, not a gate)."""
     if not reading or reading.get("state") != "ok":
@@ -1209,6 +1244,7 @@ def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy:
         ),
         _sparkline_body(signals_json.get("sparkline")),
         _chart_body(signals_json.get("structure")),
+        _live_body(signals_json.get("live")),
         _sector_body(signals_json.get("sector")),
         signals_html,
         panel_html,

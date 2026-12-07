@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, flux, gates, guardrails, ledger, nse, oracle, sector, structure, trading  # noqa: E402
+from fno import books, contract, features, flux, gates, guardrails, ledger, livemcp, nse, oracle, sector, structure, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -287,6 +287,7 @@ def build_signals(
     conditions: dict[str, Any] | None = None,
     sector_map: dict[str, Any] | None = None,
     bars: list[dict[str, Any]] | None = None,
+    live: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The section-7 signals.json record for one decided session.
 
@@ -351,6 +352,7 @@ def build_signals(
         "sector": sector_map,
         "sparkline": sparkline,
         "structure": structure.analyse(bars or []),
+        "live": live,
         "days": [{"date": day.isoformat(), "session_move_pct": None,
                   "updates": [plan, check]}],
     }
@@ -434,7 +436,8 @@ def run(day: date, out: pathlib.Path) -> int:
         (out / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
 
     signals = build_signals(
-        day, outcome, conditions, sector.relative_strength(index_quotes_for(day)), bars
+        day, outcome, conditions, sector.relative_strength(index_quotes_for(day)), bars,
+        livemcp.fetch_live(),
     )
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)

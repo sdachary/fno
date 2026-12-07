@@ -99,6 +99,19 @@ chat:
 - The only entry gate is `flux_direction`, derived from thresholds already in
   `config/conditions.toml`; no hidden or code-side trading parameter exists.
 
+## Live NSE MCP data (observation only)
+
+- `src/fno/livemcp.py` calls `https://mcp.nseindia.in/cmmkt/mcp` (override with
+  `NSE_CM_MCP_URL`) using stdlib JSON-RPC. No account, key or secret is needed
+  or stored. A failed call returns `state: unavailable`; no live value is
+  fabricated.
+- Tools used: `cm_get_index_quote` (NIFTY 50), `cm_get_live_indices`
+  (sectoral), `cm_get_market_wrap` (breadth). This is cash-market data, 1-3 min
+  delayed. It has **no order book, no option chain and no greeks**.
+- It is never an input to `flux_direction`, the selector, sizing or the paper
+  book. The provider states the feed is for education/research, not real-time
+  trading; the page labels it as delayed research data.
+
 ## Out of scope by design
 
 No live trading, order placement, broker order endpoints, payment methods,

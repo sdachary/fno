@@ -118,6 +118,21 @@ class TestFlux(unittest.TestCase):
         self.assertIn('class="dial"', html)
         self.assertIn('stroke-dasharray=', html)
 
+    def test_live_cash_market_snapshot_renders(self):
+        signals = {"days": [{"date": "2026-12-06", "updates": []}],
+                   "live": {"state": "ok", "timestamp": "07-Dec-2026 15:40:00",
+                            "nifty": {"last": 25921.2, "percChange": 0.87},
+                            "breadth": {"rose": 110, "fell": 11},
+                            "sector_indices": [{"indexName": "NIFTY IT", "percChange": 4.6}]}}
+        html = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": {}, "ledger": ledger_card([]), "model": model_comparison(None)},
+            signals, {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertIn("Live cash market", html)
+        self.assertIn("Nifty 25921.20", html)
+        self.assertIn("NIFTY IT +4.60%", html)
+
     def test_daily_candlestick_chart_renders(self):
         reading = {"state": "ok",
                    "candles": [{"date": "2026-12-01", "open": 100.0, "high": 103.0,

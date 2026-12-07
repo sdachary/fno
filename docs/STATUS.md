@@ -14,6 +14,7 @@
 | **Broker API** | Retired — no broker source, credentials or files remain. Option-chain history comes from the archived NSE bhavcopy in Oracle. |
 | **NSE MCPs** | Retained as research-only adapters (`NSEMCPDataSource`, `NSEDirectDataSource`). Production deliberately uses the direct NSE archive fetch in `src/fno/nse.py` because the MCP endpoint is local-only and serves the same daily data. Owner decision 2026-12-07: **no intraday feed** — page refresh is presentation-level over daily bars. |
 | **market-lab ideas** | Adopted as ideas only (MIT, attribution in `third_party/NOTICE.md`): Swing Lab structure (`src/fno/swinglab.py`), Sector Map / relative strength (`src/fno/sector.py`) and dark-card visual style on the flux page. No donor runtime code, numpy/pandas or localhost server was brought in. |
+| **NSE cm-market MCP** | Wired as an **observation-only** live cash-market snapshot (`src/fno/livemcp.py`): Nifty quote, sector indices and breadth, 1-3 min delayed, no key, no order book/greeks. Does not feed the gate or any trade decision. Provider says data is for education/research, not real-time trading; see `docs/SECURITY.md`. |
 | **Personal entry conditions** | Flux-derived (2026-12-06): sole gate `flux_direction=bullish`, using the existing `bullish_momentum` threshold; no new numeric thresholds |
 | **Yahoo Index Source** | **IMPLEMENT** — cross-check source for Nifty/Bank Nifty |
 | **LogisticBaseline training** | Free tier AI APIs or Oracle Flex VM (later) |

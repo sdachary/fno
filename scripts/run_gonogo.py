@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         with (ROOT / "tests/fixtures/backtest_sessions.pkl").open("rb") as f:
             data = pickle.load(f)
     else:
-        data = cache.build(ROOT / "data")
+        data = cache.build(ROOT / "data/nse")
     sessions = data["sessions"]
     capital = float(policy["capital"]["paper_capital_inr"])
     risk_inr = capital * float(policy["risk"]["max_risk_per_trade_pct"]) / 100.0

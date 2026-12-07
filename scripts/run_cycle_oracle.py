@@ -47,10 +47,11 @@ def main(argv: list[str] | None = None) -> int:
         experiment_runner = runner.fixture_runner
         candidates = [{"strategy_id": "fixture-cycle", "parameters": {"window": 1}}]
     else:
-        sessions = cache.build(ROOT / "data")["sessions"]
+        built = cache.build(ROOT / "data/nse")
+        sessions = built["sessions"]
         experiment_runner = runner.backtest_runner(
             sessions=sessions, conditions=conditions, risk_inr=risk_inr,
-            lot_timeline=cache.build(ROOT / "data")["lot_timeline"],
+            lot_timeline=built["lot_timeline"],
             capital_inr=float(policy["capital"]["paper_capital_inr"]),
             defaults={
                 "stop_pct": float(trading.require(trading_cfg, "execution.stop_pct")),

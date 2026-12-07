@@ -84,6 +84,18 @@ them apart needs the holiday calendar, which is not built yet.
 `data/` is gitignored. Raw archives are kept unmodified so an upstream format
 change is always recoverable.
 
+### Synthetic finance corpus (KAN-267)
+
+`src/fno/synth.py` invents the GST / tax / transaction text used to train the
+finance embeddings model. It is synthetic by construction — fixed vocabularies,
+a seeded PRNG, fictional vendors, no GSTIN, PAN, account or phone number — so
+the corpus is reproducible, contains no real user data and needs no network.
+
+```bash
+PYTHONPATH=src python3 -m fno.synth 5     # print a few records
+PYTHONPATH=src python3 -c "from fno import synth; print(len(synth.to_jsonl(synth.generate(50000))))"
+```
+
 ## Verification
 
 ```bash

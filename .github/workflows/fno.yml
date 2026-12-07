@@ -3,13 +3,12 @@ name: fno
 on:
   push:
     branches: [main]
-  # Live refresh: regenerate every 15 minutes during the NSE session
-  # (09:15-15:30 IST = 03:45-10:00 UTC), weekdays only. The static page polls
-  # signals.json each minute; a holiday returns rc 2 and publishes nothing.
+  # One evidence run per session just after the 15:30 IST close (10:15 UTC).
+  # The live view does NOT depend on this: the browser polls /api/live every
+  # 30 s through the Pages Function. This run rebuilds the paper book, daily
+  # features and the static fallback snapshot; a holiday returns rc 2.
   schedule:
-    - cron: "45 3 * * 1-5"
-    - cron: "*/15 4-9 * * 1-5"
-    - cron: "0 10 * * 1-5"
+    - cron: "15 10 * * 1-5"
   workflow_dispatch:
 
 permissions:

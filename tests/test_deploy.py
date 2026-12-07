@@ -39,11 +39,11 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("skipped=", workflow)
         self.assertIn("exit 1", workflow)
 
-    def test_schedule_refreshes_every_15_minutes_on_weekdays(self):
+    def test_schedule_is_a_single_daily_evidence_run(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()
-        self.assertIn('cron: "*/15 4-9 * * 1-5"', workflow)
-        self.assertIn('cron: "45 3 * * 1-5"', workflow)
+        self.assertIn('cron: "15 10 * * 1-5"', workflow)
+        self.assertNotIn('cron: "*/15', workflow)
         self.assertNotIn("Fetch index history", workflow)
         self.assertNotIn("200 days ago", workflow)
 

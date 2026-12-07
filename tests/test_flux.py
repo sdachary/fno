@@ -96,5 +96,40 @@ class TestFlux(unittest.TestCase):
         self.assertIn("sector-chip down", html)
 
 
+    def test_visual_upgrades_render(self):
+        signals = {
+            "sparkline": [{"date": "2026-12-01", "close": 24000.0},
+                          {"date": "2026-12-02", "close": 24100.0}],
+            "days": [{"date": "2026-12-06", "updates": [
+                {"slot": "09:00", "published": False},
+                {"slot": "12:00", "published": True,
+                 "flux": {"direction": "bullish", "momentum_score": 0.5,
+                          "breadth": 0.7, "trend": "up", "flow_known": True}},
+            ]}],
+        }
+        html = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": {}, "ledger": ledger_card([]), "model": model_comparison(None)},
+            signals, {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertIn('<polyline points=', html)
+        self.assertIn('Not published yet', html)
+        self.assertIn('class="update-card missing"', html)
+        self.assertIn('class="dial"', html)
+        self.assertIn('stroke-dasharray=', html)
+
+    def test_sector_chips_carry_heat_weight(self):
+        signals = {"days": [{"date": "2026-12-06", "updates": []}],
+                   "sector": {"state": "ok", "benchmark": "NIFTY 50",
+                              "leaders": [{"name": "NIFTY IT", "vs_benchmark_pct": 1.5}],
+                              "laggards": []}}
+        html = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": {}, "ledger": ledger_card([]), "model": model_comparison(None)},
+            signals, {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertIn("--heat:0.75", html)
+
+
 if __name__ == "__main__":
     unittest.main()

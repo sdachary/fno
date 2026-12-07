@@ -567,6 +567,74 @@ def _model_body(comparison: dict[str, Any]) -> str:
 </section>"""
 
 
+def _sparkline_body(points: list[dict[str, Any]] | None) -> str:
+    """Inline SVG of the recent close series — no library, no external asset."""
+    if not points or len(points) < 2:
+        return ""
+    closes = []
+    for point in points:
+        try:
+            closes.append(float(point["close"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if len(closes) < 2:
+        return ""
+    low, high = min(closes), max(closes)
+    span = (high - low) or 1.0
+    coords = " ".join(
+        f"{i * 300 / (len(closes) - 1):.1f},{55 - (c - low) / span * 45:.1f}"
+        for i, c in enumerate(closes)
+    )
+    last_x = 300.0
+    last_y = 55 - (closes[-1] - low) / span * 45
+    return f"""
+    <section class="card sparkline-card">
+        <h2>Nifty — last {len(closes)} sessions</h2>
+        <svg class="sparkline" viewBox="0 0 300 64" role="img"
+             aria-label="Nifty close over the last {len(closes)} sessions">
+            <polyline points="{coords}" fill="none" stroke="var(--accent)" stroke-width="2" />
+            <circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="3" fill="var(--good)" />
+        </svg>
+        <p class="note">Latest {html.escape(str(points[-1].get('date', '')))} · close {closes[-1]:.2f}</p>
+    </section>
+    """
+
+
+def _gauges_body(reading: dict[str, Any] | None) -> str:
+    """Radial momentum gauge and breadth dial from the flux reading."""
+    if not reading:
+        return ""
+    score = reading.get("momentum_score")
+    breadth = reading.get("breadth")
+    circumference = 2 * 3.14159 * 26
+
+    def dial(value: float | None, label: str) -> str:
+        if value is None:
+            return f'<div class="dial"><span>{label}</span><b>n/a</b></div>'
+        fraction = max(0.0, min(1.0, value))
+        dash = circumference * fraction
+        return (
+            '<div class="dial"><svg viewBox="0 0 64 64" role="img" '
+            f'aria-label="{label}"><circle cx="32" cy="32" r="26" '
+            'fill="none" stroke="var(--line)" stroke-width="6" />'
+            f'<circle cx="32" cy="32" r="26" fill="none" stroke="var(--accent)" '
+            f'stroke-width="6" stroke-dasharray="{dash:.1f} {circumference:.1f}" '
+            'transform="rotate(-90 32 32)" /></svg>'
+            f'<span>{label}</span><b>{fraction * 100:.0f}%</b></div>'
+        )
+
+    momentum = (float(score) + 1.0) / 2.0 if isinstance(score, (int, float)) else None
+    return f"""
+    <section class="card gauge-card">
+        <h2>Flow gauges</h2>
+        <div class="dials">
+            {dial(momentum, 'Momentum')}
+            {dial(float(breadth) if breadth is not None else None, 'Breadth')}
+        </div>
+    </section>
+    """
+
+
 def _flux_body(reading: dict[str, Any] | None) -> str:
     """Trend and money-flow readout for one update."""
     if not reading:
@@ -603,6 +671,15 @@ def _signals_body(signals_json: dict[str, Any]) -> str:
     for u in updates:
         slot = u.get("slot", "?")
         slot_time = u.get("slot_time", "?")
+        if u.get("published") is False:
+            cards.append(f"""
+            <div class="update-card missing">
+                <h3>{html.escape(slot)} {html.escape(slot.capitalize())}</h3>
+                <p class="fig">Not published yet</p>
+                <p class="note">This slot has no recorded update.</p>
+            </div>
+            """)
+            continue
         decision = u.get("decision", "no_trade")
         label = u.get("label", "No trade")
         contract = u.get("contract")
@@ -665,8 +742,11 @@ def _sector_body(reading: dict[str, Any] | None) -> str:
         out = []
         for row in rows:
             value = float(row.get("vs_benchmark_pct", 0.0))
+            # Heat: magnitude drives the visual weight, not a trading rule.
+            weight = min(1.0, abs(value) / 2.0)
             out.append(
-                f'<span class="sector-chip {"up" if value >= 0 else "down"}">'
+                f'<span class="sector-chip {"up" if value >= 0 else "down"}" '
+                f'style="--heat:{weight:.2f}">'
                 f'{html.escape(str(row.get("name", "")))} '
                 f'{value:+.2f}%</span>'
             )
@@ -857,8 +937,15 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .update-card h3 { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .update-card .fig { font-size: 1.25rem; margin: .25rem 0; }
 .update-card .note { font-size: .75rem; margin-bottom: .75rem; }
+.sparkline-card svg { width: 100%; height: 64px; display: block; }
+.gauge-card .dials { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.dial { display: flex; flex-direction: column; align-items: center; font-size: .78rem; color: var(--muted); }
+.dial svg { width: 64px; height: 64px; }
+.dial b { color: var(--text); font-variant-numeric: tabular-nums; }
+.update-card.missing { opacity: .6; border-style: dashed; }
 .sector-map .sector-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .35rem 0 .7rem; }
-.sector-chip { padding: .25rem .5rem; border-radius: 1rem; font-size: .78rem;
+.sector-chip { padding: calc(.25rem + var(--heat, 0) * .35rem) .6rem;
+    border-radius: 1rem; font-size: calc(.78rem + var(--heat, 0) * .35rem);
     border: 1px solid var(--line); background: rgba(110, 168, 254, .05); font-variant-numeric: tabular-nums; }
 .sector-chip.up { color: var(--good); border-color: rgba(95, 202, 139, .4); }
 .sector-chip.down { color: var(--bad); border-color: rgba(242, 104, 106, .4); }
@@ -1053,6 +1140,11 @@ def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy:
 
     body = "\n".join([
         flux_html,
+        _gauges_body(
+            next((u.get("flux") for u in (signals_json.get("days") or [{}])[0].get("updates", [])
+                  if u.get("published")), None)
+        ),
+        _sparkline_body(signals_json.get("sparkline")),
         _sector_body(signals_json.get("sector")),
         signals_html,
         panel_html,

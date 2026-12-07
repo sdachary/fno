@@ -286,6 +286,7 @@ def build_signals(
     outcome: dict[str, Any],
     conditions: dict[str, Any] | None = None,
     sector_map: dict[str, Any] | None = None,
+    bars: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The section-7 signals.json record for one decided session.
 
@@ -315,9 +316,17 @@ def build_signals(
             "lots": chosen["lot"],
             "max_loss_inr": chosen["max_loss_inr"],
         }
-    update = {
-        "slot": "12:00",
-        "title": "Post-close plan",
+    empty = {
+        "slot_time": "", "decision": "no_trade", "label": "Not published yet",
+        "basis": "", "champion": "rules",
+        "model_confidence": {"baseline": None, "laya": None, "jev": None},
+        "change_since_prev": None, "indicators": [], "reasons": [], "risk_flags": [],
+        "gate": [], "contract": None, "no_trade_reason": None, "flux": None,
+    }
+    plan = {"slot": "09:00", "title": "Pre-market plan", "published": False, **empty}
+    check = {
+        "slot": "12:00", "title": "Post-close plan", "published": True,
+        "slot_time": "12:00",
         "basis": "Built from the archived session and the published option chain",
         "decision": decision,
         "label": decision.replace("_", " ").title(),
@@ -332,11 +341,17 @@ def build_signals(
         "no_trade_reason": refused,
         "flux": flux.compute_flux(features, conditions or {}) if conditions else None,
     }
+    sparkline = [
+        {"date": b["date"], "close": float(b["close"])}
+        for b in (bars or [])[-30:]
+    ]
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instrument": "NIFTY",
         "sector": sector_map,
-        "days": [{"date": day.isoformat(), "session_move_pct": None, "updates": [update]}],
+        "sparkline": sparkline,
+        "days": [{"date": day.isoformat(), "session_move_pct": None,
+                  "updates": [plan, check]}],
     }
 
 
@@ -418,7 +433,7 @@ def run(day: date, out: pathlib.Path) -> int:
         (out / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
 
     signals = build_signals(
-        day, outcome, conditions, sector.relative_strength(index_quotes_for(day))
+        day, outcome, conditions, sector.relative_strength(index_quotes_for(day)), bars
     )
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)

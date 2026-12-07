@@ -204,11 +204,22 @@ class StatelessOraclePath(unittest.TestCase):
         signals = daily_job.build_signals(date(2024, 1, 1), {
             "refused": "rsi_max", "book": [{}], "features": {"trend": "up"},
         })
-        update = signals["days"][0]["updates"][0]
+        update = next(u for u in signals["days"][0]["updates"] if u.get("published"))
         self.assertEqual(update["decision"], "no_trade")
         self.assertIsNone(update["contract"])
         self.assertEqual(update["no_trade_reason"], "rsi_max")
         self.assertTrue(all(v is None for v in update["model_confidence"].values()))
+
+    def test_signals_emit_two_slots_and_sparkline(self):
+        signals = daily_job.build_signals(date(2024, 1, 1), {
+            "refused": "rsi_max", "book": [self.row],
+        }, bars=[{"date": "2024-01-01", "close": 24000.0},
+                 {"date": "2024-01-02", "close": 24100.0}])
+        updates = signals["days"][0]["updates"]
+        self.assertEqual([u["slot"] for u in updates], ["09:00", "12:00"])
+        self.assertFalse(updates[0]["published"])
+        self.assertTrue(updates[1]["published"])
+        self.assertEqual(len(signals["sparkline"]), 2)
 
     def test_signals_carry_the_sector_map(self):
         signals = daily_job.build_signals(date(2024, 1, 1), {
@@ -227,7 +238,7 @@ class StatelessOraclePath(unittest.TestCase):
             "refused": "rsi_max", "book": [self.row],
             "features": {"trend": "up", "rsi": 70.0, "breadth": 0.8},
         }, conditions)
-        flux = signals["days"][0]["updates"][0]["flux"]
+        flux = next(u for u in signals["days"][0]["updates"] if u.get("published"))["flux"]
         self.assertEqual(flux["trend"], "up")
         self.assertIn(flux["direction"], ("bullish", "strong_bullish"))
 

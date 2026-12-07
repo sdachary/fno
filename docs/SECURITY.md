@@ -111,6 +111,11 @@ chat:
 - It is never an input to `flux_direction`, the selector, sizing or the paper
   book. The provider states the feed is for education/research, not real-time
   trading; the page labels it as delayed research data.
+- Browser-to-NSE calls are blocked by CORS (the MCP allows only NSE origins), so
+  `functions/api/live.js` is a same-origin Pages Function that performs the
+  proxy server-side. It holds no key, writes nothing, returns `no-store`, and
+  fails closed with `state: unavailable`. Cloudflare Access protects that route
+  exactly as it protects the static page.
 
 ## Out of scope by design
 

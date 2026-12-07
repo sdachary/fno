@@ -117,6 +117,8 @@ class TestFlux(unittest.TestCase):
         self.assertIn('class="update-card missing"', html)
         self.assertIn('class="dial"', html)
         self.assertIn('stroke-dasharray=', html)
+        self.assertIn("/api/live", html)
+        self.assertIn("applyLive", html)
 
     def test_live_cash_market_snapshot_renders(self):
         signals = {"days": [{"date": "2026-12-06", "updates": []}],

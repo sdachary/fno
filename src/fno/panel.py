@@ -820,13 +820,13 @@ def _live_body(live: dict[str, Any] | None) -> str:
     breadth = live.get("breadth", {})
     return f"""
     <section class="card live-card">
-        <h2>Live cash market · {html.escape(str(live.get('timestamp', 'n/a')))}</h2>
-        <p class="fig {"bias-bullish" if change >= 0 else "bias-bearish"}">
+        <h2 id="live-heading">Live cash market · {html.escape(str(live.get('timestamp', 'n/a')))}</h2>
+        <p class="fig {"bias-bullish" if change >= 0 else "bias-bearish"}" id="live-fig">
             Nifty {last:.2f} · {change:+.2f}%</p>
-        <p class="note">Advances {html.escape(str(breadth.get('rose', 'n/a')))} ·
+        <p class="note" id="live-note">Advances {html.escape(str(breadth.get('rose', 'n/a')))} ·
             declines {html.escape(str(breadth.get('fell', 'n/a')))} · NSE feed 1-3 min delayed,
             research only</p>
-        <div class="sector-chips">{''.join(rows)}</div>
+        <div class="sector-chips" id="live-chips">{''.join(rows)}</div>
     </section>
     """
 
@@ -1326,6 +1326,49 @@ function applySignals(signals) {{
     }});
 }}
 applySignals(initialSignals);
+
+// True live updates come from the same-origin Pages Function every 30 seconds.
+// It proxies NSE cm-market server-side because the browser cannot call NSE
+// directly (CORS). All fetched values are written with textContent / DOM APIs.
+function applyLive(live) {{
+    if (!live || live.state !== 'ok') return;
+    const fig = document.getElementById('live-fig');
+    const note = document.getElementById('live-note');
+    const heading = document.getElementById('live-heading');
+    const chips = document.getElementById('live-chips');
+    const nifty = live.nifty || {{}};
+    const last = Number(nifty.last);
+    const pct = Number(nifty.percChange);
+    if (fig && Number.isFinite(last) && Number.isFinite(pct)) {{
+        fig.textContent = 'Nifty ' + last.toFixed(2) + ' · ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+        fig.className = 'fig ' + (pct >= 0 ? 'bias-bullish' : 'bias-bearish');
+    }}
+    if (heading) heading.textContent = 'Live cash market · ' + String(live.timestamp || 'n/a');
+    const breadth = live.breadth || {{}};
+    if (note) note.textContent = 'Advances ' + String(breadth.rose ?? 'n/a') +
+        ' · declines ' + String(breadth.fell ?? 'n/a') +
+        ' · NSE feed 1-3 min delayed, research only';
+    if (chips) {{
+        chips.replaceChildren();
+        for (const index of (live.sector_indices || []).slice(0, 8)) {{
+            const pct = Number(index.percChange);
+            if (!Number.isFinite(pct)) continue;
+            const chip = document.createElement('span');
+            chip.className = 'sector-chip ' + (pct >= 0 ? 'up' : 'down');
+            chip.textContent = String(index.indexName || '') + ' ' +
+                (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+            chips.appendChild(chip);
+        }}
+    }}
+}}
+setInterval(() => {{
+    fetch('/api/live', {{ cache: 'no-store' }})
+        .then(r => r.ok ? r.json() : null)
+        .then(live => {{ if (live) applyLive(live); }})
+        .catch(() => {{}});
+}}, 30000);
+
+// Slower fallback keeps flux, structure and signals in sync with CI output.
 setInterval(() => {{
     fetch('signals.json?ts=' + Date.now(), {{ cache: 'no-store' }})
         .then(r => r.ok ? r.json() : null)

@@ -43,6 +43,9 @@ jobs:
             exit 1
           fi
 
+      - name: Test the live Pages Function
+        run: node --test tests/test_live_function.mjs
+
   daily:
     # Only on the schedule or a manual trigger: a push to main should not publish
     # a page, because the page is a dated session report, not a build artifact.

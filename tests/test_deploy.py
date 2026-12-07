@@ -70,6 +70,18 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("date.fromisoformat", workflow)
         self.assertIn("FO_START: ${{ inputs.fo_start }}", workflow)
 
+    def test_pages_function_proxy_exists(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        function = (root / "functions/api/live.js").read_text()
+        self.assertIn("https://mcp.nseindia.in/cmmkt/mcp", function)
+        self.assertIn("export async function onRequest", function)
+        self.assertIn("'cache-control': 'no-store'", function)
+
+    def test_ci_runs_the_pages_function_tests(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/fno.yml").read_text()
+        self.assertIn("node --test tests/test_live_function.mjs", workflow)
+
     def test_oracle_driver_is_pinned_in_every_workflow(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         self.assertIn("oracledb==26.2.0", (root / "requirements.txt").read_text())

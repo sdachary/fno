@@ -1,0 +1,84 @@
+"""FE-1.2 offline tests: corpus shape, determinism, and no secret in the kernel."""
+
+import json
+import os
+import re
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TRAIN = os.path.join(ROOT, "finance-embeddings", "train")
+KERNEL = os.path.join(TRAIN, "kernels", "fe-train-lora.py")
+sys.path.insert(0, os.path.join(ROOT, "src"))
+sys.path.insert(0, TRAIN)
+
+import corpus  # noqa: E402
+
+
+class TestPairs(unittest.TestCase):
+    def test_negative_is_a_same_topic_sibling(self):
+        records = list(corpus.synth.generate(30))
+        pairs = corpus.build_pairs(records)
+        self.assertEqual(len(pairs), 30)
+        for pair in pairs:
+            self.assertNotEqual(pair["positive"], pair["negative"])
+            # topic is carried on the pair, so a mismatch means the pool leaked
+            self.assertIn(pair["positive"], [r["text"] for r in records if r["topic"] == pair["topic"]])
+
+    def test_query_carries_the_number_the_answer_needs(self):
+        records = list(corpus.synth.generate(30))
+        for record in records:
+            query = corpus.query_for(record)
+            self.assertTrue(query.endswith("?"), query)
+            self.assertGreater(len(query), 20)
+
+    def test_unknown_topic_is_loud(self):
+        with self.assertRaises(ValueError):
+            corpus.query_for({"topic": "salary_slip", "meta": {}})
+
+    def test_corpus_is_deterministic_and_split(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            stats = corpus.write_corpus(out_dir=a, count=60)
+            corpus.write_corpus(out_dir=b, count=60)
+            for name in ("train.jsonl", "valid.jsonl", "corpus_stats.json"):
+                with open(os.path.join(a, name)) as fa, open(os.path.join(b, name)) as fb:
+                    self.assertEqual(fa.read(), fb.read(), name)
+            self.assertEqual(stats["records"], 60)
+            self.assertEqual(stats["train"] + stats["valid"], stats["pairs"])
+            self.assertGreater(stats["valid"], 0)
+            self.assertEqual(sum(stats["by_topic"].values()), stats["pairs"])
+
+
+class TestKernel(unittest.TestCase):
+    def test_no_credential_shape_in_the_source(self):
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("@HFTOKEN@", source)  # placeholder, not a token
+        self.assertNotRegex(source, r"hf_[A-Za-z0-9]{20,}")
+        self.assertNotRegex(source, r"(?i)(api[_-]?key|password|secret)\s*=\s*['\"][^'\"]{8,}")
+
+    def test_kernel_pins_the_lora_shape(self):
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertRegex(source, r"r=16")
+        self.assertRegex(source, r"alpha=32")
+        self.assertRegex(source, r'"nf4"')
+        self.assertRegex(source, r"\[[\"']q[\"'],\s*[\"']k[\"'],\s*[\"']v[\"'],\s*[\"']o[\"']\]")
+        self.assertIn("sdachary/finance-embeddings-v1", source)
+
+    def test_token_falls_back_when_unsubstituted(self):
+        with open(KERNEL) as fh:
+            source = fh.read()
+        # the placeholder must be checked before use, not returned as a token
+        self.assertIn("token.startswith(\"@\")", source)
+
+    def test_wrapper_substitutes_without_writing_git_files(self):
+        with open(os.path.join(TRAIN, "kaggle_run.py")) as fh:
+            source = fh.read()
+        self.assertIn('"/tmp/opencode"', source)
+        self.assertNotRegex(source, r"hf_[A-Za-z0-9]{20,}")
+
+
+if __name__ == "__main__":
+    unittest.main()

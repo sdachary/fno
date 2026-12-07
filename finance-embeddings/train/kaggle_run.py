@@ -1,0 +1,129 @@
+"""FE-1.2: push the training kernel to Kaggle, wait, pull the outputs, delete it.
+
+The same lifecycle as ``nisha/kaggle_run.py`` (push -> poll -> pull -> delete),
+because Kaggle is disposable compute in this project: weights go to HF, code
+goes to git, so a finished kernel is garbage.
+
+    PYTHONPATH=src python3 finance-embeddings/train/kaggle_run.py \
+        --pull-to finance-embeddings/train/artifacts \
+        --pattern 'training_metrics\\.json|loss_curve\\.jsonl'
+
+Needs the Kaggle CLI logged in (``~/.kaggle/kaggle.json``). The HF token is
+read from an environment file at push time and substituted into the kernel;
+it is never written to git and never printed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KERNEL_SRC = os.path.join(HERE, "kernels", "fe-train-lora.py")
+REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+DEFAULT_ENV = os.path.join(REPO_ROOT, "..", "nisha", "config.env")
+
+
+def hf_token(env_file: str | None) -> str | None:
+    """HF_TOKEN from the environment first, then from the given env file."""
+    if os.environ.get("HF_TOKEN"):
+        return os.environ["HF_TOKEN"]
+    if env_file and os.path.exists(env_file):
+        with open(env_file) as fh:
+            for line in fh:
+                if line.startswith("HF_TOKEN="):
+                    return line.split("=", 1)[1].strip()
+    return None
+
+
+def sh(cmd: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if check and result.returncode:
+        print(result.stdout[-800:], result.stderr[-1500:], file=sys.stderr)
+        raise SystemExit(f"failed: {' '.join(cmd[:3])}")
+    return result
+
+
+def push(*, kernel_id: str, user: str, source: str, token: str | None,
+         stage: str, dataset: list[str]) -> str:
+    ref = f"{user}/{kernel_id}"
+    stage_dir = os.path.join("/tmp/opencode", f"push-{kernel_id}")
+    os.makedirs(stage_dir, exist_ok=True)
+    name = os.path.basename(source)
+    body = open(source).read().replace("@STAGE@", stage)
+    if token:
+        body = body.replace("@HFTOKEN@", token)
+    with open(os.path.join(stage_dir, name), "w") as fh:
+        fh.write(body)
+    # corpus.py + synth.py travel with the kernel so it can rebuild the corpus
+    # when no prebuilt dataset is mounted.
+    shutil.copy(os.path.join(HERE, "corpus.py"), stage_dir)
+    shutil.copy(os.path.join(REPO_ROOT, "src", "fno", "synth.py"), stage_dir)
+    with open(os.path.join(stage_dir, "kernel-metadata.json"), "w") as fh:
+        json.dump({"id": ref, "title": kernel_id, "code_file": name, "language": "python",
+                   "kernel_type": "script", "is_private": True, "enable_gpu": True,
+                   "enable_internet": True, "dataset_sources": dataset,
+                   "kernel_sources": []}, fh, indent=1)
+    print(sh(["kaggle", "kernels", "push", "-p", stage_dir]).stdout.strip().splitlines()[-1])
+    return ref
+
+
+def wait(ref: str, *, timeout: int) -> None:
+    started = time.time()
+    while True:
+        out = sh(["kaggle", "kernels", "status", ref], check=False).stdout
+        state = out.strip().split('"')[1] if '"' in out else out.strip()
+        if "COMPLETE" in state:
+            return
+        if "ERROR" in state or "CANCEL" in state:
+            raise SystemExit(f"{ref} {state} - see `kaggle kernels logs {ref}`")
+        if time.time() - started > timeout:
+            raise SystemExit(f"timed out after {timeout}s waiting on {ref}")
+        print(f"  [{int(time.time() - started)}s] {state}", flush=True)
+        time.sleep(30)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="run the FE-1.2 LoRA fine-tune on Kaggle")
+    parser.add_argument("--id", default="fe-train-lora")
+    parser.add_argument("--user", default="sdachary")
+    parser.add_argument("--source", default=KERNEL_SRC)
+    parser.add_argument("--pull-to", help="local output directory")
+    parser.add_argument("--pattern", default=r"training_metrics\.json|loss_curve\.jsonl")
+    parser.add_argument("--stage", default="all")
+    parser.add_argument("--dataset", action="append", default=[], help="prebuilt corpus dataset ref")
+    parser.add_argument("--env-file", default=DEFAULT_ENV, help="file holding HF_TOKEN")
+    parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--no-wait", action="store_true")
+    parser.add_argument("--timeout", type=int, default=14400)
+    args = parser.parse_args(argv)
+
+    ref = push(kernel_id=args.id, user=args.user, source=args.source,
+               token=hf_token(args.env_file), stage=args.stage, dataset=args.dataset)
+    if args.no_wait:
+        return 0
+    wait(ref, timeout=args.timeout)
+
+    if args.pull_to:
+        os.makedirs(args.pull_to, exist_ok=True)
+        sh(["kaggle", "kernels", "output", ref, "-p", args.pull_to,
+            "--file-pattern", args.pattern])
+        pulled = sum(len(files) for _, _, files in os.walk(args.pull_to))
+        print(f"pulled {pulled} file(s) -> {args.pull_to}")
+
+    if args.keep:
+        print(f"kept {ref}")
+    else:
+        sh(["kaggle", "kernels", "delete", ref, "--yes"], check=False)
+        print(f"deleted {ref}")
+    shutil.rmtree(os.path.join("/tmp/opencode", f"push-{args.id}"), ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

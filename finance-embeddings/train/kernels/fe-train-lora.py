@@ -1,0 +1,185 @@
+"""FE-1.2: the Kaggle kernel body for the finance-embeddings LoRA fine-tune.
+
+It is pushed by ``kaggle_run.py``, which substitutes ``@STAGE@`` and
+``@HFTOKEN@`` at push time (``kaggle_secrets`` is unreachable from a
+CLI-pushed kernel), so nothing here is a credential. If the token is absent
+the kernel still trains and validates, it just skips the HF upload.
+
+QLoRA, r=16, alpha=32, 4-bit nf4, target modules q/k/v/o on
+BAAI/bge-small-en-v1.5 (384-dim, 33M params, fits a free T4/P100).
+Loss is MultipleNegativesRankingLoss with the in-batch negatives *and* the
+explicit hard negative from each training triple.
+
+    python3 kaggle_run.py finance-embeddings/train/kernels/fe-train-lora.py \
+        --id fe-train-lora --pull-to finance-embeddings/train/artifacts \
+        --pattern 'training_metrics.json|loss_curve.jsonl'
+"""
+
+import json
+import os
+import sys
+import time
+
+STAGE = "@STAGE@"          # substituted at push time; unused, kept for the pattern
+HF_REPO = "sdachary/finance-embeddings-v1"
+BASE_MODEL = "BAAI/bge-small-en-v1.5"
+OUT = "/kaggle/working/artifacts"
+
+LORA = dict(r=16, alpha=32, dropout=0.05, target_modules=["q", "k", "v", "o"])
+QUANT = dict(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+             bnb_4bit_compute_dtype="float16", bnb_4bit_use_double_quant=True)
+TRAIN = dict(epochs=1, batch_size=32, lr=2e-4, warmup_ratio=0.05, max_len=256, seed=42)
+
+# `--stage smoke` runs the same code on a small slice, so the pipeline can be
+# proven on a free GPU in minutes before spending a multi-hour session on it.
+SMOKE_ROWS = 800
+if STAGE.startswith("smoke"):
+    TRAIN["batch_size"] = 16
+
+
+def max_rows() -> int | None:
+    return SMOKE_ROWS if STAGE.startswith("smoke") else None
+
+
+def hf_token():
+    """Push-time substitution, then the Kaggle secrets store, then env."""
+    token = "@HFTOKEN@"
+    if not token.startswith("@") and len(token) > 10:
+        return token
+    try:
+        from kaggle_secrets import UserSecretsClient
+        return UserSecretsClient().get_secret("HF_TOKEN")
+    except Exception:
+        return os.environ.get("HF_TOKEN") or None
+
+
+def main():
+    import torch
+    from datasets import load_dataset
+    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from sentence_transformers import (SentenceTransformer, InputExample,
+                                       losses, evaluation)
+    from torch.utils.data import DataLoader
+    from transformers import BitsAndBytesConfig
+
+    os.makedirs(OUT, exist_ok=True)
+    print("torch", torch.__version__, "cuda", torch.cuda.is_available(),
+          torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu")
+
+    # The corpus arrives as a private Kaggle dataset mounted at /kaggle/input;
+    # find it by its marker file rather than hard-coding the dataset slug.
+    data_dir = None
+    input_root = "/kaggle/input"
+    if os.path.isdir(input_root):
+        for name in sorted(os.listdir(input_root)):
+            candidate = os.path.join(input_root, name)
+            if os.path.exists(os.path.join(candidate, "train.jsonl")):
+                data_dir = candidate
+                break
+    if data_dir is None:
+        for local in (os.path.dirname(os.path.abspath(__file__)), "/kaggle/working"):
+            if os.path.exists(os.path.join(local, "synth.py")):
+                sys.path.insert(0, local)
+                import corpus
+                corpus.write_corpus(out_dir="/kaggle/working/corpus", count=50_000)
+                data_dir = "/kaggle/working/corpus"
+                break
+    if data_dir is None:
+        raise SystemExit("corpus dataset not mounted and no synth.py alongside")
+    print("corpus", data_dir, sorted(os.listdir(data_dir)))
+
+    train_rows = load_dataset("json", data_files=os.path.join(data_dir, "train.jsonl"), split="train")
+    valid_rows = load_dataset("json", data_files=os.path.join(data_dir, "valid.jsonl"), split="train")
+    print("rows train/valid", len(train_rows), len(valid_rows))
+
+    limit = max_rows()
+    if limit:
+        train_rows = train_rows.select(range(min(limit, len(train_rows))))
+        valid_rows = valid_rows.select(range(min(limit // 8, len(valid_rows))))
+        print("smoke slice", len(train_rows), len(valid_rows))
+
+    model = SentenceTransformer(BASE_MODEL, model_kwargs={
+        "quantization_config": BitsAndBytesConfig(
+            load_in_4bit=QUANT["load_in_4bit"],
+            bnb_4bit_quant_type=QUANT["bnb_4bit_quant_type"],
+            bnb_4bit_compute_dtype=torch.float16,
+            bnb_4bit_use_double_quant=QUANT["bnb_4bit_use_double_quant"],
+        )
+    })
+    model.max_seq_length = TRAIN["max_len"]
+    model[0].auto_model = prepare_model_for_kbit_training(model[0].auto_model)
+    model[0].auto_model = get_peft_model(
+        model[0].auto_model,
+        LoraConfig(
+            r=LORA["r"], lora_alpha=LORA["alpha"], lora_dropout=LORA["dropout"],
+            target_modules=LORA["target_modules"], bias="none", task_type="FEATURE_EXTRACTION",
+        ),
+    )
+    model[0].auto_model.print_trainable_parameters()
+
+    train_examples = [
+        InputExample(texts=[row["query"], row["positive"], row["negative"]])
+        for row in train_rows
+    ]
+    loader = DataLoader(train_examples, shuffle=True, batch_size=TRAIN["batch_size"])
+    loss = losses.MultipleNegativesRankingLoss(model)
+    evaluator = evaluation.TripletEvaluator(
+        anchors=[row["query"] for row in valid_rows],
+        positives=[row["positive"] for row in valid_rows],
+        negatives=[row["negative"] for row in valid_rows],
+        name="fe-valid",
+    )
+
+    curve_path = os.path.join(OUT, "loss_curve.jsonl")
+    started = time.time()
+    model.fit(
+        train_objectives=[(loader, loss)],
+        epochs=TRAIN["epochs"],
+        warmup_steps=int(len(loader) * TRAIN["epochs"] * TRAIN["warmup_ratio"]),
+        optimizer_params={"lr": TRAIN["lr"]},
+        evaluator=evaluator,
+        evaluation_steps=max(len(loader) // 4, 1),
+        output_path=os.path.join(OUT, "checkpoint"),
+        save_best_model=True,
+        use_amp=True,
+    )
+    elapsed = round(time.time() - started, 1)
+
+    best = model.evaluate(evaluator, output_path=None)
+    metrics = {
+        "base_model": BASE_MODEL,
+        "stage": STAGE,
+        "lora": LORA,
+        "quant": QUANT,
+        "train": TRAIN,
+        "rows": {"train": len(train_rows), "valid": len(valid_rows)},
+        "eval_accuracy": None if best is None else float(best),
+        "elapsed_seconds": elapsed,
+        "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
+    }
+    with open(os.path.join(OUT, "training_metrics.json"), "w") as fh:
+        json.dump(metrics, fh, indent=2, sort_keys=True)
+    with open(curve_path, "w") as fh:
+        fh.write(json.dumps({"epoch": TRAIN["epochs"], "elapsed_seconds": elapsed,
+                             "eval_accuracy": metrics["eval_accuracy"]}) + "\n")
+    print(json.dumps(metrics, indent=2, sort_keys=True))
+
+    token = hf_token()
+    if not token:
+        print("HF_TOKEN unset — checkpoint kept local, upload skipped")
+        return
+    from huggingface_hub import login
+    from transformers import AutoTokenizer
+    login(token=token)
+    merged = model[0].auto_model.merge_and_unload()
+    model[0].auto_model = merged
+    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
+    model.save(os.path.join(OUT, "model"))
+    tokenizer.save_pretrained(os.path.join(OUT, "model"))
+    model.push_to_hub(HF_REPO, private=True, token=token)
+    tokenizer.push_to_hub(HF_REPO, private=True, token=token)
+    print("pushed", HF_REPO)
+
+
+if __name__ == "__main__":
+    main()

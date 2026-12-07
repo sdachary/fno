@@ -1,0 +1,66 @@
+# Finance embeddings — training (FE-1.2)
+
+Trains a finance-domain sentence-embedding model on **synthetic-only** data
+(KAN-267) with the free-Kaggle-GPU pattern already proven in `nisha`
+(`kaggle_run.py`: push → poll → pull outputs → delete).
+
+```
+finance-embeddings/train/
+  corpus.py              synth records -> (query, positive, hard negative) triples
+  kaggle_run.py          push/poll/pull/delete, token substituted at push time
+  kernels/fe-train-lora.py   the kernel that Kaggle runs
+  artifacts/             pulled outputs (gitignored)
+```
+
+## Corpus
+
+`corpus.py` calls `fno.synth` and turns every record into a question a person
+would type (`query`) plus the record text (`positive`). The `negative` is a
+**different record of the same topic**, so in-batch topic keywords cannot solve
+the task; the model has to read the rupees. 50k records → ~50k triples, split
+90/10 train/valid, byte-identical for a given seed.
+
+```bash
+PYTHONPATH=src python3 finance-embeddings/train/corpus.py --out /tmp/fe-corpus
+```
+
+## Training config (exact)
+
+| Item | Value |
+|---|---|
+| Base model | `BAAI/bge-small-en-v1.5` (384-dim, 33M params) |
+| Method | QLoRA, 4-bit nf4, double quant, fp16 compute |
+| `r` / `alpha` / `dropout` | **16 / 32 / 0.05** |
+| Target modules | **`q`, `k`, `v`, `o`** |
+| Loss | `MultipleNegativesRankingLoss` over (query, positive, negative) |
+| Epochs / batch / lr | 1 / 32 / 2e-4, warmup 5%, max_len 256, seed 42 |
+| Eval | `TripletEvaluator` on the 10% valid split |
+| Output | merged safetensors + tokenizer → private HF repo `sdachary/finance-embeddings-v1` |
+
+## Run it
+
+One command, from scratch:
+
+```bash
+python3 finance-embeddings/train/kaggle_run.py \
+  --pull-to finance-embeddings/train/artifacts \
+  --pattern 'training_metrics\.json|loss_curve\.jsonl'
+```
+
+Roughly 3-5 Kaggle hours on a T4/P100 for 50k triples at batch 32. `--keep`
+leaves the kernel up for inspection; by default it is deleted once the metrics
+are pulled, since the weights live on HF.
+
+## Credentials
+
+`HF_TOKEN` is read from `$HF_TOKEN` or from an env file at push time and
+substituted into the kernel body (CLI-pushed kernels cannot read
+`kaggle_secrets`). It is never committed and never printed. With no token the
+kernel still trains and evaluates; it just skips the HF upload.
+
+## Guardrails
+
+* Synthetic text only — no real user data ever enters the corpus or training.
+* `synth.py` emits no GSTIN, PAN, account number, e-mail or phone shape; the
+  KAN-267 tests assert that over 120 records.
+* No paid service: free Kaggle GPU, private HF repo on the free tier.

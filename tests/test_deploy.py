@@ -99,6 +99,25 @@ class TestDeployConfig(unittest.TestCase):
         self.assertFalse((root / ".env").exists())
         self.assertFalse(any(root.glob("Wallet_*.zip")))
 
+    def test_cycle_workflow_is_dispatch_only_and_oracle_backed(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/cycle.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("schedule:", workflow)
+        self.assertIn("scripts/run_cycle_oracle.py", workflow)
+        self.assertIn("ORACLE_WALLET_BASE64", workflow)
+        self.assertNotIn("actions/cache", workflow)
+
+    def test_gonogo_workflow_is_dispatch_only_and_stateless(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/gonogo.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("schedule:", workflow)
+        self.assertIn("scripts/run_gonogo.py", workflow)
+        self.assertIn("--kind fo", workflow)
+        self.assertIn("--kind index", workflow)
+        self.assertNotIn("actions/cache", workflow)
+
     def test_oracle_seed_workflow_is_dispatch_only_and_secret_gated(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/seed-oracle.yml").read_text()

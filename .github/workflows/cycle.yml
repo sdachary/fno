@@ -1,0 +1,52 @@
+name: fno-research-cycle
+
+# Dispatch-only Oracle-backed research cycle. Fetch the public NSE archive into
+# disposable storage, then run one closed loop against the Oracle audit tables.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HAS_ORACLE: ${{ secrets.ORACLE_USER != '' && secrets.ORACLE_PASSWORD != '' && secrets.ORACLE_DSN != '' && secrets.ORACLE_WALLET_BASE64 != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refuse to run without Oracle secrets
+        if: env.HAS_ORACLE != 'true'
+        run: |
+          echo "::error::ORACLE_* secrets are required"
+          exit 1
+
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Fetch FO archive
+        run: |
+          mkdir -p data/nse/fo
+          PYTHONPATH=src python -m fno.nse --kind fo \
+            --start 2021-01-01 --end 2024-07-05 \
+            --dest data/nse/fo --manifest data/nse/manifest.jsonl --delay 0.1
+
+      - name: Fetch index closes
+        run: |
+          mkdir -p data/nse/index
+          PYTHONPATH=src python -m fno.nse --kind index \
+            --start 2021-01-01 --end 2024-07-05 \
+            --dest data/nse/index --manifest data/nse/index_manifest.jsonl --delay 0.1
+
+      - name: Run one research cycle
+        run: PYTHONPATH=src python scripts/run_cycle_oracle.py

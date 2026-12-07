@@ -1,0 +1,56 @@
+name: fno-go-no-go
+
+# Dispatch-only Phase 4 study: fetches the public NSE archive into disposable
+# runner storage, builds labels, fits the offline baseline and stores the
+# result in Oracle config. Never publishes a trade decision.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gonogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HAS_ORACLE: ${{ secrets.ORACLE_USER != '' && secrets.ORACLE_PASSWORD != '' && secrets.ORACLE_DSN != '' && secrets.ORACLE_WALLET_BASE64 != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Fetch FO archive (research window)
+        run: |
+          mkdir -p data/nse/fo
+          PYTHONPATH=src python -m fno.nse --kind fo \
+            --start 2021-01-01 --end 2024-07-05 \
+            --dest data/nse/fo --manifest data/nse/manifest.jsonl --delay 0.1
+
+      - name: Fetch index closes (session oracle)
+        run: |
+          mkdir -p data/nse/index
+          PYTHONPATH=src python -m fno.nse --kind index \
+            --start 2021-01-01 --end 2024-07-05 \
+            --dest data/nse/index --manifest data/nse/index_manifest.jsonl --delay 0.1
+
+      - name: Run go/no-go study
+        run: PYTHONPATH=src python scripts/run_gonogo.py
+
+      - name: Report stored result
+        if: env.HAS_ORACLE == 'true'
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          from fno import oracle
+          result = oracle.load_config(oracle.connect(), "go_no_go")
+          print("stored go_no_go:", result)
+          PY

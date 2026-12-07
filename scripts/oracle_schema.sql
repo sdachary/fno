@@ -37,3 +37,37 @@ CREATE TABLE config (
     config_key VARCHAR2(100) PRIMARY KEY,
     value      CLOB NOT NULL
 );
+
+-- Research-loop audit. Payloads are small JSON records; VARCHAR2(4000) keeps
+-- these append-only rows simple (market bars stay in index_cache).
+CREATE TABLE strategies (
+    strategy_id    VARCHAR2(120) PRIMARY KEY,
+    config_version VARCHAR2(60),
+    payload        VARCHAR2(4000) NOT NULL,
+    created_at     TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
+);
+
+CREATE TABLE research_runs (
+    cycle_id     VARCHAR2(50) NOT NULL,
+    experiment_id VARCHAR2(200) NOT NULL,
+    strategy_id  VARCHAR2(120) NOT NULL,
+    status       VARCHAR2(20) NOT NULL,
+    payload      VARCHAR2(4000) NOT NULL,
+    created_at   TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL,
+    CONSTRAINT research_runs_pk PRIMARY KEY (cycle_id, experiment_id)
+);
+
+CREATE TABLE weakness (
+    cycle_id    VARCHAR2(50) NOT NULL,
+    strategy_id VARCHAR2(120) NOT NULL,
+    payload     VARCHAR2(4000) NOT NULL,
+    created_at  TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
+);
+
+CREATE TABLE feedback (
+    cycle_id    VARCHAR2(50) NOT NULL,
+    signal      VARCHAR2(40) NOT NULL,
+    strategy_id VARCHAR2(120),
+    payload     VARCHAR2(4000) NOT NULL,
+    created_at  TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
+);

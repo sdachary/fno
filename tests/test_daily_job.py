@@ -210,6 +210,12 @@ class StatelessOraclePath(unittest.TestCase):
         self.assertEqual(update["no_trade_reason"], "rsi_max")
         self.assertTrue(all(v is None for v in update["model_confidence"].values()))
 
+    def test_signals_carry_the_sector_map(self):
+        signals = daily_job.build_signals(date(2024, 1, 1), {
+            "refused": "rsi_max", "book": [self.row],
+        }, sector_map={"state": "ok", "benchmark": "NIFTY 50"})
+        self.assertEqual(signals["sector"]["state"], "ok")
+
     def test_signals_carry_the_visual_flux_readout(self):
         conditions = {"flux": {"macd_weight": 0.2, "rsi_weight": 0.2,
                                "breadth_weight": 0.2, "volume_weight": 0.3},

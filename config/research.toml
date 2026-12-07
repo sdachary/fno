@@ -6,3 +6,11 @@
 alpha = 0.05
 # Minimum number of candidates before a multiplicity correction is applied.
 min_candidates_for_correction = 2
+
+# Swing Lab strategy thresholds. Omitted keys mean the strategy is NOT run;
+# no threshold is invented here. Values must be supplied by the owner.
+[swing]
+# trend = "up"
+# macd_above_signal = true
+# rsi_floor = 40
+# rsi_cap = 68

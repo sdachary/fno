@@ -81,5 +81,20 @@ class TestFlux(unittest.TestCase):
         self.assertIn("textContent", html)
 
 
+    def test_page_renders_relative_strength_chips(self):
+        signals = {"days": [{"date": "2026-12-06", "updates": []}],
+                   "sector": {"state": "ok", "benchmark": "NIFTY 50",
+                              "leaders": [{"name": "NIFTY IT", "vs_benchmark_pct": 1.2}],
+                              "laggards": [{"name": "NIFTY PHARMA", "vs_benchmark_pct": -0.8}]}}
+        html = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": {}, "ledger": ledger_card([]), "model": model_comparison(None)},
+            signals, {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertIn("Relative strength vs NIFTY 50", html)
+        self.assertIn("NIFTY IT +1.20%", html)
+        self.assertIn("sector-chip down", html)
+
+
 if __name__ == "__main__":
     unittest.main()

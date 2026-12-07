@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, flux, gates, guardrails, ledger, nse, oracle, trading  # noqa: E402
+from fno import books, contract, features, flux, gates, guardrails, ledger, nse, oracle, sector, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -127,9 +127,15 @@ def fo_chain(day: date) -> list[dict[str, Any]] | None:
     return nifty_call_candidates(rows, day) if rows is not None else None
 
 
+def index_quotes_for(day: date) -> list[dict[str, Any]]:
+    """Published index names and daily changes from the NSE session file."""
+    return nse.read_index_quotes(INDEX_DEST, day)
+
+
 def index_changes_for(day: date) -> list[float] | None:
     """Cross-index daily changes for breadth, or None when the feed has none."""
-    return nse.read_index_changes(INDEX_DEST, day)
+    quotes = index_quotes_for(day)
+    return [q["change_pct"] for q in quotes] if quotes else None
 
 
 def lot_size(symbol: str, day: date, conn: Any) -> int:
@@ -276,7 +282,10 @@ def decide(
 
 
 def build_signals(
-    day: date, outcome: dict[str, Any], conditions: dict[str, Any] | None = None
+    day: date,
+    outcome: dict[str, Any],
+    conditions: dict[str, Any] | None = None,
+    sector_map: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The section-7 signals.json record for one decided session.
 
@@ -326,6 +335,7 @@ def build_signals(
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instrument": "NIFTY",
+        "sector": sector_map,
         "days": [{"date": day.isoformat(), "session_move_pct": None, "updates": [update]}],
     }
 
@@ -407,7 +417,9 @@ def run(day: date, out: pathlib.Path) -> int:
     if headers.exists():
         (out / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
 
-    signals = build_signals(day, outcome, conditions)
+    signals = build_signals(
+        day, outcome, conditions, sector.relative_strength(index_quotes_for(day))
+    )
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)
 

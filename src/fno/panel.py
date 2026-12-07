@@ -657,6 +657,29 @@ def _signals_body(signals_json: dict[str, Any]) -> str:
     """
 
 
+def _sector_body(reading: dict[str, Any] | None) -> str:
+    """Leader/laggard chips from NSE index closes (visual, not a gate)."""
+    if not reading or reading.get("state") != "ok":
+        return ""
+    def chips(rows: list[dict[str, Any]]) -> str:
+        out = []
+        for row in rows:
+            value = float(row.get("vs_benchmark_pct", 0.0))
+            out.append(
+                f'<span class="sector-chip {"up" if value >= 0 else "down"}">'
+                f'{html.escape(str(row.get("name", "")))} '
+                f'{value:+.2f}%</span>'
+            )
+        return "".join(out)
+    return f"""
+    <section class="card sector-map">
+        <h2>Relative strength vs {html.escape(str(reading.get('benchmark', 'NIFTY 50')))}</h2>
+        <p class="note">Leaders</p><div class="sector-chips">{chips(reading.get('leaders', []))}</div>
+        <p class="note">Laggards</p><div class="sector-chips">{chips(reading.get('laggards', []))}</div>
+    </section>
+    """
+
+
 def _config_panel(policy: dict[str, Any]) -> str:
     """Runtime configuration panel for capital/loss cap."""
     from . import trading
@@ -834,6 +857,11 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .update-card h3 { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .update-card .fig { font-size: 1.25rem; margin: .25rem 0; }
 .update-card .note { font-size: .75rem; margin-bottom: .75rem; }
+.sector-map .sector-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .35rem 0 .7rem; }
+.sector-chip { padding: .25rem .5rem; border-radius: 1rem; font-size: .78rem;
+    border: 1px solid var(--line); background: rgba(110, 168, 254, .05); font-variant-numeric: tabular-nums; }
+.sector-chip.up { color: var(--good); border-color: rgba(95, 202, 139, .4); }
+.sector-chip.down { color: var(--bad); border-color: rgba(242, 104, 106, .4); }
 .flux-readout { margin: .5rem 0 .75rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: rgba(110, 168, 254, .04); }
 .flow-heading { font-weight: 600; font-size: .9rem; margin: 0 0 .25rem; }
 .flow-heading.bullish, .flow-heading.strong_bullish { color: var(--good); }
@@ -1025,6 +1053,7 @@ def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy:
 
     body = "\n".join([
         flux_html,
+        _sector_body(signals_json.get("sector")),
         signals_html,
         panel_html,
         contract_html,

@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from datetime import date, datetime, timedelta
+from math import isfinite
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -149,6 +150,28 @@ def read_index_changes(dest: Path, day: date) -> list[float] | None:
             except (KeyError, TypeError, ValueError):
                 continue
     return changes or None
+
+
+def read_index_quotes(dest: Path, day: date) -> list[dict[str, Any]]:
+    """Published index name and daily change (%) from one session's CSV.
+
+    Used for the sector map: relative strength against Nifty from the same
+    NSE-only daily archive, with no new feed and no credentials.
+    """
+    path = dest / f"ind_close_all_{day.day:02d}{day.month:02d}{day.year:04d}.csv"
+    if not path.exists():
+        return []
+    quotes: list[dict[str, Any]] = []
+    with path.open(encoding="utf-8-sig") as handle:
+        for row in csv.DictReader(handle):
+            name = (row.get("Index Name") or "").strip()
+            try:
+                change = float(row["Change(%)"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if name and isfinite(change):
+                quotes.append({"name": name, "change_pct": change})
+    return quotes
 
 
 def daterange(start: date, end: date) -> Iterator[date]:

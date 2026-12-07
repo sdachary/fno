@@ -12,6 +12,7 @@
 |----------|--------|
 | **Starter page** | Market status with flux animation (money flow, market momentum visualization) |
 | **Broker API** | Retired — no broker source, credentials or files remain. Option-chain history comes from the archived NSE bhavcopy in Oracle. |
+| **NSE MCPs** | Retained as research-only adapters (`NSEMCPDataSource`, `NSEDirectDataSource`). Production deliberately uses the direct NSE archive fetch in `src/fno/nse.py` because the MCP endpoint is local-only and serves the same daily data. Owner decision 2026-12-07: **no intraday feed** — page refresh is presentation-level over daily bars. |
 | **Personal entry conditions** | Flux-derived (2026-12-06): sole gate `flux_direction=bullish`, using the existing `bullish_momentum` threshold; no new numeric thresholds |
 | **Yahoo Index Source** | **IMPLEMENT** — cross-check source for Nifty/Bank Nifty |
 | **LogisticBaseline training** | Free tier AI APIs or Oracle Flex VM (later) |

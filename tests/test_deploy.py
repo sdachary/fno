@@ -5,13 +5,16 @@ import unittest
 
 
 class TestDeployConfig(unittest.TestCase):
-    def test_wrangler_project_matches_ci_deploy_target(self):
+    def test_pages_uses_native_git_integration(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         wrangler = (root / "wrangler.toml").read_text()
         workflow = (root / ".github/workflows/fno.yml").read_text()
         self.assertIn('name = "fno-signals"', wrangler)
-        self.assertIn("--project-name=fno-signals", workflow)
+        self.assertIn('pages_build_output_dir = "web"', wrangler)
+        self.assertNotIn("wrangler pages deploy", workflow)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", workflow)
         self.assertNotIn("fno-market-status", wrangler + workflow)
+        self.assertTrue((root / "web/index.html").exists())
 
     def test_ci_is_stateless_and_oracle_backed(self):
         root = pathlib.Path(__file__).resolve().parents[1]
@@ -80,7 +83,7 @@ class TestDeployConfig(unittest.TestCase):
     def test_ci_runs_the_pages_function_tests(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()
-        self.assertIn("node --test tests/test_live_function.mjs", workflow)
+        self.assertIn("node --test tests/test_live_function.mjs tests/test_visuals.mjs", workflow)
 
     def test_oracle_driver_is_pinned_in_every_workflow(self):
         root = pathlib.Path(__file__).resolve().parents[1]

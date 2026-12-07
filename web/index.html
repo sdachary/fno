@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FNO — private market status</title>
+<style>
+:root { color-scheme: dark; --bg:#0f1115; --panel:#171a21; --line:#282d38;
+  --text:#e7ebf3; --muted:#8f9bb3; --good:#5fca8b; --bad:#f2686a; --accent:#6ea8fe; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+header { padding:1.2rem 1.4rem .6rem; }
+h1 { margin:0; font-size:1.35rem; }
+h2 { margin:0 0 .6rem; font-size:1rem; color:var(--muted); font-weight:600; }
+.note { color:var(--muted); font-size:.78rem; }
+main { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+  padding:.6rem 1.4rem 2rem; align-items:start; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:.7rem; padding:1rem; }
+.fig { font-size:1.25rem; margin:.2rem 0; font-variant-numeric:tabular-nums; }
+.up,.bullish,.strong_bullish { color:var(--good); }
+.down,.bearish,.strong_bearish { color:var(--bad); }
+.chips { display:flex; flex-wrap:wrap; gap:.4rem; }
+.chip { padding:.25rem .5rem; border-radius:1rem; border:1px solid var(--line);
+  font-size:.78rem; font-variant-numeric:tabular-nums; }
+svg { width:100%; height:auto; display:block; }
+.status { padding:.6rem 1.4rem; color:var(--muted); font-size:.8rem; }
+</style>
+</head>
+<body>
+<header><h1>FNO — market status</h1>
+<p class="note">Private research page. Delayed cash-market data, 1–3 min. Not investment advice.</p></header>
+<div class="status" id="status">Connecting…</div>
+<main>
+  <section class="card"><h2>Live cash market</h2>
+    <p class="fig" id="live-nifty">—</p><p class="note" id="live-note">—</p>
+    <div class="chips" id="live-chips"></div></section>
+  <section class="card"><h2>Paper suggestion — index points</h2>
+    <p class="fig" id="suggestion">—</p><p class="note" id="suggestion-note">—</p></section>
+  <section class="card"><h2>Flow readout</h2>
+    <p class="fig" id="flux">—</p><p class="note" id="flux-note">—</p></section>
+  <section class="card"><h2>Nifty last 30 sessions</h2><svg id="spark" viewBox="0 0 300 64"></svg></section>
+  <section class="card"><h2>Daily structure</h2><svg id="chart" viewBox="0 0 600 220"></svg>
+    <p class="note" id="chart-note">—</p></section>
+  <section class="card"><h2>Relative strength vs Nifty 50</h2>
+    <div class="chips" id="sector"></div></section>
+</main>
+<script>
+const SVG = 'http://www.w3.org/2000/svg';
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs = {}, text) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text != null) node.textContent = text;
+  return node;
+}
+function chip(name, pct) {
+  const node = document.createElement('span');
+  node.className = 'chip ' + (pct >= 0 ? 'up' : 'down');
+  node.textContent = name + ' ' + (pct >= 0 ? '+' : '') + Number(pct).toFixed(2) + '%';
+  return node;
+}
+function render(data) {
+  if (!data || data.state !== 'ok') { $('status').textContent = 'Feed unavailable'; return; }
+  $('status').textContent = 'NSE ' + (data.timestamp || 'n/a') + ' · refreshed ' + new Date().toLocaleTimeString();
+  const nifty = data.nifty || {};
+  const last = Number(nifty.last), pct = Number(nifty.percChange);
+  if (Number.isFinite(last)) {
+    $('live-nifty').textContent = 'Nifty ' + last.toFixed(2) + ' · ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+    $('live-nifty').className = 'fig ' + (pct >= 0 ? 'up' : 'down');
+  }
+  const breadth = data.breadth || {};
+  $('live-note').textContent = 'Advances ' + (breadth.rose ?? 'n/a') + ' · declines ' + (breadth.fell ?? 'n/a') +
+    ' · NSE feed delayed 1–3 minutes, research only';
+  $('live-chips').replaceChildren(...(data.sector_indices || []).slice(0, 8)
+    .filter((i) => Number.isFinite(Number(i.percChange)))
+    .map((i) => chip(i.indexName, Number(i.percChange))));
+
+  const s = data.suggestion || {};
+  if (s.state === 'paper_suggestion') {
+    $('suggestion').textContent = 'Entry ' + s.entry + ' · Stop ' + s.stop + ' · Target ' + s.target;
+    $('suggestion-note').textContent = 'Bias ' + s.decision + ' · R:R ' + s.reward_to_risk + ' · ' + s.basis;
+  } else { $('suggestion').textContent = 'Not available'; $('suggestion-note').textContent = s.reason || ''; }
+
+  const f = data.flux || {};
+  $('flux').textContent = String(f.direction || 'unknown').replaceAll('_', ' ') +
+    ' · momentum ' + (f.momentum_score ?? 'n/a');
+  $('flux-note').textContent = 'Trend ' + (f.trend || 'unknown') +
+    ' · breadth ' + (f.breadth == null ? 'n/a' : f.breadth.toFixed(2)) +
+    ' · ' + (f.flow_known ? 'measured' : 'no flow data');
+
+  const points = data.sparkline || [];
+  const svg = $('spark'); svg.replaceChildren();
+  if (points.length > 1) {
+    const values = points.map((p) => Number(p.close)).filter(Number.isFinite);
+    const low = Math.min(...values), high = Math.max(...values), span = (high - low) || 1;
+    const coords = values.map((c, i) => (i * 300 / (values.length - 1)).toFixed(1) + ',' +
+      (55 - (c - low) / span * 45).toFixed(1)).join(' ');
+    svg.appendChild(el('polyline', { points: coords, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+    svg.appendChild(el('circle', { cx: 300, cy: (55 - (values[values.length - 1] - low) / span * 45).toFixed(1),
+      r: 3, fill: 'var(--good)' }));
+  }
+
+  const st = data.structure || {};
+  const chart = $('chart'); chart.replaceChildren();
+  const candles = st.candles || [];
+  if (candles.length > 1) {
+    const prices = candles.flatMap((c) => [Number(c.high), Number(c.low)]);
+    for (const z of (st.zones || [])) prices.push(Number(z.high), Number(z.low));
+    const low = Math.min(...prices), high = Math.max(...prices), span = (high - low) || 1;
+    const y = (p) => 10 + (high - Number(p)) / span * 186;
+    for (const z of (st.zones || [])) {
+      chart.appendChild(el('rect', { x: 0, y: y(z.high).toFixed(1), width: 600,
+        height: Math.max(1, y(z.low) - y(z.high)).toFixed(1),
+        fill: z.kind === 'bullish' ? 'var(--good)' : 'var(--bad)', opacity: 0.10 }));
+    }
+    for (const level of (st.levels || [])) {
+      chart.appendChild(el('line', { x1: 0, y1: y(level.price).toFixed(1), x2: 600,
+        y2: y(level.price).toFixed(1), stroke: 'var(--muted)', 'stroke-width': 1,
+        'stroke-dasharray': '4 4', opacity: 0.6 }));
+    }
+    const step = 600 / candles.length, bodyW = Math.max(2, step * 0.6);
+    candles.forEach((c, i) => {
+      const x = i * step + step / 2, colour = c.close >= c.open ? 'var(--good)' : 'var(--bad)';
+      chart.appendChild(el('line', { x1: x.toFixed(1), y1: y(c.high).toFixed(1),
+        x2: x.toFixed(1), y2: y(c.low).toFixed(1), stroke: colour, 'stroke-width': 1 }));
+      chart.appendChild(el('rect', { x: (x - bodyW / 2).toFixed(1), y: y(Math.max(c.open, c.close)).toFixed(1),
+        width: bodyW.toFixed(1), height: Math.max(1, y(Math.min(c.open, c.close)) - y(Math.max(c.open, c.close))).toFixed(1),
+        fill: colour }));
+    });
+    $('chart-note').textContent = candles.length + ' daily bars · ' + (st.zones || []).length + ' live structure zones';
+  }
+
+  const sector = data.sector || {};
+  $('sector').replaceChildren(...(sector.rows || []).slice(0, 10)
+    .map((r) => chip(r.name, r.vs_benchmark_pct)));
+}
+async function poll() {
+  try {
+    const response = await fetch('/api/live', { cache: 'no-store' });
+    if (response.ok) render(await response.json());
+    else $('status').textContent = 'Feed unavailable';
+  } catch (error) { $('status').textContent = 'Feed unavailable'; }
+}
+poll(); setInterval(poll, 30000);
+</script>
+</body>
+</html>

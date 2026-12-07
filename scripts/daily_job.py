@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, flux, gates, guardrails, ledger, livemcp, nse, oracle, sector, structure, trading  # noqa: E402
+from fno import books, contract, features, flux, gates, guardrails, ledger, livemcp, nse, oracle, sector, structure, suggest, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -353,6 +353,7 @@ def build_signals(
         "sparkline": sparkline,
         "structure": structure.analyse(bars or []),
         "live": live,
+        "suggestion": suggest.build_suggestion(live, _TRADING),
         "days": [{"date": day.isoformat(), "session_move_pct": None,
                   "updates": [plan, check]}],
     }
@@ -446,6 +447,10 @@ def run(day: date, out: pathlib.Path) -> int:
     # never a rewrite of the earlier one.
     for row in outcome["book"]:
         oracle.append_book_row(conn, row)
+    oracle.append_json(
+        conn, "suggestions", session_date=day.isoformat(),
+        state=signals["suggestion"]["state"], payload=signals["suggestion"],
+    )
 
     metrics = books.system_metrics(book)
     print(f"wrote {written}")

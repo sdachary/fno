@@ -796,6 +796,23 @@ def _signals_body(signals_json: dict[str, Any]) -> str:
     """
 
 
+def _suggestion_body(item: dict[str, Any] | None) -> str:
+    """Index-level paper suggestion (points, not premium, no fill)."""
+    if not item or item.get("state") != "paper_suggestion":
+        return ""
+    return f"""
+    <section class="card suggestion-card">
+        <h2>Paper suggestion — index points</h2>
+        <p class="fig">Entry {html.escape(str(item.get('entry', 'n/a')))} ·
+            Stop {html.escape(str(item.get('stop', 'n/a')))} ·
+            Target {html.escape(str(item.get('target', 'n/a')))}</p>
+        <p class="note">Bias {html.escape(str(item.get('decision', 'n/a')))} ·
+            R:R {html.escape(str(item.get('reward_to_risk', 'n/a')))} ·
+            {html.escape(str(item.get('basis', '')))}</p>
+    </section>
+    """
+
+
 def _live_body(live: dict[str, Any] | None) -> str:
     """Live NSE cash-market snapshot (observation only, 1-3 min delayed)."""
     if not live or live.get("state") != "ok":
@@ -1034,6 +1051,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .update-card h3 { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .update-card .fig { font-size: 1.25rem; margin: .25rem 0; }
 .update-card .note { font-size: .75rem; margin-bottom: .75rem; }
+.suggestion-card .fig { font-variant-numeric: tabular-nums; }
 .sparkline-card svg { width: 100%; height: 64px; display: block; }
 .chart-card svg { width: 100%; height: auto; display: block; background: rgba(0, 0, 0, .12); border-radius: .4rem; }
 .gauge-card .dials { display: flex; gap: 1.5rem; flex-wrap: wrap; }
@@ -1245,6 +1263,7 @@ def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy:
         _sparkline_body(signals_json.get("sparkline")),
         _chart_body(signals_json.get("structure")),
         _live_body(signals_json.get("live")),
+        _suggestion_body(signals_json.get("suggestion")),
         _sector_body(signals_json.get("sector")),
         signals_html,
         panel_html,

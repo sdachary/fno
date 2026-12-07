@@ -157,6 +157,39 @@ def put_config(conn: Any, key: str, value: Any) -> None:
     conn.commit()
 
 
+AUDIT_TABLES = ("strategies", "research_runs", "weakness", "feedback", "suggestions")
+
+
+def append_json(conn: Any, table: str, **columns: Any) -> None:
+    """Append one small JSON audit row to a fixed research table."""
+    if table not in AUDIT_TABLES or not columns:
+        raise ValueError("unknown audit table or empty row")
+    names = ", ".join(columns)
+    placeholders = ", ".join(f":{name}" for name in columns)
+    values = {
+        name: json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value
+        for name, value in columns.items()
+    }
+    with conn.cursor() as cur:
+        cur.execute(f"INSERT INTO {table} ({names}) VALUES ({placeholders})", **values)
+    conn.commit()
+
+
+def load_json(
+    conn: Any, table: str, where: str = "", params: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Read audit rows, decoding their payload column."""
+    if table not in AUDIT_TABLES:
+        raise ValueError("unknown audit table")
+    sql = f"SELECT payload FROM {table}"
+    if where:
+        sql += f" WHERE {where}"
+    with conn.cursor() as cur:
+        cur.execute(sql, **(params or {}))
+        rows = list(cur)
+    return [json.loads(row[0].read() if hasattr(row[0], "read") else row[0]) for row in rows]
+
+
 def load_config(conn: Any, key: str) -> Any | None:
     with conn.cursor() as cur:
         cur.execute("SELECT value FROM config WHERE config_key = :k", k=key)

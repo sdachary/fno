@@ -42,8 +42,8 @@ jobs:
             exit 1
           fi
 
-      - name: Test the live Pages Function
-        run: node --test tests/test_live_function.mjs
+      - name: Test the Pages Function and visuals
+        run: node --test tests/test_live_function.mjs tests/test_visuals.mjs
 
   daily:
     # Only on the schedule or a manual trigger: a push to main should not publish
@@ -54,7 +54,6 @@ jobs:
     env:
       # See the note on the deploy step: secrets are unreadable from a step
       # `if:`, so the presence test happens once here.
-      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
       ORACLE_USER: ${{ secrets.ORACLE_USER }}
       ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
       ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
@@ -105,29 +104,6 @@ jobs:
           path: public/
           retention-days: 30
 
-      # Wrangler is invoked directly rather than through
-      # `cloudflare/wrangler-action`. That action calls `/memberships` before
-      # deploying, and the token is scoped to one account: `/memberships` answers
-      # 403 while `/accounts/$ID/pages/...` answers 200. The action therefore
-      # fails on a token that can do the job it was asked to do.
-      #
-      # `npx --yes` because the action was also installing wrangler with npx and
-      # prompting; being explicit keeps the runner non-interactive.
-      #
-      # The gate reads `env`, not `secrets`. A step-level `if:` cannot reference
-      # the secrets context - GitHub rejects the whole workflow at parse time,
-      # which is how the publisher spent a week failing with zero jobs and no
-      # error. Booting the token into the job environment and testing that is
-      # the supported form.
-      - name: Deploy to Cloudflare Pages
-        if: steps.daily.outputs.published == 'true' && env.HAS_TOKEN == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          npx --yes wrangler@4 pages deploy public \
-            --project-name=fno-signals --branch=main
-
-      - name: Report an unconfigured deploy
-        if: steps.daily.outputs.published == 'true' && env.HAS_TOKEN != 'true'
-        run: echo "::notice::Cloudflare secrets absent — page built and archived, not published."
+      # No deploy step: Cloudflare Pages is connected to this repository and
+      # builds web/ natively on push. This workflow only maintains Oracle
+      # evidence and archives the generated snapshot as an artifact.

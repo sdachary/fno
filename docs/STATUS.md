@@ -24,7 +24,7 @@
 | **Ollama/Jev** | Laya (MLX) and hosted Jev retired; local Ollama `/v1/systemone` (nimble/tev1) is the planned model path. |
 | **Paper capital** | INR 1,00,000 default, **configurable at runtime** (may increase) |
 | **Total loss cap** | INR 30,000 default, **scales with capital** (30% of capital) |
-| **Deployment** | Cloudflare Pages `fno-signals` behind Cloudflare Access; GitHub Actions runs the stateless Oracle-backed daily job and deploys the page. |
+| **Deployment** | Cloudflare Pages `fno-signals` behind Cloudflare Access; native Git integration builds `web/` + `functions/` on push to `main`. GitHub Actions only maintains Oracle paper evidence; no deploy token in CI. |
 | **GitLab option** | May move repo to GitLab |
 
 ---

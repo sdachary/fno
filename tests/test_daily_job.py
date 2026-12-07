@@ -265,6 +265,7 @@ class StatelessOraclePath(unittest.TestCase):
                  patch.object(daily_job.oracle, "load_index_cache", return_value=self.bars), \
                  patch.object(daily_job.oracle, "load_book", return_value=[]), \
                  patch.object(daily_job.oracle, "append_book_row") as append, \
+                 patch.object(daily_job.oracle, "append_json"), \
                  patch.object(daily_job, "decide", return_value={
                      "refused": "rsi_max", "book": [self.row], "card": {"state": "no_trade"}}):
                 self.assertEqual(daily_job.run(date(2024, 1, 2), pathlib.Path(d)), 0)

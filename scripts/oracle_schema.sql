@@ -71,3 +71,11 @@ CREATE TABLE feedback (
     payload     VARCHAR2(4000) NOT NULL,
     created_at  TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
 );
+
+-- Index-level paper suggestions: research notes in points, never option fills.
+CREATE TABLE suggestions (
+    session_date VARCHAR2(10) NOT NULL,
+    state        VARCHAR2(30) NOT NULL,
+    payload      VARCHAR2(4000) NOT NULL,
+    created_at   TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
+);

@@ -14,17 +14,17 @@ only**. Therefore:
 - Keeping the personally-set Oracle credentials in GitHub Secrets is accepted
   for now; the least-privilege `fno_app` user is optional hardening, not a
   blocker. Rotate the secrets periodically.
-- The Cloudflare API token may remain as set; reducing it to Pages:Edit is
-  recommended defence-in-depth, not required for the system to work.
+- No Cloudflare API token is used in CI: Pages is connected to the GitHub repo
+  and builds `web/` natively on push.
 - Cloudflare Access on the Pages URL is the access-control boundary that must
   be enabled and verified.
 
-## What the deploy token is for
+## Deployment
 
-`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` are used by exactly one step:
-`wrangler pages deploy public --project-name=fno-signals --branch=main`. It
-uploads the generated static `index.html`, `signals.json` and `_headers`. The
-browser never sees this token and the page never calls Cloudflare's API.
+Cloudflare Pages is connected to `sdachary/fno` with build output `web/`.
+Every push to `main` builds and deploys the static frontend plus
+`functions/api/live.js`. No token is stored in GitHub Secrets and the browser
+never calls Cloudflare's API. Access protects both the page and `/api/live`.
 
 ## Access control (manual, in Cloudflare)
 
@@ -34,8 +34,8 @@ browser never sees this token and the page never calls Cloudflare's API.
   surface; deliberately no login code exists in this repo (`AGENTS.md` rule).
 - Verify from a logged-out browser/incognito: you must be challenged, not see
   the page. Re-check after any Pages project change.
-- The Cloudflare API token used by Actions should be scoped to **Pages:Edit**
-  for this account/project only — not a global API token.
+- The Pages Git integration must point only at this repository and branch
+  `main`; do not enable unauthenticated preview deployments.
 
 ## Secrets
 
@@ -48,7 +48,6 @@ chat:
 | `ORACLE_DSN` | wallet TNS alias, e.g. `fnodb_high` |
 | `ORACLE_WALLET_BASE64` | base64 of the wallet **ZIP** |
 | `ORACLE_WALLET_PASSWORD` | only if the wallet has no auto-login file |
-| `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages deploy only |
 
 - `fno/oracle.py` reads them from the environment, extracts the wallet into a
   `tempfile.TemporaryDirectory` (0700) and lets the process exit clean it up.
@@ -83,7 +82,7 @@ chat:
   `<`, `>`, `&`, U+2028/9 escaped for the inline script).
 - No external scripts, fonts or CDN references; no analytics; no cookies set by
   the app. Access cookies belong to Cloudflare Access only.
-- `config/_headers` is copied into the deployed directory: `X-Frame-Options:
+- `web/_headers` (mirrored from `config/_headers`) is deployed with the page: `X-Frame-Options:
   DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a
   restrictive CSP (`frame-ancestors 'none'`, `form-action 'none'`,
   `connect-src 'self'`), with `unsafe-inline` only for the page's own inline

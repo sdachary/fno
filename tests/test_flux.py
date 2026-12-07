@@ -118,6 +118,24 @@ class TestFlux(unittest.TestCase):
         self.assertIn('class="dial"', html)
         self.assertIn('stroke-dasharray=', html)
 
+    def test_daily_candlestick_chart_renders(self):
+        reading = {"state": "ok",
+                   "candles": [{"date": "2026-12-01", "open": 100.0, "high": 103.0,
+                                "low": 99.0, "close": 102.0},
+                               {"date": "2026-12-02", "open": 102.0, "high": 104.0,
+                                "low": 100.0, "close": 101.0}],
+                   "levels": [{"kind": "high", "price": 103.0}],
+                   "zones": [{"kind": "bullish", "low": 99.0, "high": 100.0}]}
+        signals = {"days": [{"date": "2026-12-06", "updates": []}], "structure": reading}
+        html = render_flux_page(
+            {"panel": divergence_panel([], max_added_rate_pct=5.0),
+             "contract": {}, "ledger": ledger_card([]), "model": model_comparison(None)},
+            signals, {"capital": {"paper_capital_inr": 100000}, "live": {}},
+        )
+        self.assertIn("candle-chart", html)
+        self.assertIn("stroke-dasharray=\"4 4\"", html)
+        self.assertIn("live structure zone", html)
+
     def test_sector_chips_carry_heat_weight(self):
         signals = {"days": [{"date": "2026-12-06", "updates": []}],
                    "sector": {"state": "ok", "benchmark": "NIFTY 50",

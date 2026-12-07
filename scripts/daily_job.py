@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, flux, gates, guardrails, ledger, nse, oracle, sector, trading  # noqa: E402
+from fno import books, contract, features, flux, gates, guardrails, ledger, nse, oracle, sector, structure, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -350,6 +350,7 @@ def build_signals(
         "instrument": "NIFTY",
         "sector": sector_map,
         "sparkline": sparkline,
+        "structure": structure.analyse(bars or []),
         "days": [{"date": day.isoformat(), "session_move_pct": None,
                   "updates": [plan, check]}],
     }

@@ -600,6 +600,68 @@ def _sparkline_body(points: list[dict[str, Any]] | None) -> str:
     """
 
 
+def _chart_body(reading: dict[str, Any] | None) -> str:
+    """Dark candlestick chart with structure zones — inline SVG, no library."""
+    if not reading or reading.get("state") != "ok":
+        return ""
+    candles = reading.get("candles", [])
+    if len(candles) < 2:
+        return ""
+    prices = [float(c["high"]) for c in candles] + [float(c["low"]) for c in candles]
+    low, high = min(prices), max(prices)
+    for zone in reading.get("zones", []):
+        prices.extend([float(zone["low"]), float(zone["high"])])
+        low, high = min(prices), max(prices)
+    span = (high - low) or 1.0
+    width, height, top, bottom = 600.0, 220.0, 10.0, 196.0
+
+    def y(price: float) -> float:
+        return top + (high - float(price)) / span * (bottom - top)
+
+    parts = []
+    for zone in reading.get("zones", []):
+        lo, hi = y(float(zone["high"])), y(float(zone["low"]))
+        colour = "var(--good)" if zone.get("kind") == "bullish" else "var(--bad)"
+        parts.append(
+            f'<rect x="0" y="{lo:.1f}" width="{width:.0f}" height="{max(1.0, hi - lo):.1f}" '
+            f'fill="{colour}" opacity="0.10" />'
+        )
+    for level in reading.get("levels", []):
+        line_y = y(float(level["price"]))
+        parts.append(
+            f'<line x1="0" y1="{line_y:.1f}" x2="{width:.0f}" y2="{line_y:.1f}" '
+            'stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 4" opacity="0.6" />'
+        )
+    step = width / len(candles)
+    body_w = max(2.0, step * 0.6)
+    for i, candle in enumerate(candles):
+        x = i * step + step / 2
+        o, c = float(candle["open"]), float(candle["close"])
+        colour = "var(--good)" if c >= o else "var(--bad)"
+        parts.append(
+            f'<line x1="{x:.1f}" y1="{y(float(candle["high"])):.1f}" '
+            f'x2="{x:.1f}" y2="{y(float(candle["low"])):.1f}" stroke="{colour}" stroke-width="1" />'
+        )
+        top_y, bot_y = y(max(o, c)), y(min(o, c))
+        parts.append(
+            f'<rect x="{x - body_w / 2:.1f}" y="{top_y:.1f}" width="{body_w:.1f}" '
+            f'height="{max(1.0, bot_y - top_y):.1f}" fill="{colour}" />'
+        )
+    first = html.escape(str(candles[0].get("date", "")))
+    last = html.escape(str(candles[-1].get("date", "")))
+    zone_count = len(reading.get("zones", []))
+    return f"""
+    <section class="card chart-card">
+        <h2>Nifty structure — {first} to {last}</h2>
+        <svg class="candle-chart" viewBox="0 0 {width:.0f} 220" role="img"
+             aria-label="Daily candlestick chart with structure zones">
+            {''.join(parts)}
+        </svg>
+        <p class="note">Daily bars · {zone_count} live structure zone(s) · visual only, not a trade signal</p>
+    </section>
+    """
+
+
 def _gauges_body(reading: dict[str, Any] | None) -> str:
     """Radial momentum gauge and breadth dial from the flux reading."""
     if not reading:
@@ -938,6 +1000,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .update-card .fig { font-size: 1.25rem; margin: .25rem 0; }
 .update-card .note { font-size: .75rem; margin-bottom: .75rem; }
 .sparkline-card svg { width: 100%; height: 64px; display: block; }
+.chart-card svg { width: 100%; height: auto; display: block; background: rgba(0, 0, 0, .12); border-radius: .4rem; }
 .gauge-card .dials { display: flex; gap: 1.5rem; flex-wrap: wrap; }
 .dial { display: flex; flex-direction: column; align-items: center; font-size: .78rem; color: var(--muted); }
 .dial svg { width: 64px; height: 64px; }
@@ -1145,6 +1208,7 @@ def render_flux_page(page: dict[str, Any], signals_json: dict[str, Any], policy:
                   if u.get("published")), None)
         ),
         _sparkline_body(signals_json.get("sparkline")),
+        _chart_body(signals_json.get("structure")),
         _sector_body(signals_json.get("sector")),
         signals_html,
         panel_html,

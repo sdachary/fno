@@ -210,6 +210,16 @@ class StatelessOraclePath(unittest.TestCase):
         self.assertEqual(update["no_trade_reason"], "rsi_max")
         self.assertTrue(all(v is None for v in update["model_confidence"].values()))
 
+    def test_signals_carry_daily_structure(self):
+        bars = [{"date": f"2024-01-{i + 1:02d}", "open": 100.0 + i,
+                 "high": 102.0 + i, "low": 99.0 + i, "close": 101.0 + i}
+                for i in range(20)]
+        signals = daily_job.build_signals(date(2024, 1, 20), {
+            "refused": "rsi_max", "book": [self.row],
+        }, bars=bars)
+        self.assertEqual(signals["structure"]["state"], "ok")
+        self.assertEqual(len(signals["structure"]["candles"]), 20)
+
     def test_signals_emit_two_slots_and_sparkline(self):
         signals = daily_job.build_signals(date(2024, 1, 1), {
             "refused": "rsi_max", "book": [self.row],

@@ -17,6 +17,11 @@ style. No code from market-lab was copied verbatim into `src/`:
   files: `sx/market.py`, `sx/universe.py`, `web/sector.html`.
 - **Visual style**: dark-card layout, momentum accent colours and sector chips
   on the flux page (`src/fno/panel.py`). Donor files: `web/*.html`.
+- **Structure zones / chart theme**: daily-bar order-block-style zones and the
+  dark candlestick chart (`src/fno/structure.py`, `src/fno/panel.py`). Donor
+  files: `sm/smc.py` (order blocks / structure), `lab/live.py` (chart trades
+  with entry/stop/target overlays), `docs/swing-chart.png`. Reimplemented with
+  daily OHLC only; no intraday feed, no numpy/pandas.
 
 market-lab is a local dashboard using numpy/pandas and a localhost server;
 none of that runtime was brought into fno, which remains stateless, stdlib-only

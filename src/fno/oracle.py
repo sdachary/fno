@@ -146,7 +146,7 @@ def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str
 
 def put_config(conn: Any, key: str, value: Any) -> None:
     with conn.cursor() as cur:
-        cur.setinputsizes(j=_clob_type())
+        cur.setinputsizes(v=_clob_type())
         cur.execute(
             "MERGE INTO config c USING (SELECT :k config_key FROM dual) x "
             "ON (c.config_key = x.config_key) "

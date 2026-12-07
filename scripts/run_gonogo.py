@@ -72,6 +72,12 @@ def main(argv: list[str] | None = None) -> int:
         "dte_min": trading.require(trading_cfg, "execution.dte_min"),
         "dte_max": trading.require(trading_cfg, "execution.dte_max"),
     }
+    from fno.backtest import nifty_call_candidates
+    diagnostics = {
+        "sessions": len(sessions),
+        "with_chain": sum(1 for s in sessions if nifty_call_candidates(s["rows"], s["date"])),
+        "with_next_bar": sum(1 for s in sessions if s.get("next_rows")),
+    }
     built = labels.build_labels(
         sessions=sessions, conditions=conditions, risk_inr=risk_inr,
         lot_timeline=data["lot_timeline"], capital_inr=capital,
@@ -84,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     cut = int(len(usable) * 0.67)
     if cut < 10 or len(usable) - cut < 10:
         result: dict[str, Any] = {"state": "blocked", "reason": "insufficient_labels",
-                                  "n_labels": len(usable)}
+                                  "n_labels": len(usable), "diagnostics": diagnostics}
     else:
         outcomes = [1 if e["labels"]["h1"]["net_return_inr"] > 0 else 0
                     for e in usable[cut:]]
@@ -99,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
             "random_entry_brier": verdict.random_entry_brier,
             "p_value": permutation_p_value(predictions, outcomes),
             "reason": verdict.reason,
+            "diagnostics": diagnostics,
         }
 
     print(json.dumps(result, indent=2, default=str))

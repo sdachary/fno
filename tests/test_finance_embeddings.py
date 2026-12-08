@@ -79,6 +79,17 @@ class TestKernel(unittest.TestCase):
         # bnb must not be a hard import at module scope
         self.assertNotIn("nb_4bit", source.split("def ensure_deps")[0].split("QUANT =")[0])
 
+    def test_kernel_gates_before_uploading(self):
+        """An unmeasured model must not reach HF (KAN-269 guardrail)."""
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("run_eval_gate", source)
+        self.assertIn("RELEASE BLOCKED", source)
+        # the gate call must come before the upload, not after
+        self.assertLess(source.index("run_eval_gate(model"), source.index("push_to_hub"))
+        # a gate that cannot run is a block, not a pass
+        self.assertIn("cannot gate the release", source)
+
     def test_kernel_reads_the_eval_result_by_shape(self):
         """evaluate() returns a float on old sentence-transformers, a dict on new."""
         with open(KERNEL) as fh:

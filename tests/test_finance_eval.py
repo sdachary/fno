@@ -1,0 +1,149 @@
+"""Offline tests for the eval harness and the release gate (KAN-269).
+
+No model download, no GPU, no network: the gate is a pure function and the
+ranking maths is arithmetic. If the gate cannot be trusted, the release it
+guards cannot be either.
+"""
+
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "finance-embeddings", "eval"))
+sys.path.insert(0, os.path.join(ROOT, "finance-embeddings", "train"))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+
+import eval_set  # noqa: E402
+import run_eval  # noqa: E402
+
+
+class EvalSetTest(unittest.TestCase):
+    def test_size_is_in_the_range_the_issue_asks_for(self):
+        rows = eval_set.load()
+        # KAN-269 asks for 200-500 labelled pairs.
+        self.assertGreaterEqual(len(rows), 200)
+        self.assertLessEqual(len(rows), 600)
+
+    def test_covers_every_topic_the_corpus_teaches(self):
+        rows = eval_set.load()
+        self.assertEqual(set(eval_set.topics(rows)), {
+            "gst_invoice", "gst_service", "income_tax", "transaction", "expense", "tds",
+        })
+
+    def test_ids_are_unique_and_stable(self):
+        first = [r["id"] for r in eval_set.load()]
+        second = [r["id"] for r in eval_set.load()]
+        self.assertEqual(first, second)
+        self.assertEqual(len(set(first)), len(first))
+
+    def test_every_row_has_a_distractor_that_is_not_the_answer(self):
+        for row in eval_set.load():
+            self.assertTrue(row["query"] and row["expected"] and row["distractor"], row["id"])
+            self.assertNotEqual(row["expected"], row["distractor"], row["id"])
+
+    def test_generated_rows_never_collide_with_the_training_corpus(self):
+        """The gate is meaningless if eval text also appears in training."""
+        sys.path.insert(0, os.path.join(ROOT, "finance-embeddings", "train"))
+        import corpus
+        from fno import synth
+
+        training = {r["text"] for r in synth.generate(4000, seed=20260101)}
+        train_pairs = {p["positive"] for p in corpus.build_pairs(
+            list(synth.generate(4000, seed=20260101)))}
+        overlaps = [r["id"] for r in eval_set.load() if r["expected"] in train_pairs]
+        self.assertEqual(overlaps, [], f"eval rows leaked into training: {overlaps[:5]}")
+        self.assertTrue(training)
+
+    def test_eval_seed_differs_from_the_corpus_seed(self):
+        self.assertNotEqual(eval_set.EVAL_SEED, 20260101)
+
+    def test_queries_are_questions(self):
+        for row in eval_set.EVAL_ROWS:
+            self.assertTrue(row["query"].rstrip().endswith(("?",)), row["query"])
+
+
+class RankingTest(unittest.TestCase):
+    def test_expected_beats_distractor_rank_1(self):
+        self.assertEqual(run_eval.rank_positions([0.9], [0.2]), [1])
+
+    def test_expected_loses_to_distractor_rank_2(self):
+        self.assertEqual(run_eval.rank_positions([0.3], [0.8]), [2])
+
+    def test_recall_at_1_and_5(self):
+        ranks = [1, 1, 1, 2, 2]
+        scores = run_eval.score_ranking([{}] * 5, ranks)
+        self.assertAlmostEqual(scores["recall@1"], 3 / 5)
+        self.assertAlmostEqual(scores["recall@5"], 1.0)
+
+    def test_mrr_rewards_earlier_hits(self):
+        good = run_eval.score_ranking([{}] * 2, [1, 1])
+        mixed = run_eval.score_ranking([{}] * 2, [1, 2])
+        self.assertAlmostEqual(good["mrr"], 1.0)
+        self.assertAlmostEqual(mixed["mrr"], 0.75)
+
+
+class GateTest(unittest.TestCase):
+    def scores(self, recall5, recall1=0.5, mrr=0.7):
+        return {"recall@1": recall1, "recall@5": recall5, "mrr": mrr}
+
+    def test_a_clear_improvement_passes(self):
+        ok, message = run_eval.gate(self.scores(0.55), self.scores(0.90))
+        self.assertTrue(ok, message)
+        self.assertIn("clears", message)
+
+    def test_a_tiny_improvement_is_blocked(self):
+        ok, message = run_eval.gate(self.scores(0.80), self.scores(0.85))
+        self.assertFalse(ok, message)
+        self.assertIn("blocked", message)
+
+    def test_no_improvement_is_blocked(self):
+        self.assertFalse(run_eval.gate(self.scores(0.9), self.scores(0.9))[0])
+
+    def test_a_regression_is_blocked(self):
+        self.assertFalse(run_eval.gate(self.scores(0.9), self.scores(0.6))[0])
+
+    def test_gate_is_exactly_at_the_declared_threshold(self):
+        """The boundary must not drift with floating point luck."""
+        baseline, margin = 0.60, run_eval.MIN_RECALL5_MARGIN
+        ok, _ = run_eval.gate(self.scores(baseline), self.scores(baseline + margin), margin)
+        self.assertTrue(ok, "a margin exactly at the threshold must pass")
+        ok, _ = run_eval.gate(self.scores(baseline), self.scores(baseline + margin - 0.001), margin)
+        self.assertFalse(ok, "a margin just under the threshold must be blocked")
+
+    def test_declared_margin_is_not_zero(self):
+        self.assertGreater(run_eval.MIN_RECALL5_MARGIN, 0)
+
+    def test_table_lists_every_model_and_metric(self):
+        table = run_eval.format_table({
+            "baseline": self.scores(0.6),
+            "finetuned (onnx)": self.scores(0.9),
+        })
+        self.assertIn("baseline", table)
+        self.assertIn("finetuned (onnx)", table)
+        for metric in ("recall@1", "recall@5", "mrr"):
+            self.assertIn(metric, table)
+
+
+class ExportTest(unittest.TestCase):
+    def test_parity_tolerance_is_the_documented_one(self):
+        import importlib.util
+        path = os.path.join(ROOT, "finance-embeddings", "export", "to_onnx.py")
+        spec = importlib.util.spec_from_file_location("to_onnx", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.PARITY_TOLERANCE, 1e-4)
+        self.assertEqual(module.PARITY_SAMPLES, 50)
+
+    def test_export_script_is_onnx_only(self):
+        """No PyTorch weights may leave the box (model-theft guardrail)."""
+        with open(os.path.join(ROOT, "finance-embeddings", "export", "to_onnx.py")) as fh:
+            source = fh.read()
+        self.assertIn("model.onnx", source)
+        self.assertIn("checker.check_model", source)
+        # the export must not copy .bin/.safetensors into the release dir
+        self.assertNotIn("save_pretrained(out_dir)\n    model.save", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

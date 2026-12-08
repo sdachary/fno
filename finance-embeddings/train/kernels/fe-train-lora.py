@@ -102,6 +102,56 @@ def ensure_deps():
         pass
 
 
+def run_eval_gate(model, data_dir):
+    """Score the fine-tune against the stock model on the held-out eval set.
+
+    Returns (passed, human-readable note). Missing eval deps or an import error is
+    a block, not a pass: the guardrail is that nothing ships unmeasured.
+    """
+    try:
+        import os as _os
+        import sys as _sys
+
+        # The harness travels as a dataset: a pushed kernel carries only its own
+        # code file, so look for run_eval.py under /kaggle/input or beside us.
+        eval_dir = None
+        for root, _dirs, files in _os.walk("/kaggle/input"):
+            if "run_eval.py" in files and "eval_set.py" in files:
+                eval_dir = root
+                break
+        if eval_dir is None:
+            here = _os.path.dirname(_os.path.abspath(__file__))
+            for candidate in (here, _os.path.normpath(_os.path.join(here, "..", "..", "eval"))):
+                if _os.path.exists(_os.path.join(candidate, "run_eval.py")):
+                    eval_dir = candidate
+                    break
+        if eval_dir is None:
+            return False, "eval harness not mounted; cannot gate the release"
+        if eval_dir not in _sys.path:
+            _sys.path.insert(0, eval_dir)
+        _sys.path.insert(0, _os.path.join(eval_dir, "..", "train"))
+        import run_eval
+
+        rows = run_eval.eval_set.load()
+        candidate = run_eval.evaluate(_Encoder(model), rows)
+        baseline = run_eval.evaluate(_Encoder(run_eval.BASE_MODEL), rows)
+        ok, note = run_eval.gate(baseline, candidate)
+        print(run_eval.format_table({"baseline": baseline, "finetuned": candidate}), flush=True)
+        return ok, note
+    except Exception as error:  # noqa: BLE001 - an unmeasured model is not shippable
+        return False, f"gate could not run ({error}); release blocked"
+
+
+class _Encoder:
+    """Adapt an in-memory SentenceTransformer to the harness's encode() shape."""
+
+    def __init__(self, model):
+        self.model = model
+
+    def encode(self, texts):
+        return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+
+
 def main():
     ensure_deps()
     import torch
@@ -249,6 +299,17 @@ def main():
         fh.write(json.dumps({"epoch": TRAIN["epochs"], "elapsed_seconds": elapsed,
                              "eval_accuracy": metrics["eval_accuracy"]}) + "\n")
     print(json.dumps(metrics, indent=2, sort_keys=True))
+
+    # The release gate runs here, where the GPU and the weights already are.
+    # A fine-tune that does not beat the stock model on held-out recall must not
+    # reach HF, so the gate is checked before the upload, not after it.
+    gate_passed, gate_note = run_eval_gate(model, data_dir)
+    metrics["gate"] = gate_note
+    with open(os.path.join(OUT, "training_metrics.json"), "w") as fh:
+        json.dump(metrics, fh, indent=2, sort_keys=True)
+    if not gate_passed:
+        print("RELEASE BLOCKED:", gate_note, flush=True)
+        return
 
     token = hf_token()
     if not token:

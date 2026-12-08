@@ -1,0 +1,184 @@
+"""Recall@1 / recall@5 / MRR for baseline vs fine-tuned, plus the release gate.
+
+    python3 finance-embeddings/eval/run_eval.py                       # baseline only
+    python3 finance-embeddings/eval/run_eval.py --onnx model.onnx     # vs the shipped model
+
+The gate is the point of this script: it exits non-zero unless the fine-tuned
+model beats the stock baseline on held-out recall@5 by at least
+MIN_RECALL5_MARGIN. A fine-tune that does not is a release blocker, not a
+judgement call, and the guardrail in KAN-269 says so.
+
+Everything it needs is CPU and offline: sentence-transformers for the baseline,
+onnxruntime for the exported model. Neither requires a GPU or a network once the
+model files are on disk.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "train"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "src"))
+
+BASE_MODEL = "BAAI/bge-small-en-v1.5"
+
+# A release must clear this, in absolute recall@5. Small because the eval set is
+# domain-narrow; the number is declared here so the gate cannot be tuned to
+# whatever the run happened to produce.
+MIN_RECALL5_MARGIN = 0.10
+
+
+def mean_reciprocal_rank(ranks: list[int]) -> float:
+    return sum(1.0 / r for r in ranks) / len(ranks) if ranks else 0.0
+
+
+def score_ranking(rows: list[dict], rank_of_expected: list[int]) -> dict[str, float]:
+    """The three numbers the gate and the report use."""
+    n = len(rows)
+    return {
+        "recall@1": sum(1 for r in rank_of_expected if r == 1) / n,
+        "recall@5": sum(1 for r in rank_of_expected if r <= 5) / n,
+        "mrr": mean_reciprocal_rank(rank_of_expected),
+    }
+
+
+def rank_positions(expected_sims, distractor_sims) -> list[int]:
+    """1-based rank of the expected record, distractor competing.
+
+    Two candidates, so the ranks are only 1 or 2. That is deliberate: the
+    question is "can the model tell the right record from the one that shares its
+    vocabulary", which a two-way choice answers, and a wrong answer lands in the
+    lower half.
+    """
+    return [1 if e > d else 2 for e, d in zip(expected_sims, distractor_sims)]
+
+
+def cosine(a, b):
+    import numpy as np
+
+    a, b = np.asarray(a, dtype="float32"), np.asarray(b, dtype="float32")
+    denom = (np.linalg.norm(a) * np.linalg.norm(b)) or 1.0
+    return float(a @ b / denom)
+
+
+class SentenceTransformerEncoder:
+    name = "sentence-transformers"
+
+    def __init__(self, path: str):
+        from sentence_transformers import SentenceTransformer
+
+        self.model = SentenceTransformer(path)
+        self.label = path
+
+    def encode(self, texts: list[str]):
+        return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+
+
+class OnnxEncoder:
+    name = "onnx"
+
+    def __init__(self, path: str, tokenizer_path: str | None = None):
+        import onnxruntime as ort
+        from transformers import AutoTokenizer
+
+        self.session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+        self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_path or BASE_MODEL)
+        self.label = path
+
+    def encode(self, texts: list[str]):
+        import numpy as np
+
+        batch = self.tokenizer(texts, padding=True, truncation=True, max_length=256,
+                               return_tensors="np")
+        feed = {k: v for k, v in batch.items()
+                if k in {i.name for i in self.session.get_inputs()}}
+        hidden = self.session.run(None, feed)[0]
+        # mean pooling over the token axis, then L2 normalise: the same reduction
+        # the baseline uses, so the comparison is like for like.
+        mask = batch["attention_mask"][..., None].astype("float32")
+        return (hidden * mask).sum(axis=1) / np.clip(mask.sum(axis=1), 1e-9, None)
+
+
+def evaluate(encoder, rows: list[dict]) -> dict[str, float]:
+    queries = encoder.encode([r["query"] for r in rows])
+    expected = encoder.encode([r["expected"] for r in rows])
+    distractors = encoder.encode([r["distractor"] for r in rows])
+    ranks = rank_positions(
+        [cosine(q, e) for q, e in zip(queries, expected)],
+        [cosine(q, d) for q, d in zip(queries, distractors)],
+    )
+    return score_ranking(rows, ranks)
+
+
+def gate(baseline: dict[str, float], finetuned: dict[str, float],
+         margin: float = MIN_RECALL5_MARGIN) -> tuple[bool, str]:
+    """Pure decision: does the fine-tune earn a release?"""
+    # Round before comparing: 0.60 + 0.10 - 0.60 is 0.09999999999999998, which
+    # would block a release that exactly meets its declared threshold.
+    delta = round(finetuned["recall@5"] - baseline["recall@5"], 6)
+    if delta < round(margin, 6):
+        return False, (f"recall@5 margin {delta:+.3f} is below the required {margin:+.3f}; "
+                       f"release blocked")
+    return True, f"recall@5 margin {delta:+.3f} clears the required {margin:+.3f}"
+
+
+def format_table(results: dict[str, dict[str, float]]) -> str:
+    width = max(len(name) for name in results) + 2
+    lines = [f"{'model'.ljust(width)}{'recall@1':>10}{'recall@5':>10}{'mrr':>8}"]
+    lines.append("-" * (width + 28))
+    for name, scores in results.items():
+        lines.append(f"{name.ljust(width)}{scores['recall@1']:>10.3f}"
+                     f"{scores['recall@5']:>10.3f}{scores['mrr']:>8.3f}")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="score an embedding model on the finance eval set")
+    parser.add_argument("--baseline", default=BASE_MODEL)
+    parser.add_argument("--onnx", help="exported model.onnx to compare against the baseline")
+    parser.add_argument("--model", help="a local sentence-transformers checkpoint instead of ONNX")
+    parser.add_argument("--limit", type=int, default=0, help="cap rows (debugging)")
+    parser.add_argument("--min-margin", type=float, default=MIN_RECALL5_MARGIN)
+    parser.add_argument("--json", help="also write the results here")
+    args = parser.parse_args(argv)
+
+    import eval_set
+
+    rows = eval_set.load()
+    if args.limit:
+        rows = rows[: args.limit]
+    print(f"{len(rows)} held-out pairs, topics: {eval_set.topics(rows)}")
+
+    results: dict[str, dict[str, float]] = {}
+    results["baseline"] = evaluate(SentenceTransformerEncoder(args.baseline), rows)
+
+    if args.onnx:
+        results["finetuned (onnx)"] = evaluate(OnnxEncoder(args.onnx), rows)
+    elif args.model:
+        results["finetuned"] = evaluate(SentenceTransformerEncoder(args.model), rows)
+
+    print()
+    print(format_table(results))
+
+    if args.json:
+        with open(args.json, "w") as fh:
+            json.dump({"rows": len(rows), "min_margin": args.min_margin,
+                       "results": results}, fh, indent=2, sort_keys=True)
+
+    candidate = results.get("finetuned (onnx)") or results.get("finetuned")
+    if candidate is None:
+        print("\nno exported model given; baseline measured only")
+        return 0
+
+    ok, message = gate(results["baseline"], candidate, args.min_margin)
+    print(f"\n{'PASS' if ok else 'BLOCKED'}: {message}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -75,6 +75,30 @@ def build_corpus_dataset(*, out_dir: str, user: str, count: int = 50_000) -> str
     return f"{user}/{slug}"
 
 
+def build_eval_dataset(*, out_dir: str, user: str) -> str:
+    """Publish the eval harness + held-out set so the kernel can gate itself.
+
+    The gate has to run where the weights are, and a pushed kernel carries only
+    its one code file, so the harness travels as a dataset like the corpus does.
+    """
+    import shutil
+
+    data_dir = os.path.join(out_dir, "eval")
+    os.makedirs(data_dir, exist_ok=True)
+    eval_root = os.path.join(REPO_ROOT, "finance-embeddings", "eval")
+    for name in ("run_eval.py", "eval_set.py"):
+        shutil.copy(os.path.join(eval_root, name), data_dir)
+    with open(os.path.join(out_dir, "dataset-metadata.json"), "w") as fh:
+        json.dump({"title": "fe-eval", "id": f"{user}/fe-eval",
+                   "licenses": [{"name": "CC0-1.0"}]}, fh, indent=1)
+    result = sh(["kaggle", "datasets", "create", "-p", out_dir, "-u", "--dir-mode", "zip"],
+                check=False)
+    if result.returncode:
+        print(result.stderr[-800:], file=sys.stderr)
+        raise SystemExit("eval dataset upload failed; the kernel needs it to gate")
+    return f"{user}/fe-eval"
+
+
 def push(*, kernel_id: str, user: str, source: str, token: str | None,
          stage: str, dataset: list[str]) -> str:
     ref = f"{user}/{kernel_id}"
@@ -133,6 +157,9 @@ def main(argv: list[str] | None = None) -> int:
         os.makedirs(corpus_dir, exist_ok=True)
         datasets = [build_corpus_dataset(out_dir=corpus_dir, user=args.user,
                                          count=args.count)]
+    eval_dir = os.path.join("/tmp/opencode", f"fe-eval-{args.id}")
+    os.makedirs(eval_dir, exist_ok=True)
+    datasets.append(build_eval_dataset(out_dir=eval_dir, user=args.user))
 
     ref = push(kernel_id=args.id, user=args.user, source=args.source,
                token=hf_token(args.env_file), stage=args.stage, dataset=datasets)

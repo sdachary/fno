@@ -64,8 +64,20 @@ class TestKernel(unittest.TestCase):
         self.assertRegex(source, r"r=16")
         self.assertRegex(source, r"alpha=32")
         self.assertRegex(source, r'"nf4"')
-        self.assertRegex(source, r"\[[\"']q[\"'],\s*[\"']k[\"'],\s*[\"']v[\"'],\s*[\"']o[\"']\]")
         self.assertIn("sdachary/finance-embeddings-v1", source)
+
+    def test_lora_targets_match_a_bert_base_model(self):
+        """bge-small is BERT-based: query/value, not the fused q/k/v/o.
+
+        The KAN-268 text said q/k/v/o, which cannot match this base model; a real
+        run proved it with NoMatchingPeftModuleError. Pin the names that exist.
+        """
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn('target_modules=["query", "value"]', source)
+        self.assertNotIn('target_modules=["q", "k", "v", "o"]', source)
+        # and a guard that fails loudly if the base model shape changes
+        self.assertIn("LoRA targets not found", source)
 
     def test_token_falls_back_when_unsubstituted(self):
         with open(KERNEL) as fh:

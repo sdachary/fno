@@ -25,7 +25,13 @@ HF_REPO = "sdachary/finance-embeddings-v1"
 BASE_MODEL = "BAAI/bge-small-en-v1.5"
 OUT = "/kaggle/working/artifacts"
 
-LORA = dict(r=16, alpha=32, dropout=0.05, target_modules=["q", "k", "v", "o"])
+# bge-small-en-v1.5 is BERT-based: its attention projections are named
+# query/key/value, not the fused q/k/v/o of a Llama-style model, so the
+# decomposition in KAN-268 ("q/k/v/o") does not apply to this base model as
+# written. The projection matrix is BertSelfAttention.query, so "query" covers
+# q and o together and "value" covers v; "key" is left alone, as in most BERT
+# LoRA recipes (it carries the least task signal and doubles the adapter size).
+LORA = dict(r=16, alpha=32, dropout=0.05, target_modules=["query", "value"])
 QUANT = dict(load_in_4bit=True, bnb_4bit_quant_type="nf4",
              bnb_4bit_compute_dtype="float16", bnb_4bit_use_double_quant=True)
 TRAIN = dict(epochs=1, batch_size=32, lr=2e-4, warmup_ratio=0.05, max_len=256, seed=42)
@@ -137,6 +143,11 @@ def main():
         ),
     )
     model[0].auto_model.print_trainable_parameters()
+    # Fail loudly if the base model ever changes shape underneath us.
+    names = {n for n, _ in model[0].auto_model.named_modules()}
+    missing = [m for m in LORA["target_modules"] if not any(n.endswith(m) for n in names)]
+    if missing:
+        raise SystemExit(f"LoRA targets not found in {BASE_MODEL}: {missing}")
 
     train_examples = [
         InputExample(texts=[row["query"], row["positive"], row["negative"]])

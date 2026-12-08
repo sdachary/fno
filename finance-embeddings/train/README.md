@@ -31,11 +31,20 @@ PYTHONPATH=src python3 finance-embeddings/train/corpus.py --out /tmp/fe-corpus
 | Base model | `BAAI/bge-small-en-v1.5` (384-dim, 33M params) |
 | Method | QLoRA, 4-bit nf4, double quant, fp16 compute |
 | `r` / `alpha` / `dropout` | **16 / 32 / 0.05** |
-| Target modules | **`q`, `k`, `v`, `o`** |
+| Target modules | **`query`, `value`** (BERT naming — see note) |
 | Loss | `MultipleNegativesRankingLoss` over (query, positive, negative) |
 | Epochs / batch / lr | 1 / 32 / 2e-4, warmup 5%, max_len 256, seed 42 |
 | Eval | `TripletEvaluator` on the 10% valid split |
 | Output | merged safetensors + tokenizer → private HF repo `sdachary/finance-embeddings-v1` |
+
+**On the target modules.** KAN-268 said `q`, `k`, `v`, `o`. That is the fused
+projection naming of a Llama-style attention block; bge-small-en-v1.5 is
+BERT-based and names its projections `query`, `key`, `value`, so the original
+list matched nothing and a real run failed with `NoMatchingPeftModuleError`.
+The adapter targets `query` and `value`: `query` is the projection that carries
+the output side too, and `key` is skipped as in most BERT LoRA recipes because it
+carries the least task signal. The kernel now raises if a target is missing, so
+a base-model change cannot fail silently again.
 
 ## Run it
 

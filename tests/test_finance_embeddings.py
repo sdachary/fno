@@ -79,6 +79,14 @@ class TestKernel(unittest.TestCase):
         # bnb must not be a hard import at module scope
         self.assertNotIn("nb_4bit", source.split("def ensure_deps")[0].split("QUANT =")[0])
 
+    def test_kernel_reads_the_eval_result_by_shape(self):
+        """evaluate() returns a float on old sentence-transformers, a dict on new."""
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("isinstance(result, dict)", source)
+        self.assertIn("def as_accuracy", source)
+        self.assertNotIn("float(best)", source)
+
     def test_kernel_removes_an_incompatible_torchao(self):
         """Kaggle's torchao 0.10 makes peft raise instead of skipping.
 

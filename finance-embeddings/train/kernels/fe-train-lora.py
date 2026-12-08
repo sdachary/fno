@@ -215,7 +215,23 @@ def main():
     )
     elapsed = round(time.time() - started, 1)
 
-    best = model.evaluate(evaluator, output_path=None)
+    # model.evaluate() returns a bare float on older sentence-transformers and a
+    # {"<metric>": value, ...} dict on newer ones, so read it by shape rather
+    # than by version.
+    def as_accuracy(result):
+        if result is None:
+            return None
+        if isinstance(result, dict):
+            for key in ("accuracy", "cosine_accuracy"):
+                for k, v in result.items():
+                    if key in k:
+                        return float(v)
+            numbers = [float(v) for v in result.values()
+                       if isinstance(v, (int, float, str)) and str(v).replace(".", "", 1).isdigit()]
+            return numbers[0] if numbers else None
+        return float(result)
+
+    best = as_accuracy(model.evaluate(evaluator, output_path=None))
     metrics = {
         "base_model": BASE_MODEL,
         "stage": STAGE,
@@ -223,7 +239,7 @@ def main():
         "quant": QUANT,
         "train": TRAIN,
         "rows": {"train": len(train_rows), "valid": len(valid_rows)},
-        "eval_accuracy": None if best is None else float(best),
+        "eval_accuracy": best,
         "elapsed_seconds": elapsed,
         "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
     }

@@ -18,6 +18,13 @@ test('live proxy merges the three NSE tools', async () => {
     if (name === 'cm_get_live_indices') {
       return mcp({ indices: { sectoral: [{ indexName: 'NIFTY IT', percChange: 4.6 }] } });
     }
+    if (name === 'get_index_history') {
+      const bars = Array.from({ length: 60 }, (_, i) => ({
+        date: `2026-10-${String((i % 28) + 1).padStart(2, '0')}`,
+        open: 100 + i, high: 103 + i, low: 99 + i, close: 102 + i, volume: 1000,
+      }));
+      return mcp({ data: bars });
+    }
     return mcp({ equityIndices: { rose: 110, fell: 11 } });
   };
   try {
@@ -28,6 +35,9 @@ test('live proxy merges the three NSE tools', async () => {
     assert.equal(payload.nifty.last, 25921.2);
     assert.equal(payload.sector_indices[0].indexName, 'NIFTY IT');
     assert.equal(payload.breadth.rose, 110);
+    assert.equal(payload.sparkline.length, 30);
+    assert.equal(payload.suggestion.state, 'paper_suggestion');
+    assert.ok(payload.flux.momentum_score !== undefined);
     assert.equal(response.headers.get('cache-control'), 'no-store');
   } finally {
     globalThis.fetch = originalFetch;

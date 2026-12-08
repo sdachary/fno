@@ -79,6 +79,19 @@ class TestKernel(unittest.TestCase):
         # bnb must not be a hard import at module scope
         self.assertNotIn("nb_4bit", source.split("def ensure_deps")[0].split("QUANT =")[0])
 
+    def test_kernel_removes_an_incompatible_torchao(self):
+        """Kaggle's torchao 0.10 makes peft raise instead of skipping.
+
+        peft's LoRA dispatcher hard-fails on torchao below 0.16.0 even when
+        torchao is not used. The kernel must drop it rather than be pinned to a
+        Kaggle image version nobody controls.
+        """
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("uninstall", source)
+        self.assertIn("torchao", source)
+        self.assertIn("(0, 16)", source)
+
     def test_lora_targets_match_a_bert_base_model(self):
         """bge-small is BERT-based: query/value, not the fused q/k/v/o.
 

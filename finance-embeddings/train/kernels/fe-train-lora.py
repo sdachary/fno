@@ -82,10 +82,24 @@ def ensure_deps():
     for module, spec in wanted:
         if importlib.util.find_spec(module) is None:
             needed.append(spec)
-    if not needed:
-        return
-    print("installing", needed, flush=True)
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", *needed], check=True)
+    if needed:
+        print("installing", needed, flush=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", *needed], check=True)
+
+    # Kaggle ships torchao 0.10.0; peft's LoRA dispatcher requires >0.16.0 and
+    # raises instead of skipping when it finds an older one, which kills adapter
+    # injection. This kernel does not use torchao, so removing it is the small
+    # fix: peft then takes the plain Linear path it would have taken anyway.
+    try:
+        import torchao  # noqa: F401
+
+        version = tuple(int(x) for x in torchao.__version__.split(".")[:2] if x.isdigit())
+        if version and version < (0, 16):
+            print(f"removing incompatible torchao {torchao.__version__}", flush=True)
+            subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"],
+                           check=False)
+    except ImportError:
+        pass
 
 
 def main():

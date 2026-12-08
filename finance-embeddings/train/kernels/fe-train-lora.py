@@ -53,7 +53,27 @@ def hf_token():
         return os.environ.get("HF_TOKEN") or None
 
 
+def ensure_deps():
+    """Kaggle ships torch/transformers/peft but not bitsandbytes (nor, on some
+    images, sentence-transformers). Install only what is missing so the kernel
+    stays one command on a stock image."""
+    import importlib.util
+    import subprocess
+
+    needed = []
+    for module, spec in (("bitsandbytes", "bitsandbytes>=0.46.1"),
+                         ("sentence_transformers", "sentence-transformers>=3.0"),
+                         ("peft", "peft>=0.11"), ("datasets", "datasets")):
+        if importlib.util.find_spec(module) is None:
+            needed.append(spec)
+    if not needed:
+        return
+    print("installing", needed, flush=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", *needed], check=True)
+
+
 def main():
+    ensure_deps()
     import torch
     from datasets import load_dataset
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
@@ -71,10 +91,11 @@ def main():
     data_dir = None
     input_root = "/kaggle/input"
     if os.path.isdir(input_root):
-        for name in sorted(os.listdir(input_root)):
-            candidate = os.path.join(input_root, name)
-            if os.path.exists(os.path.join(candidate, "train.jsonl")):
-                data_dir = candidate
+        # A dataset uploaded with --dir-mode zip mounts as <slug>/data/train.jsonl,
+        # so look a couple of levels deep rather than guessing the layout.
+        for root, _dirs, files in os.walk(input_root):
+            if "train.jsonl" in files and "valid.jsonl" in files:
+                data_dir = root
                 break
     if data_dir is None:
         for local in (os.path.dirname(os.path.abspath(__file__)), "/kaggle/working"):

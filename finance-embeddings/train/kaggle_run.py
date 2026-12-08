@@ -49,6 +49,32 @@ def sh(cmd: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
     return result
 
 
+def build_corpus_dataset(*, out_dir: str, user: str, count: int = 50_000) -> str:
+    """Write the corpus and publish it as a private Kaggle dataset.
+
+    A pushed kernel carries only its one code file, so corpus.py/synth.py cannot
+    ride along; Kaggle mounts datasets at /kaggle/input instead. This is also
+    the cheaper path: the 50k-triple corpus is built once and reused, instead of
+    rebuilt inside every kernel run.
+    """
+    sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
+    sys.path.insert(0, HERE)
+    import corpus  # noqa: PLC0415 - repo path set up just above
+
+    data_dir = os.path.join(out_dir, "data")
+    stats = corpus.write_corpus(out_dir=data_dir, count=count)
+    slug = "fe-corpus"
+    with open(os.path.join(out_dir, "dataset-metadata.json"), "w") as fh:
+        json.dump({"title": slug, "id": f"{user}/{slug}", "licenses": [{"name": "CC0-1.0"}]}, fh, indent=1)
+    print(f"corpus {stats['pairs']} pairs -> {data_dir}")
+    # -u updates in place on a rerun, which is what a regenerated corpus wants.
+    result = sh(["kaggle", "datasets", "create", "-p", out_dir, "-u", "--dir-mode", "zip"], check=False)
+    if result.returncode:
+        print(result.stderr[-800:], file=sys.stderr)
+        raise SystemExit("dataset upload failed; the kernel needs it mounted")
+    return f"{user}/{slug}"
+
+
 def push(*, kernel_id: str, user: str, source: str, token: str | None,
          stage: str, dataset: list[str]) -> str:
     ref = f"{user}/{kernel_id}"
@@ -60,10 +86,6 @@ def push(*, kernel_id: str, user: str, source: str, token: str | None,
         body = body.replace("@HFTOKEN@", token)
     with open(os.path.join(stage_dir, name), "w") as fh:
         fh.write(body)
-    # corpus.py + synth.py travel with the kernel so it can rebuild the corpus
-    # when no prebuilt dataset is mounted.
-    shutil.copy(os.path.join(HERE, "corpus.py"), stage_dir)
-    shutil.copy(os.path.join(REPO_ROOT, "src", "fno", "synth.py"), stage_dir)
     with open(os.path.join(stage_dir, "kernel-metadata.json"), "w") as fh:
         json.dump({"id": ref, "title": kernel_id, "code_file": name, "language": "python",
                    "kernel_type": "script", "is_private": True, "enable_gpu": True,
@@ -96,15 +118,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pull-to", help="local output directory")
     parser.add_argument("--pattern", default=r"training_metrics\.json|loss_curve\.jsonl")
     parser.add_argument("--stage", default="all")
-    parser.add_argument("--dataset", action="append", default=[], help="prebuilt corpus dataset ref")
+    parser.add_argument("--dataset", action="append", default=[],
+                        help="prebuilt corpus dataset ref (default: build and upload fe-corpus)")
+    parser.add_argument("--count", type=int, default=50_000, help="synthetic records in the corpus")
     parser.add_argument("--env-file", default=DEFAULT_ENV, help="file holding HF_TOKEN")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--no-wait", action="store_true")
     parser.add_argument("--timeout", type=int, default=14400)
     args = parser.parse_args(argv)
 
+    datasets = list(args.dataset)
+    if not datasets:
+        corpus_dir = os.path.join("/tmp/opencode", f"fe-corpus-{args.id}")
+        os.makedirs(corpus_dir, exist_ok=True)
+        datasets = [build_corpus_dataset(out_dir=corpus_dir, user=args.user,
+                                         count=args.count)]
+
     ref = push(kernel_id=args.id, user=args.user, source=args.source,
-               token=hf_token(args.env_file), stage=args.stage, dataset=args.dataset)
+               token=hf_token(args.env_file), stage=args.stage, dataset=datasets)
     if args.no_wait:
         return 0
     wait(ref, timeout=args.timeout)

@@ -73,6 +73,18 @@ class TestKernel(unittest.TestCase):
         # the placeholder must be checked before use, not returned as a token
         self.assertIn("token.startswith(\"@\")", source)
 
+    def test_kernel_finds_a_nested_mounted_corpus(self):
+        """Kaggle mounts an uploaded dataset as <slug>/<dir>/train.jsonl."""
+        source = open(KERNEL).read()
+        self.assertIn("os.walk(input_root)", source)
+        self.assertIn('"train.jsonl" in files', source)
+
+    def test_wrapper_builds_the_corpus_dataset(self):
+        source = open(os.path.join(TRAIN, "kaggle_run.py")).read()
+        self.assertIn("def build_corpus_dataset", source)
+        self.assertIn("datasets", source)
+        self.assertIn('"dataset_sources": dataset', source)
+
     def test_wrapper_substitutes_without_writing_git_files(self):
         with open(os.path.join(TRAIN, "kaggle_run.py")) as fh:
             source = fh.read()

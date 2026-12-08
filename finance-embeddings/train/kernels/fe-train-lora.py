@@ -261,7 +261,9 @@ def main():
         evaluation_steps=max(len(loader) // 4, 1),
         output_path=os.path.join(OUT, "checkpoint"),
         save_best_model=True,
-        use_amp=True,
+        # fp16 autocast only where there is a GPU to use it: on CPU it is a no-op
+        # at best and a dtype mismatch at worst.
+        use_amp=torch.cuda.is_available(),
     )
     elapsed = round(time.time() - started, 1)
 

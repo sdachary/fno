@@ -124,6 +124,25 @@ class TestKernel(unittest.TestCase):
         # and a guard that fails loudly if the base model shape changes
         self.assertIn("LoRA targets not found", source)
 
+    def test_a_cpu_run_is_possible(self):
+        """A 33M-param model does not need a GPU, and the free-GPU queue is hours.
+
+        KAN-268's kernel was GPU-only, which is why it sat queued for most of a
+        day. The run must also work on a CPU kernel: no kbit prep, no forced amp.
+        """
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("use_amp=torch.cuda.is_available()", source)
+        # the kbit prep is already guarded by LOAD_IN_4BIT
+        self.assertIn("if LOAD_IN_4BIT:", source)
+
+    def test_wrapper_can_request_a_cpu_kernel(self):
+        with open(os.path.join(TRAIN, "kaggle_run.py")) as fh:
+            source = fh.read()
+        self.assertIn('"--gpu"', source)
+        self.assertIn('"enable_gpu": gpu', source)
+        self.assertNotIn('"enable_gpu": True', source)
+
     def test_kernel_counts_trainable_params_without_peft_api(self):
         """get_peft_model returns a bare BertModel on some versions, with no
         print_trainable_parameters(); the kernel must not assume that method."""

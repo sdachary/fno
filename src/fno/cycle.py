@@ -10,6 +10,7 @@ parameters for now — a research budget belongs in config before production use
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
@@ -27,6 +28,38 @@ from fno.strategy import (
 FEEDBACK_PATH = Path("data/experiments/feedback.jsonl")
 
 
+@dataclass
+class CycleStore:
+    """Storage seam so the cycle can run on files or Oracle without forking logic."""
+
+    load_strategies: Callable[[], list[Strategy]]
+    register: Callable[[Strategy], None]
+    run_experiments: Callable[[list[Strategy], Callable[[Strategy], dict[str, Any]], str], list[dict[str, Any]]]
+    record_weakness: Callable[[list[dict[str, Any]], str], None]
+    record_feedback: Callable[[list[dict[str, Any]], str], None]
+    apply_feedback: Callable[[list[dict[str, Any]]], tuple[list[Strategy], list[str]]]
+    total_runs: Callable[[], int]
+
+
+def file_store(
+    strategies_path: str | Path,
+    runs_path: str | Path,
+    weakness_path: str | Path,
+    feedback_path: str | Path,
+    conditions_path: str | Path,
+) -> CycleStore:
+    """The original append-only JSONL store (used by offline tests)."""
+    return CycleStore(
+        load_strategies=lambda: load_strategies(strategies_path),
+        register=lambda strategy: register_strategy(strategy, strategies_path, conditions_path),
+        run_experiments=lambda strategies, runner, cid: run_experiments(strategies, runner, runs_path, cid),
+        record_weakness=lambda findings, cid: sensitivity.record_weakness(findings, weakness_path, cid),
+        record_feedback=lambda signals, cid: monitor.record_feedback(signals, feedback_path, cid),
+        apply_feedback=lambda signals: learning.apply_feedback(signals, strategies_path, conditions_path),
+        total_runs=lambda: len(load_runs(runs_path)),
+    )
+
+
 def run_cycle(
     runner: Callable[[Strategy], dict[str, Any]],
     *,
@@ -40,17 +73,20 @@ def run_cycle(
     cycle_id: str | None = None,
     control_runner: Callable[[Strategy], dict[str, Any]] | None = None,
     research_path: str | Path = promotion.RESEARCH_PATH,
+    store: CycleStore | None = None,
 ) -> dict[str, Any]:
     """Run one closed loop and return its audit summary."""
     if not callable(runner):
         raise ValueError("unconfigured: runner")
     cid = cycle_id or uuid.uuid4().hex[:12]
+    store = store or file_store(strategies_path, runs_path, weakness_path,
+                                feedback_path, conditions_path)
 
-    strategies = load_strategies(strategies_path)
+    strategies = store.load_strategies()
     known_ids = {s.strategy_id for s in strategies}
     # Rejected rows are audit records, not candidates: they are never re-run.
     runnable = [s for s in strategies if s.status in ("idea", "candidate")]
-    baseline_runs = run_experiments(runnable, runner, runs_path, cid)
+    baseline_runs = store.run_experiments(runnable, runner, cid)
     by_id = {s.strategy_id: s for s in runnable}
 
     findings: list[dict[str, Any]] = []
@@ -108,25 +144,25 @@ def run_cycle(
                 parent_id=strategy.strategy_id,
                 status="candidate",
             )
-            register_strategy(child, strategies_path, conditions_path)
+            store.register(child)
             known_ids.add(child_id)
             children.append(child)
             variant_count += 1
         if not children:
             continue
-        variant_runs.extend(run_experiments(children, runner, runs_path, cid))
+        variant_runs.extend(store.run_experiments(children, runner, cid))
         results = {r["strategy_id"].rsplit("-sens-", 1)[-1]: r["result"]
                    for r in variant_runs if r["status"] == "ok"}
         findings.extend(sensitivity.detect_weakness(
             strategy.strategy_id, run["result"], results, min_expectancy_inr, variants
         ))
     if findings:
-        sensitivity.record_weakness(findings, weakness_path, cid)
+        store.record_weakness(findings, cid)
 
     cycle_runs = baseline_runs + variant_runs
     signals = monitor.feedback_signals(cycle_runs, findings)
-    monitor.record_feedback(signals, feedback_path, cid)
-    learned, learn_blocked = learning.apply_feedback(signals, strategies_path, conditions_path)
+    store.record_feedback(signals, cid)
+    learned, learn_blocked = store.apply_feedback(signals)
     blocked.extend(learn_blocked)
 
     return {
@@ -138,5 +174,5 @@ def run_cycle(
         "children": [c.strategy_id for c in learned],
         "promotions": promotions,
         "blocked": blocked,
-        "total_runs": len(load_runs(runs_path)),
+        "total_runs": store.total_runs(),
     }

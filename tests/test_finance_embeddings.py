@@ -79,6 +79,15 @@ class TestKernel(unittest.TestCase):
         # and a guard that fails loudly if the base model shape changes
         self.assertIn("LoRA targets not found", source)
 
+    def test_kernel_counts_trainable_params_without_peft_api(self):
+        """get_peft_model returns a bare BertModel on some versions, with no
+        print_trainable_parameters(); the kernel must not assume that method."""
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertNotIn(".print_trainable_parameters()", source)  # not called
+        self.assertIn("requires_grad", source)
+        self.assertIn("no trainable parameters", source)
+
     def test_token_falls_back_when_unsubstituted(self):
         with open(KERNEL) as fh:
             source = fh.read()

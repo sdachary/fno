@@ -142,12 +142,21 @@ def main():
             target_modules=LORA["target_modules"], bias="none", task_type="FEATURE_EXTRACTION",
         ),
     )
-    model[0].auto_model.print_trainable_parameters()
-    # Fail loudly if the base model ever changes shape underneath us.
-    names = {n for n, _ in model[0].auto_model.named_modules()}
+    # Count trainable parameters ourselves: get_peft_model's return type varies
+    # by peft/transformers version (a bare BertModel on some, a PeftModel on
+    # others), and only one of those exposes the peft param summary helper.
+    inner = model[0].auto_model
+    inner = getattr(inner, "model", inner)          # unwrap PeftModel when present
+    names = {n for n, _ in inner.named_modules()}
     missing = [m for m in LORA["target_modules"] if not any(n.endswith(m) for n in names)]
     if missing:
         raise SystemExit(f"LoRA targets not found in {BASE_MODEL}: {missing}")
+
+    trainable = sum(p.numel() for p in model[0].auto_model.parameters() if p.requires_grad)
+    total = sum(p.numel() for p in model[0].auto_model.parameters())
+    if trainable == 0:
+        raise SystemExit("no trainable parameters: the adapter was not injected")
+    print(f"trainable params {trainable:,} / {total:,} ({100 * trainable / total:.2f}%)")
 
     train_examples = [
         InputExample(texts=[row["query"], row["positive"], row["negative"]])

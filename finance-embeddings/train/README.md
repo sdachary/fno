@@ -54,6 +54,20 @@ the output side too, and `key` is skipped as in most BERT LoRA recipes because i
 carries the least task signal. The kernel now raises if a target is missing, so
 a base-model change cannot fail silently again.
 
+## Which machine to run on
+
+`--accelerator cpu|gpu|tpu` (default `cpu`). This is not a cosmetic choice:
+
+| | behaviour for this model |
+|---|---|
+| `cpu` | queues almost at once; a smoke epoch took 5.5 min on a Kaggle CPU kernel |
+| `gpu` | free T4; nine runs in one day were spent mostly queued with 29.86/30 GPU hours unused |
+| `tpu` | v5e-8; queues quickly, 20h quota. Needs torch_xla and `xm.mark_step()` in the loop |
+
+CPU is the default because bge-small is 33M parameters: the GPU buys minutes, not
+capability, and the free-T4 queue costs hours. Use `gpu` for the full 50k run only
+if a T4 is free; `tpu` is there when neither is.
+
 ## Run it
 
 One command, from scratch:

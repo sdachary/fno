@@ -8,6 +8,7 @@ guards cannot be either.
 import os
 import sys
 import unittest
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "finance-embeddings", "eval"))
@@ -61,6 +62,24 @@ class EvalSetTest(unittest.TestCase):
     def test_queries_are_questions(self):
         for row in eval_set.EVAL_ROWS:
             self.assertTrue(row["query"].rstrip().endswith(("?",)), row["query"])
+
+
+class GateContractTest(unittest.TestCase):
+    def test_run_eval_exposes_eval_set_at_module_level(self):
+        """The kernel calls run_eval.eval_set.load(); a function-local import
+        made that attribute nonexistent and blocked a real release."""
+        self.assertTrue(hasattr(run_eval, "eval_set"))
+        self.assertGreaterEqual(len(run_eval.eval_set.load()), 200)
+
+    def test_the_kernel_calls_only_what_run_eval_exposes(self):
+        """Pin the kernel/gate interface, since it only fails on a real run."""
+        kernel = (Path(ROOT) / "finance-embeddings" / "train" / "kernels"
+                  / "fe-train-lora.py").read_text()
+        for attribute in ("run_eval.eval_set", "run_eval.evaluate", "run_eval.gate",
+                          "run_eval.format_table", "run_eval.BASE_MODEL"):
+            self.assertIn(attribute, kernel, attribute)
+            module, _, name = attribute.partition(".")
+            self.assertTrue(hasattr(run_eval, name), f"run_eval has no {name}")
 
 
 class RankingTest(unittest.TestCase):

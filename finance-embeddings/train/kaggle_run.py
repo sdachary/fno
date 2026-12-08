@@ -100,7 +100,7 @@ def build_eval_dataset(*, out_dir: str, user: str) -> str:
 
 
 def push(*, kernel_id: str, user: str, source: str, token: str | None,
-         stage: str, dataset: list[str], gpu: bool = True) -> str:
+         stage: str, dataset: list[str], accelerator: str = "cpu") -> str:
     ref = f"{user}/{kernel_id}"
     stage_dir = os.path.join("/tmp/opencode", f"push-{kernel_id}")
     os.makedirs(stage_dir, exist_ok=True)
@@ -113,7 +113,8 @@ def push(*, kernel_id: str, user: str, source: str, token: str | None,
     with open(os.path.join(stage_dir, "kernel-metadata.json"), "w") as fh:
         json.dump({"id": ref, "title": kernel_id, "code_file": name, "language": "python",
                    "kernel_type": "script", "is_private": True,
-                   "enable_gpu": gpu,
+                   "enable_gpu": accelerator == "gpu",
+                   "enable_tpu": accelerator == "tpu",
                    "enable_internet": True, "dataset_sources": dataset,
                    "kernel_sources": []}, fh, indent=1)
     print(sh(["kaggle", "kernels", "push", "-p", stage_dir]).stdout.strip().splitlines()[-1])
@@ -146,10 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset", action="append", default=[],
                         help="prebuilt corpus dataset ref (default: build and upload fe-corpus)")
     parser.add_argument("--count", type=int, default=50_000, help="synthetic records in the corpus")
-    parser.add_argument("--gpu", default="true", choices=["true", "false"],
-                        help="false runs on a CPU kernel, which queues at once. "
-                             "bge-small is 33M params and trains in ~15s on a T4, "
-                             "so CPU is minutes rather than a multi-hour GPU wait")
+    parser.add_argument("--accelerator", default="cpu", choices=["cpu", "gpu", "tpu"],
+                        help="cpu queues at once and is minutes for this model; gpu "
+                             "(free T4) can sit in the queue for most of a day; tpu "
+                             "(v5e-8) queues quickly and torch_xla handles fp32 fine")
     parser.add_argument("--env-file", default=DEFAULT_ENV, help="file holding HF_TOKEN")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--no-wait", action="store_true")
@@ -168,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ref = push(kernel_id=args.id, user=args.user, source=args.source,
                token=hf_token(args.env_file), stage=args.stage, dataset=datasets,
-               gpu=args.gpu == "true")
+               accelerator=args.accelerator)
     if args.no_wait:
         return 0
     wait(ref, timeout=args.timeout)

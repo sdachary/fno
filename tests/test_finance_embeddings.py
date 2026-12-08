@@ -136,11 +136,16 @@ class TestKernel(unittest.TestCase):
         # the kbit prep is already guarded by LOAD_IN_4BIT
         self.assertIn("if LOAD_IN_4BIT:", source)
 
-    def test_wrapper_can_request_a_cpu_kernel(self):
+    def test_wrapper_can_pick_the_accelerator(self):
+        """cpu/gpu/tpu, because the free-GPU queue cost most of a day once."""
         with open(os.path.join(TRAIN, "kaggle_run.py")) as fh:
             source = fh.read()
-        self.assertIn('"--gpu"', source)
-        self.assertIn('"enable_gpu": gpu', source)
+        self.assertIn('"--accelerator"', source)
+        for choice in ("cpu", "gpu", "tpu"):
+            self.assertIn(f'"{choice}"', source)
+        self.assertIn('"enable_gpu": accelerator == "gpu"', source)
+        self.assertIn('"enable_tpu": accelerator == "tpu"', source)
+        # a hard-coded accelerator is the bug this replaced
         self.assertNotIn('"enable_gpu": True', source)
 
     def test_kernel_counts_trainable_params_without_peft_api(self):

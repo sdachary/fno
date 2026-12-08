@@ -27,6 +27,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "src"))
 
 BASE_MODEL = "BAAI/bge-small-en-v1.5"
 
+# Module level, not inside main(): the training kernel calls
+# run_eval.eval_set.load() to build the release gate, and a local import made
+# that attribute nonexistent - the gate refused to run and blocked the release.
+import eval_set  # noqa: E402  (HERE is on sys.path just above)
+
 # A release must clear this, in absolute recall@5. Small because the eval set is
 # domain-narrow; the number is declared here so the gate cannot be tuned to
 # whatever the run happened to produce.
@@ -146,8 +151,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-margin", type=float, default=MIN_RECALL5_MARGIN)
     parser.add_argument("--json", help="also write the results here")
     args = parser.parse_args(argv)
-
-    import eval_set
 
     rows = eval_set.load()
     if args.limit:

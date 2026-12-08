@@ -66,6 +66,19 @@ class TestKernel(unittest.TestCase):
         self.assertRegex(source, r'"nf4"')
         self.assertIn("sdachary/finance-embeddings-v1", source)
 
+    def test_quantization_is_off_by_default(self):
+        """bge-small is 33M params: 4-bit fits nothing and failed on the T4.
+
+        The quantized path stays reachable via LOAD_IN_4BIT=1 for a card that
+        genuinely needs it, but it must not be the default.
+        """
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn('os.environ.get("LOAD_IN_4BIT", "0") == "1"', source)
+        self.assertIn("if LOAD_IN_4BIT:", source)
+        # bnb must not be a hard import at module scope
+        self.assertNotIn("nb_4bit", source.split("def ensure_deps")[0].split("QUANT =")[0])
+
     def test_lora_targets_match_a_bert_base_model(self):
         """bge-small is BERT-based: query/value, not the fused q/k/v/o.
 

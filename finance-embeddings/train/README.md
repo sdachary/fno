@@ -29,13 +29,21 @@ PYTHONPATH=src python3 finance-embeddings/train/corpus.py --out /tmp/fe-corpus
 | Item | Value |
 |---|---|
 | Base model | `BAAI/bge-small-en-v1.5` (384-dim, 33M params) |
-| Method | QLoRA, 4-bit nf4, double quant, fp16 compute |
+| Method | LoRA on fp32 weights, fp16 autocast (see note) |
 | `r` / `alpha` / `dropout` | **16 / 32 / 0.05** |
 | Target modules | **`query`, `value`** (BERT naming — see note) |
 | Loss | `MultipleNegativesRankingLoss` over (query, positive, negative) |
 | Epochs / batch / lr | 1 / 32 / 2e-4, warmup 5%, max_len 256, seed 42 |
 | Eval | `TripletEvaluator` on the 10% valid split |
 | Output | merged safetensors + tokenizer → private HF repo `sdachary/finance-embeddings-v1` |
+
+**On quantization.** KAN-268 asked for QLoRA (4-bit nf4). That exists to fit a
+model too big for the card, and bge-small is 33M parameters — it occupies a T4
+many times over in fp32. A real run proved the cost without the benefit: training
+began, then bitsandbytes dequant died with `CUBLAS_STATUS_NOT_INITIALIZED`. The
+default is now fp32 with fp16 autocast and the same adapter; `LOAD_IN_4BIT=1`
+brings the quantized path back for a card that needs it. State the deviation in
+the issue, not just here.
 
 **On the target modules.** KAN-268 said `q`, `k`, `v`, `o`. That is the fused
 projection naming of a Llama-style attention block; bge-small-en-v1.5 is

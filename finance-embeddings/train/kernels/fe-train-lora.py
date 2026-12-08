@@ -32,7 +32,15 @@ OUT = "/kaggle/working/artifacts"
 # q and o together and "value" covers v; "key" is left alone, as in most BERT
 # LoRA recipes (it carries the least task signal and doubles the adapter size).
 LORA = dict(r=16, alpha=32, dropout=0.05, target_modules=["query", "value"])
-QUANT = dict(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+
+# No 4-bit quantization. KAN-268 asked for QLoRA, which exists to fit a model
+# too large for the card; bge-small is 33M parameters and fits a T4 many times
+# over in fp32. bitsandbytes 4-bit dequant failed on this card with
+# CUBLAS_STATUS_NOT_INITIALIZED while training, so the quantized path bought
+# nothing and cost the run. fp32 weights, fp16 autocast, same adapter. Set
+# LOAD_IN_4BIT=1 to bring the quantized path back on a card that needs it.
+LOAD_IN_4BIT = os.environ.get("LOAD_IN_4BIT", "0") == "1"
+QUANT = dict(load_in_4bit=LOAD_IN_4BIT, bnb_4bit_quant_type="nf4",
              bnb_4bit_compute_dtype="float16", bnb_4bit_use_double_quant=True)
 TRAIN = dict(epochs=1, batch_size=32, lr=2e-4, warmup_ratio=0.05, max_len=256, seed=42)
 
@@ -67,9 +75,11 @@ def ensure_deps():
     import subprocess
 
     needed = []
-    for module, spec in (("bitsandbytes", "bitsandbytes>=0.46.1"),
-                         ("sentence_transformers", "sentence-transformers>=3.0"),
-                         ("peft", "peft>=0.11"), ("datasets", "datasets")):
+    wanted = [("sentence_transformers", "sentence-transformers>=3.0"),
+              ("peft", "peft>=0.11"), ("datasets", "datasets")]
+    if os.environ.get("LOAD_IN_4BIT", "0") == "1":
+        wanted.insert(0, ("bitsandbytes", "bitsandbytes>=0.46.1"))
+    for module, spec in wanted:
         if importlib.util.find_spec(module) is None:
             needed.append(spec)
     if not needed:
@@ -125,16 +135,21 @@ def main():
         valid_rows = valid_rows.select(range(min(limit // 8, len(valid_rows))))
         print("smoke slice", len(train_rows), len(valid_rows))
 
-    model = SentenceTransformer(BASE_MODEL, model_kwargs={
-        "quantization_config": BitsAndBytesConfig(
-            load_in_4bit=QUANT["load_in_4bit"],
+    model_kwargs = {}
+    if LOAD_IN_4BIT:
+        model_kwargs["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
             bnb_4bit_quant_type=QUANT["bnb_4bit_quant_type"],
             bnb_4bit_compute_dtype=torch.float16,
             bnb_4bit_use_double_quant=QUANT["bnb_4bit_use_double_quant"],
         )
-    })
+    print("4-bit quantization:", LOAD_IN_4BIT, flush=True)
+    model = SentenceTransformer(BASE_MODEL, model_kwargs=model_kwargs)
     model.max_seq_length = TRAIN["max_len"]
-    model[0].auto_model = prepare_model_for_kbit_training(model[0].auto_model)
+    if LOAD_IN_4BIT:
+        # Only meaningful for a quantized base; on fp32 it would cast the model
+        # to fp32 anyway and add a grad-checkpointing wrapper we do not need.
+        model[0].auto_model = prepare_model_for_kbit_training(model[0].auto_model)
     model[0].auto_model = get_peft_model(
         model[0].auto_model,
         LoraConfig(

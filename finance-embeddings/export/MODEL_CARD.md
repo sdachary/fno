@@ -13,11 +13,25 @@ rules. It is the retrieval model behind the finance search in the KAN product
 | `tokenizer.json` | the tokenizer, so a consumer needs nothing from PyTorch |
 | `MODEL_CARD.md` | this file |
 
-The ONNX graph takes `input_ids`, `attention_mask` and `token_type_ids`
-(int64, shape `[batch, sequence]`) and returns `sentence_embedding`, shape
-`[batch, 384]`, already L2-normalised. Pooling is baked into the graph - it is
-**CLS**, which is what this checkpoint was trained with - so a consumer must not
-pool the output again. Compare vectors with a plain dot product.
+The ONNX graph takes `input_ids` and `attention_mask` (int64, shape
+`[batch, sequence]`) and returns `sentence_embedding`, shape `[batch, 384]`,
+already L2-normalised. Pooling is baked into the graph - it is **CLS**, which is
+what this checkpoint was trained with - so a consumer must not pool the output
+again. Compare vectors with a plain dot product.
+
+Those are the only two inputs the shipped `tokenizer.json` produces, so the
+graph runs from the release assets alone:
+
+```python
+import onnxruntime as ort
+from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained(".")          # next to model.onnx
+session = ort.InferenceSession("model.onnx", providers=["CPUExecutionProvider"])
+batch = tok(["Is input tax credit available on cloud hosting?"],
+            padding=True, truncation=True, return_tensors="np")
+vectors = session.run(None, batch)[0]             # [1, 384], unit norm
+```
 
 No PyTorch weights are published. That is a deliberate guardrail, not an
 oversight: the model is the product.

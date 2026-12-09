@@ -248,53 +248,52 @@ class RankingTest(unittest.TestCase):
 
 
 class GateTest(unittest.TestCase):
-    def scores(self, recall1, recall5=1.0, mrr=0.7):
+    def scores(self, recall5, recall1=0.5, mrr=0.7):
         return {"recall@1": recall1, "recall@5": recall5, "mrr": mrr}
 
     def test_a_clear_improvement_passes(self):
-        ok, message = run_eval.gate(self.scores(0.50), self.scores(0.90))
+        ok, message = run_eval.gate(self.scores(0.60), self.scores(0.90))
         self.assertTrue(ok, message)
         self.assertIn("clears", message)
 
     def test_a_tiny_improvement_is_blocked(self):
-        ok, message = run_eval.gate(self.scores(0.90), self.scores(0.91))
+        ok, message = run_eval.gate(self.scores(0.80), self.scores(0.85))
         self.assertFalse(ok, message)
         self.assertIn("blocked", message)
 
     def test_no_improvement_is_blocked(self):
-        self.assertFalse(run_eval.gate(self.scores(0.95), self.scores(0.95))[0])
+        self.assertFalse(run_eval.gate(self.scores(0.9), self.scores(0.9))[0])
 
-    def test_a_recall5_regression_is_blocked_even_if_recall1_rises(self):
-        """Trading a deep result for a shallow one is not an improvement."""
-        baseline = self.scores(0.50, recall5=1.00)
-        finetuned = self.scores(0.99, recall5=0.90)
+    def test_a_recall1_regression_is_blocked_even_if_recall5_rises(self):
+        """Pushing more answers off the top spot is not an improvement."""
+        baseline = self.scores(0.60, recall1=0.90)
+        finetuned = self.scores(0.95, recall1=0.80)
         ok, message = run_eval.gate(baseline, finetuned)
         self.assertFalse(ok, message)
-        self.assertIn("recall@5 regressed", message)
+        self.assertIn("recall@1 regressed", message)
 
-    def test_a_saturated_baseline_cannot_be_beaten(self):
-        """This is the bug that blocked for hours: baseline recall@5 = 1.000.
+    def test_a_saturated_baseline_blocks_rather_than_faking_a_pass(self):
+        """recall@5 = 1.000 cannot be beaten; the gate must say blocked, not pass.
 
-        Requiring a +0.10 margin on a metric already at 1.0 is arithmetically
-        impossible, so the gate would never pass. The margin now lives on
-        recall@1, which has headroom.
+        This was the original bug: the eval was two-way, so recall@5 was always
+        1.000 and no model could clear a margin. The fix was to make the metric
+        meaningful, not to move the threshold.
         """
         baseline = {"recall@1": 0.952, "recall@5": 1.000, "mrr": 0.976}
         finetuned = {"recall@1": 0.952, "recall@5": 1.000, "mrr": 0.976}
         ok, message = run_eval.gate(baseline, finetuned)
         self.assertFalse(ok)
-        self.assertIn("recall@1", message)
+        self.assertIn("recall@5", message)
 
     def test_gate_is_exactly_at_the_declared_threshold(self):
         """The boundary must not drift with floating point luck."""
-        baseline, margin = 0.60, run_eval.MIN_RECALL1_MARGIN
+        baseline, margin = 0.60, run_eval.MIN_RECALL5_MARGIN
         ok, _ = run_eval.gate(self.scores(baseline), self.scores(baseline + margin), margin)
         self.assertTrue(ok, "a margin exactly at the threshold must pass")
         ok, _ = run_eval.gate(self.scores(baseline), self.scores(baseline + margin - 0.001), margin)
         self.assertFalse(ok, "a margin just under the threshold must be blocked")
 
     def test_declared_margins_are_not_zero(self):
-        self.assertGreater(run_eval.MIN_RECALL1_MARGIN, 0)
         self.assertGreater(run_eval.MIN_RECALL5_MARGIN, 0)
 
     def test_table_lists_every_model_and_metric(self):

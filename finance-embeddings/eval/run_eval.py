@@ -32,16 +32,17 @@ BASE_MODEL = "BAAI/bge-small-en-v1.5"
 # that attribute nonexistent - the gate refused to run and blocked the release.
 import eval_set  # noqa: E402  (HERE is on sys.path just above)
 
-# The gate needs a margin the metric can actually express. recall@5 on this eval
-# set started at 1.000, so requiring +0.10 was arithmetically impossible: no model
-# beats a perfect score, and the gate would have blocked forever. Two changes:
+# The gate judges recall@5, as KAN-269 says: "fine-tuned model beats baseline on
+# recall@5 by a documented margin". The margin is declared here, before any run,
+# so it cannot be tuned to whatever a run happened to produce.
 #
-#   * primary metric is recall@1, which has headroom (baseline 0.952)
-#   * the margin is small, and a tie is a legitimate outcome when the baseline is
-#     already near the ceiling - a fine-tune that cannot improve on 95% has not
-#     earned a release, and that is the honest answer rather than a moving target.
-MIN_RECALL1_MARGIN = 0.02
-MIN_RECALL5_MARGIN = 0.02   # kept for the report; both must be met
+# recall@5 was once identically 1.000 for every encoder because the eval ranked
+# the expected record against a single distractor - a two-candidate pool that made
+# recall@5 saturated and the gate impossible to pass. `evaluate()` now ranks over
+# the whole pool of held-out passages, where baseline recall@5 is 0.629, so the
+# metric has the headroom the threshold assumes. recall@1 must not regress either:
+# trading a deep result for a shallow one is not an improvement.
+MIN_RECALL5_MARGIN = 0.10
 
 
 def mean_reciprocal_rank(ranks: list[int]) -> float:
@@ -173,21 +174,21 @@ def evaluate(encoder, rows: list[dict]) -> dict[str, float]:
 
 
 def gate(baseline: dict[str, float], finetuned: dict[str, float],
-         margin: float = MIN_RECALL1_MARGIN) -> tuple[bool, str]:
+         margin: float = MIN_RECALL5_MARGIN) -> tuple[bool, str]:
     """Pure decision: does the fine-tune earn a release?
 
-    Judged on recall@1, because that is the metric with headroom: a baseline at
-    recall@5 = 1.000 cannot be beaten, so gating on it blocks every model forever.
-    recall@5 is still required not to regress.
+    Judged on recall@5, the metric KAN-269 names. recall@1 is required not to
+    regress: a fine-tune that finds more answers in the top five while pushing
+    more of them off the top spot has not improved the model.
     """
-    r1 = round(finetuned["recall@1"] - baseline["recall@1"], 6)
     r5 = round(finetuned["recall@5"] - baseline["recall@5"], 6)
-    if r5 < 0:
-        return False, (f"recall@5 regressed {r5:+.3f}; release blocked")
-    if r1 < round(margin, 6):
-        return False, (f"recall@1 margin {r1:+.3f} is below the required {margin:+.3f} "
-                       f"(recall@5 {r5:+.3f}); release blocked")
-    return True, f"recall@1 margin {r1:+.3f} clears the required {margin:+.3f} (recall@5 {r5:+.3f})"
+    r1 = round(finetuned["recall@1"] - baseline["recall@1"], 6)
+    if r1 < 0:
+        return False, f"recall@1 regressed {r1:+.3f}; release blocked"
+    if r5 < round(margin, 6):
+        return False, (f"recall@5 margin {r5:+.3f} is below the required {margin:+.3f} "
+                       f"(recall@1 {r1:+.3f}); release blocked")
+    return True, f"recall@5 margin {r5:+.3f} clears the required {margin:+.3f} (recall@1 {r1:+.3f})"
 
 
 def format_table(results: dict[str, dict[str, float]]) -> str:

@@ -144,8 +144,6 @@ class OnnxEncoder:
                                return_tensors="np")
         feed_names = {i.name for i in self.session.get_inputs()}
         feed = {k: v for k, v in batch.items() if k in feed_names}
-        if "token_type_ids" in feed_names and "token_type_ids" not in feed:
-            feed["token_type_ids"] = np.zeros_like(batch["input_ids"])
         # The exported graph already pools and L2-normalises (it outputs
         # sentence_embedding, matching SentenceTransformer.encode()). Reducing
         # again here would pool the embedding itself and score a different model.

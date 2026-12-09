@@ -67,9 +67,13 @@ def export(model_dir: str, out_dir: str, *, opset: int = 18) -> str:
             self.inner = inner
             self.mode = mode
 
-        def forward(self, input_ids, attention_mask, token_type_ids):
-            hidden = self.inner(input_ids=input_ids, attention_mask=attention_mask,
-                                token_type_ids=token_type_ids).last_hidden_state
+        def forward(self, input_ids, attention_mask):
+            # token_type_ids is omitted on purpose: this tokenizer never emits it,
+            # BERT defaults it to zeros, and a required graph input the release's
+            # tokenizer.json cannot produce would make the artifact unusable as
+            # shipped. The type embedding row is zeros either way.
+            hidden = self.inner(input_ids=input_ids,
+                                attention_mask=attention_mask).last_hidden_state
             if self.mode == "cls":
                 pooled = hidden[:, 0, :]
             elif self.mode == "mean":
@@ -86,8 +90,7 @@ def export(model_dir: str, out_dir: str, *, opset: int = 18) -> str:
                        padding="max_length", truncation=True, max_length=32,
                        return_tensors="pt")
     wrapped = _SentenceEncoder(transformer, mode).eval()
-    inputs = (sample["input_ids"], sample["attention_mask"],
-              sample.get("token_type_ids", torch.zeros_like(sample["input_ids"])))
+    inputs = (sample["input_ids"], sample["attention_mask"])
 
     onnx_path = os.path.join(out_dir, "model.onnx")
     with torch.no_grad():
@@ -95,11 +98,10 @@ def export(model_dir: str, out_dir: str, *, opset: int = 18) -> str:
             wrapped,
             inputs,
             onnx_path,
-            input_names=["input_ids", "attention_mask", "token_type_ids"],
+            input_names=["input_ids", "attention_mask"],
             output_names=["sentence_embedding"],
             dynamic_axes={"input_ids": {0: "batch", 1: "sequence"},
                           "attention_mask": {0: "batch", 1: "sequence"},
-                          "token_type_ids": {0: "batch", 1: "sequence"},
                           "sentence_embedding": {0: "batch"}},
             opset_version=opset,
             do_constant_folding=True,
@@ -128,8 +130,6 @@ def embed_onnx(onnx_path: str, tokenizer, texts: list[str]):
     batch = tokenizer(texts, padding=True, truncation=True, max_length=256,
                       return_tensors="np")
     feed = {k: v for k, v in batch.items() if k in feed_names}
-    if "token_type_ids" in feed_names and "token_type_ids" not in feed:
-        feed["token_type_ids"] = np.zeros_like(batch["input_ids"])
     vectors = session.run(None, feed)[0]
     denom = np.clip(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9, None)
     return vectors / denom

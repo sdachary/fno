@@ -347,6 +347,18 @@ class ExportTest(unittest.TestCase):
             source = fh.read()
         self.assertIn("external_data=False", source)
 
+    def test_the_graph_only_requires_inputs_the_release_tokenizer_emits(self):
+        """A required input the shipped tokenizer.json cannot produce is unusable.
+
+        The tokenizer saved next to model.onnx emits only input_ids and
+        attention_mask for this base model, so a graph that also required
+        token_type_ids could not be run from the release assets alone.
+        """
+        with open(os.path.join(ROOT, "finance-embeddings", "export", "to_onnx.py")) as fh:
+            source = fh.read()
+        self.assertIn('input_names=["input_ids", "attention_mask"]', source)
+        self.assertNotIn('"token_type_ids": {0: "batch"', source)
+
     def test_the_pooling_mode_is_read_from_the_checkpoint(self):
         """A hard-coded pooling would silently disagree with the trained model."""
         import importlib.util

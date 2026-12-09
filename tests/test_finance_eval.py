@@ -107,7 +107,22 @@ class EncodeCompatTest(unittest.TestCase):
                 return np.array([[3.0, 4.0]] * len(texts), dtype="float32")
 
         out = run_eval.encode_texts(Legacy(), ["a", "b"])
-        # [3,4] normalises to [0.6,0.8]: unit length
+        # This build is asked to normalise; the shim must not double-normalise.
+        self.assertEqual(out.shape, (2, 2))
+        self.assertEqual(float((out[0] ** 2).sum()), 25.0)
+
+    def test_the_two_argument_signature_is_supported(self):
+        """observed on Kaggle: encode() takes at most 2 arguments (3 given).
+
+        The 3-positional fallback was itself too many arguments for that build.
+        """
+        class Oldest:
+            def encode(self, sentences, batch_size=32):
+                import numpy as np
+                assert batch_size == 32
+                return np.array([[0.0, 5.0]] * len(sentences), dtype="float32")
+
+        out = run_eval.encode_texts(Oldest(), ["a", "b"])
         self.assertEqual(out.shape, (2, 2))
         self.assertAlmostEqual(float((out[0] ** 2).sum()), 1.0, places=5)
 

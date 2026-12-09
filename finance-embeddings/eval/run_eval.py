@@ -71,13 +71,19 @@ def encode_texts(model, texts: list[str]):
     falling back on TypeError keeps the harness usable on both, which matters
     because the kernel gets whatever Kaggle's image pins.
     """
+    # Tried in order of capability, because the signature varies by build:
+    #   modern: keywords for normalisation and progress
+    #   older:  encode(sentences, batch_size, show_progress_bar)
+    #   oldest: encode(sentences, batch_size) - "at most 2 arguments"
+    # The first two normalise for us; the last does not, so we do it.
     try:
         return model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
     except TypeError:
-        # Positional only: the whole point is that this build rejects every
-        # keyword, so normalisation is done here instead of asked for.
-        vectors = model.encode(texts, 32, False)
-        return _l2_normalise(vectors)
+        pass
+    try:
+        return model.encode(texts, 32, False)
+    except TypeError:
+        return _l2_normalise(model.encode(texts, 32))
 
 
 def _l2_normalise(vectors):

@@ -167,11 +167,27 @@ class GateEncoderTest(unittest.TestCase):
 
 
 class RankingTest(unittest.TestCase):
-    def test_expected_beats_distractor_rank_1(self):
-        self.assertEqual(run_eval.rank_positions([0.9], [0.2]), [1])
+    def test_best_candidate_is_rank_1(self):
+        # one query, four candidates, target at index 0 with the top score
+        self.assertEqual(run_eval.rank_positions([[0.9, 0.2, 0.1, 0.0]], 0), [1])
 
-    def test_expected_loses_to_distractor_rank_2(self):
-        self.assertEqual(run_eval.rank_positions([0.3], [0.8]), [2])
+    def test_a_lower_candidate_gets_its_true_rank(self):
+        # target at index 2: two candidates outrank it, so rank 3
+        self.assertEqual(run_eval.rank_positions([[0.9, 0.5, 0.2, 0.1]], 2), [3])
+
+    def test_recall_at_5_needs_a_pool_bigger_than_five(self):
+        """recall@5 over two candidates is always 1.0: a saturated metric.
+
+        The old evaluate() ranked expected against one distractor, so every model
+        scored a perfect recall@5 and the release gate could never pass. The pool
+        must be able to produce a rank worse than 5.
+        """
+        pool = [[1.0 - 0.01 * i for i in range(12)]]  # 12 candidates, descending
+        ranks = run_eval.rank_positions(pool, 7)      # target scored 8th
+        self.assertEqual(ranks, [8])
+        scores = run_eval.score_ranking([{}] * 1, ranks)
+        self.assertEqual(scores["recall@5"], 0.0, "a rank of 8 is not in the top 5")
+        self.assertGreater(scores["mrr"], 0.0)
 
     def test_recall_at_1_and_5(self):
         ranks = [1, 1, 1, 2, 2]
@@ -187,34 +203,53 @@ class RankingTest(unittest.TestCase):
 
 
 class GateTest(unittest.TestCase):
-    def scores(self, recall5, recall1=0.5, mrr=0.7):
+    def scores(self, recall1, recall5=1.0, mrr=0.7):
         return {"recall@1": recall1, "recall@5": recall5, "mrr": mrr}
 
     def test_a_clear_improvement_passes(self):
-        ok, message = run_eval.gate(self.scores(0.55), self.scores(0.90))
+        ok, message = run_eval.gate(self.scores(0.50), self.scores(0.90))
         self.assertTrue(ok, message)
         self.assertIn("clears", message)
 
     def test_a_tiny_improvement_is_blocked(self):
-        ok, message = run_eval.gate(self.scores(0.80), self.scores(0.85))
+        ok, message = run_eval.gate(self.scores(0.90), self.scores(0.91))
         self.assertFalse(ok, message)
         self.assertIn("blocked", message)
 
     def test_no_improvement_is_blocked(self):
-        self.assertFalse(run_eval.gate(self.scores(0.9), self.scores(0.9))[0])
+        self.assertFalse(run_eval.gate(self.scores(0.95), self.scores(0.95))[0])
 
-    def test_a_regression_is_blocked(self):
-        self.assertFalse(run_eval.gate(self.scores(0.9), self.scores(0.6))[0])
+    def test_a_recall5_regression_is_blocked_even_if_recall1_rises(self):
+        """Trading a deep result for a shallow one is not an improvement."""
+        baseline = self.scores(0.50, recall5=1.00)
+        finetuned = self.scores(0.99, recall5=0.90)
+        ok, message = run_eval.gate(baseline, finetuned)
+        self.assertFalse(ok, message)
+        self.assertIn("recall@5 regressed", message)
+
+    def test_a_saturated_baseline_cannot_be_beaten(self):
+        """This is the bug that blocked for hours: baseline recall@5 = 1.000.
+
+        Requiring a +0.10 margin on a metric already at 1.0 is arithmetically
+        impossible, so the gate would never pass. The margin now lives on
+        recall@1, which has headroom.
+        """
+        baseline = {"recall@1": 0.952, "recall@5": 1.000, "mrr": 0.976}
+        finetuned = {"recall@1": 0.952, "recall@5": 1.000, "mrr": 0.976}
+        ok, message = run_eval.gate(baseline, finetuned)
+        self.assertFalse(ok)
+        self.assertIn("recall@1", message)
 
     def test_gate_is_exactly_at_the_declared_threshold(self):
         """The boundary must not drift with floating point luck."""
-        baseline, margin = 0.60, run_eval.MIN_RECALL5_MARGIN
+        baseline, margin = 0.60, run_eval.MIN_RECALL1_MARGIN
         ok, _ = run_eval.gate(self.scores(baseline), self.scores(baseline + margin), margin)
         self.assertTrue(ok, "a margin exactly at the threshold must pass")
         ok, _ = run_eval.gate(self.scores(baseline), self.scores(baseline + margin - 0.001), margin)
         self.assertFalse(ok, "a margin just under the threshold must be blocked")
 
-    def test_declared_margin_is_not_zero(self):
+    def test_declared_margins_are_not_zero(self):
+        self.assertGreater(run_eval.MIN_RECALL1_MARGIN, 0)
         self.assertGreater(run_eval.MIN_RECALL5_MARGIN, 0)
 
     def test_table_lists_every_model_and_metric(self):

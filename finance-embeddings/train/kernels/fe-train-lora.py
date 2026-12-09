@@ -188,7 +188,10 @@ class _Encoder:
         self.model = model
 
     def encode(self, texts):
-        return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+        # Same compatibility shim the harness uses: older sentence-transformers
+        # builds reject keyword arguments to encode().
+        import run_eval
+        return run_eval.encode_texts(self.model, texts)
 
 
 def main():

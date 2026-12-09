@@ -63,6 +63,31 @@ def rank_positions(expected_sims, distractor_sims) -> list[int]:
     return [1 if e > d else 2 for e, d in zip(expected_sims, distractor_sims)]
 
 
+def encode_texts(model, texts: list[str]):
+    """Encode with either sentence-transformers API.
+
+    Older builds take (sentences, batch_size, show_progress_bar) positionally and
+    reject keyword arguments; newer ones accept keywords. Trying keywords and
+    falling back on TypeError keeps the harness usable on both, which matters
+    because the kernel gets whatever Kaggle's image pins.
+    """
+    try:
+        return model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+    except TypeError:
+        # Positional only: the whole point is that this build rejects every
+        # keyword, so normalisation is done here instead of asked for.
+        vectors = model.encode(texts, 32, False)
+        return _l2_normalise(vectors)
+
+
+def _l2_normalise(vectors):
+    import numpy as np
+
+    array = np.asarray(vectors, dtype="float32")
+    norms = np.linalg.norm(array, axis=1, keepdims=True)
+    return array / np.clip(norms, 1e-9, None)
+
+
 def cosine(a, b):
     import numpy as np
 
@@ -81,7 +106,7 @@ class SentenceTransformerEncoder:
         self.label = path
 
     def encode(self, texts: list[str]):
-        return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+        return encode_texts(self.model, texts)
 
 
 class OnnxEncoder:

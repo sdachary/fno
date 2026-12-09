@@ -82,6 +82,46 @@ class GateContractTest(unittest.TestCase):
             self.assertTrue(hasattr(run_eval, name), f"run_eval has no {name}")
 
 
+class EncodeCompatTest(unittest.TestCase):
+    """The Kaggle image's sentence-transformers rejects keyword args to encode()."""
+
+    def test_the_modern_keyword_api_still_works(self):
+        class Modern:
+            def encode(self, texts, normalize_embeddings=True, show_progress_bar=False):
+                import numpy as np
+                return np.ones((len(texts), 4), dtype="float32")
+
+        out = run_eval.encode_texts(Modern(), ["a", "b"])
+        self.assertEqual(out.shape, (2, 4))
+
+    def test_the_legacy_positional_api_still_works(self):
+        """The real Kaggle failure: encode() takes at most 2 arguments (3 given).
+
+        The legacy build rejects keyword arguments, so the shim must retry
+        positionally and normalise the vectors itself.
+        """
+        class Legacy:
+            def encode(self, texts, batch_size=32, show_progress_bar=True):
+                import numpy as np
+                assert batch_size == 32 and show_progress_bar is False
+                return np.array([[3.0, 4.0]] * len(texts), dtype="float32")
+
+        out = run_eval.encode_texts(Legacy(), ["a", "b"])
+        # [3,4] normalises to [0.6,0.8]: unit length
+        self.assertEqual(out.shape, (2, 2))
+        self.assertAlmostEqual(float((out[0] ** 2).sum()), 1.0, places=5)
+
+    def test_a_model_that_rejects_both_signatures_raises_loudly(self):
+        class Broken:
+            def encode(self, *args, **kwargs):
+                raise TypeError("encode() takes at most 2 arguments (3 given)")
+
+        # It must not silently return something unnormalised: the gate would then
+        # score a different metric than the one it claims.
+        with self.assertRaises(TypeError):
+            run_eval.encode_texts(Broken(), ["a"])
+
+
 class RankingTest(unittest.TestCase):
     def test_expected_beats_distractor_rank_1(self):
         self.assertEqual(run_eval.rank_positions([0.9], [0.2]), [1])

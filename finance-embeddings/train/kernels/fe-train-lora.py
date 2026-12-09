@@ -172,8 +172,14 @@ def run_eval_gate(model, data_dir):
             return False, (f"mounted eval harness {mounted} at {eval_dir} is stale "
                            f"(no module-level eval_set); re-upload fe-eval")
         rows = run_eval.eval_set.load()
+        # The baseline has to be a loaded model, not the model's name: _Encoder
+        # is a pass-through, so a string here would call str.encode() and fail
+        # with "argument 'encoding' must be str, not list".
+        from sentence_transformers import SentenceTransformer
+
         candidate = run_eval.evaluate(_Encoder(model), rows)
-        baseline = run_eval.evaluate(_Encoder(run_eval.BASE_MODEL), rows)
+        baseline_model = SentenceTransformer(run_eval.BASE_MODEL)
+        baseline = run_eval.evaluate(_Encoder(baseline_model), rows)
         ok, note = run_eval.gate(baseline, candidate)
         print(run_eval.format_table({"baseline": baseline, "finetuned": candidate}), flush=True)
         return ok, note

@@ -137,6 +137,35 @@ class EncodeCompatTest(unittest.TestCase):
             run_eval.encode_texts(Broken(), ["a"])
 
 
+class GateEncoderTest(unittest.TestCase):
+    def test_a_model_name_is_not_a_model(self):
+        """Passing BASE_MODEL where a model is expected calls str.encode()."""
+        text = "BAAI/bge-small-en-v1.5"
+        # Whatever the exact wording, a str is not a model and the shim must not
+        # pretend otherwise - it raises rather than returning a bogus embedding.
+        with self.assertRaises(TypeError):
+            run_eval.encode_texts(text, ["a", "b"])
+
+    def test_the_kernel_loads_the_baseline_model(self):
+        """The regression was _Encoder(run_eval.BASE_MODEL) with a bare string."""
+        kernel = (Path(ROOT) / "finance-embeddings" / "train" / "kernels"
+                  / "fe-train-lora.py").read_text()
+        self.assertNotIn("_Encoder(run_eval.BASE_MODEL)", kernel)
+        self.assertIn("SentenceTransformer(run_eval.BASE_MODEL)", kernel)
+
+    def test_the_shim_passes_a_model_object_through(self):
+        """evaluate() must receive something with a real encode()."""
+        class Model:
+            def encode(self, texts, normalize_embeddings=True, show_progress_bar=False):
+                import numpy as np
+                return np.ones((len(texts), 3), dtype="float32")
+
+        # encode_texts works on the object, and would fail on its name
+        self.assertEqual(run_eval.encode_texts(Model(), ["a"]).shape, (1, 3))
+        with self.assertRaises(TypeError):
+            run_eval.encode_texts("BAAI/bge-small-en-v1.5", ["a"])
+
+
 class RankingTest(unittest.TestCase):
     def test_expected_beats_distractor_rank_1(self):
         self.assertEqual(run_eval.rank_positions([0.9], [0.2]), [1])

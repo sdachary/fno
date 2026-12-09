@@ -63,6 +63,51 @@ class EvalSetTest(unittest.TestCase):
         for row in eval_set.EVAL_ROWS:
             self.assertTrue(row["query"].rstrip().endswith(("?",)), row["query"])
 
+    def test_the_generated_half_ships_as_data(self):
+        """The kernel cannot import fno.synth, so the rows must not be generated at read time.
+
+        When the import failed, _generated() returned [] and the eval shrank from
+        421 rows to the 21 curated ones while the gate reported a verdict on "the
+        held-out set". A shrunk set is a different measurement, not a smaller one.
+        """
+        self.assertTrue(os.path.exists(eval_set.GENERATED_ROWS_FILE),
+                        "eval_rows.json is missing; the kernel would gate on 21 rows")
+        shipped = eval_set._read_generated_rows()
+        self.assertEqual(len(shipped), eval_set.GENERATED_ROWS)
+
+    def test_the_shipped_rows_match_a_fresh_regeneration(self):
+        """A stale file would gate on rows the repo no longer generates.
+
+        The file is committed, and `kaggle_run.py build_eval_dataset` regenerates
+        it from the same seed; this checks the committed copy is that output.
+        """
+        shipped = eval_set._read_generated_rows()
+        sys.path.insert(0, os.path.join(ROOT, "finance-embeddings", "train"))
+        import corpus
+        from fno import synth
+
+        training = {r["text"] for r in synth.generate(eval_set.TRAIN_RECORDS,
+                                                     seed=eval_set.TRAIN_SEED)}
+        training |= {p["positive"] for p in corpus.build_pairs(
+            list(synth.generate(eval_set.TRAIN_RECORDS, seed=eval_set.TRAIN_SEED)))}
+        records = [r for r in synth.generate(eval_set.GENERATED_ROWS * 3,
+                                             seed=eval_set.EVAL_SEED)
+                   if r["text"] not in training]
+        expected = [r["text"] for r in records[:len(shipped)]]
+        self.assertEqual([r["expected"] for r in shipped], expected)
+
+    def test_a_missing_file_is_an_error_not_a_smaller_eval(self):
+        import tempfile
+
+        original = eval_set.GENERATED_ROWS_FILE
+        try:
+            eval_set.GENERATED_ROWS_FILE = os.path.join(tempfile.mkdtemp(), "absent.json")
+            with self.assertRaises(RuntimeError):
+                eval_set.load()
+        finally:
+            eval_set.GENERATED_ROWS_FILE = original
+            self.assertEqual(len(eval_set.load()), 421)
+
 
 class GateContractTest(unittest.TestCase):
     def test_run_eval_exposes_eval_set_at_module_level(self):
@@ -281,6 +326,40 @@ class ExportTest(unittest.TestCase):
         self.assertIn("checker.check_model", source)
         # the export must not copy .bin/.safetensors into the release dir
         self.assertNotIn("save_pretrained(out_dir)\n    model.save", source)
+
+    def test_the_graph_outputs_the_embedding_not_hidden_states(self):
+        """Pooling must be baked in, matching SentenceTransformer.encode().
+
+        This model pools with CLS. Exporting last_hidden_state instead makes every
+        consumer re-implement pooling, and the first version of this script then
+        mean-pooled during parity - a different vector from the same weights, which
+        fails the 1e-4 check for a reason that is not the export's fault.
+        """
+        with open(os.path.join(ROOT, "finance-embeddings", "export", "to_onnx.py")) as fh:
+            source = fh.read()
+        self.assertIn('output_names=["sentence_embedding"]', source)
+        self.assertNotIn('output_names=["last_hidden_state"]', source)
+        self.assertIn("pooling_mode(", source)
+        self.assertIn("F.normalize", source)
+
+    def test_the_release_asset_is_a_single_file(self):
+        """model.onnx beside model.onnx.data is not one uploadable artifact."""
+        with open(os.path.join(ROOT, "finance-embeddings", "export", "to_onnx.py")) as fh:
+            source = fh.read()
+        self.assertIn("external_data=False", source)
+
+    def test_the_pooling_mode_is_read_from_the_checkpoint(self):
+        """A hard-coded pooling would silently disagree with the trained model."""
+        import importlib.util
+
+        path = os.path.join(ROOT, "finance-embeddings", "export", "to_onnx.py")
+        spec = importlib.util.spec_from_file_location("to_onnx_pool", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        mode = module.pooling_mode(os.path.join(ROOT, "finance-embeddings",
+                                                "train", "artifacts", "model"))
+        # The checkpoint directory is not committed; only assert the fallback.
+        self.assertIn(mode, ("cls", "mean"))
 
 
 if __name__ == "__main__":

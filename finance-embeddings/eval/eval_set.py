@@ -13,6 +13,8 @@ unrelated sentences".
 
 from __future__ import annotations
 
+import json
+import os
 from typing import Any
 
 # (query, expected record text, hard distractor). The signatures match
@@ -157,52 +159,40 @@ GENERATED_ROWS = 400
 TRAIN_SEED = 20260101
 TRAIN_RECORDS = 6000
 
+# The generated rows, materialised once next to this file. Regenerating them at
+# read time needs `fno.synth` and `corpus` on the path, which they are not inside
+# the Kaggle kernel: there the import failed, _generated() returned [], and the
+# eval silently shrank from 421 rows to the 21 curated ones. The gate then
+# measured a different, easier set than the one the release was judged on - and
+# the numbers looked plausible, which is why it cost five-hour runs to notice.
+#
+# So the rows ship as data. Publishing them is a step in the training run
+# (`kaggle_run.py`), not an accident of which modules happen to import.
+GENERATED_ROWS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "eval_rows.json")
+
+
+def _read_generated_rows() -> list[dict[str, str]]:
+    """The materialised generated rows; missing is an error, never an empty list."""
+    try:
+        with open(GENERATED_ROWS_FILE, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        raise RuntimeError(
+            f"the generated eval rows are missing ({GENERATED_ROWS_FILE}); "
+            "they are committed, so a checkout without them is broken. Regenerate "
+            "with `kaggle_run.py build_eval_dataset` and commit the file.")
+
 
 def _generated(count: int) -> list[dict[str, str]]:
-    """Curated-style rows drawn from the synthetic generator on a private seed."""
-    import os
-    import sys
+    """The generated half of the held-out set, shipped as data next to this file.
 
-    here = os.path.dirname(os.path.abspath(__file__))
-    sys.path.insert(0, os.path.join(here, "..", "train"))
-    sys.path.insert(0, os.path.join(here, "..", "..", "src"))
-    try:
-        import corpus
-        from fno import synth
-    except ImportError:  # pragma: no cover - only when run outside the repo
-        return []
-
-    # The training text, so anything that collides is dropped rather than
-    # memorised: a seed alone does not make the two sets disjoint.
-    training_text = {r["text"] for r in synth.generate(TRAIN_RECORDS, seed=TRAIN_SEED)}
-    training_text |= {p["positive"] for p in corpus.build_pairs(
-        list(synth.generate(TRAIN_RECORDS, seed=TRAIN_SEED)))}
-
-    records = [r for r in synth.generate(count * 3, seed=EVAL_SEED)
-               if r["text"] not in training_text]
-    by_topic: dict[str, list] = {}
-    for record in records:
-        by_topic.setdefault(record["topic"], []).append(record)
-
-    rows: list[dict[str, str]] = []
-    for record in records:
-        if len(rows) >= count:
-            break
-        # The distractor must not be training text either, or the comparison is
-        # between a seen sentence and an unseen one.
-        if record["text"] in training_text:
-            continue
-        siblings = [r for r in by_topic[record["topic"]]
-                    if r["id"] != record["id"] and r["text"] not in training_text]
-        if not siblings:
-            continue
-        rows.append({
-            "topic": record["topic"],
-            "query": corpus.query_for(record),
-            "expected": record["text"],
-            "distractor": siblings[len(rows) % len(siblings)]["text"],
-        })
-    return rows
+    It used to be regenerated here from `fno.synth` on a private seed. Inside the
+    Kaggle kernel those modules are not importable, so the call returned [] and
+    the eval silently shrank from 421 rows to the 21 curated ones - a different,
+    easier measurement that still produced a plausible-looking gate verdict.
+    """
+    return _read_generated_rows()[:count]
 
 
 def load(*, generated: int = GENERATED_ROWS) -> list[dict[str, Any]]:

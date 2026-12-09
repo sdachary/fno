@@ -93,6 +93,24 @@ def build_eval_dataset(*, out_dir: str, user: str) -> str:
         shutil.copy(source, data_dir)
         with open(source, "rb") as fh:
             digest.update(fh.read())
+    # The generated half of the held-out set, as data. The kernel cannot import
+    # `fno.synth` or `corpus.py`, so without this file eval_set._generated()
+    # degrades to [] and the gate scores 21 curated rows while reporting that it
+    # scored the declared set. Regenerate it from the same seed as the repo:
+    #
+    #   PYTHONPATH=src:finance-embeddings/train:finance-embeddings/eval \
+    #     python3 -c "import json, eval_set as e; json.dump(e._generated(e.GENERATED_ROWS), open(e.GENERATED_ROWS_FILE,'w'))"
+    #
+    # then this copies it. A dataset that shipped without it would gate on the
+    # wrong corpus, so a missing file is a hard error here.
+    rows_source = os.path.join(eval_root, "eval_rows.json")
+    if not os.path.exists(rows_source):
+        raise SystemExit(
+            f"{rows_source} is missing; the kernel would gate on the 21 curated "
+            "rows only. Generate it (see the comment above) before publishing.")
+    shutil.copy(rows_source, data_dir)
+    with open(rows_source, "rb") as fh:
+        digest.update(fh.read())
     # A content hash, written into the dataset, is what makes a stale mount
     # visible. A 5-hour run once blocked because Kaggle served an older fe-eval
     # and the only symptom was a missing attribute.

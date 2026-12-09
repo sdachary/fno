@@ -141,13 +141,16 @@ class OnnxEncoder:
 
         batch = self.tokenizer(texts, padding=True, truncation=True, max_length=256,
                                return_tensors="np")
-        feed = {k: v for k, v in batch.items()
-                if k in {i.name for i in self.session.get_inputs()}}
-        hidden = self.session.run(None, feed)[0]
-        # mean pooling over the token axis, then L2 normalise: the same reduction
-        # the baseline uses, so the comparison is like for like.
-        mask = batch["attention_mask"][..., None].astype("float32")
-        return (hidden * mask).sum(axis=1) / np.clip(mask.sum(axis=1), 1e-9, None)
+        feed_names = {i.name for i in self.session.get_inputs()}
+        feed = {k: v for k, v in batch.items() if k in feed_names}
+        if "token_type_ids" in feed_names and "token_type_ids" not in feed:
+            feed["token_type_ids"] = np.zeros_like(batch["input_ids"])
+        # The exported graph already pools and L2-normalises (it outputs
+        # sentence_embedding, matching SentenceTransformer.encode()). Reducing
+        # again here would pool the embedding itself and score a different model.
+        vectors = self.session.run(None, feed)[0]
+        denom = np.clip(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9, None)
+        return vectors / denom
 
 
 def evaluate(encoder, rows: list[dict]) -> dict[str, float]:

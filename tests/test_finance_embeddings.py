@@ -124,6 +124,35 @@ class TestKernel(unittest.TestCase):
         # and a guard that fails loudly if the base model shape changes
         self.assertIn("LoRA targets not found", source)
 
+    def test_the_stage_name_decides_how_big_the_run_is(self):
+        """A stage name that is not "smoke" used to mean a full 5-hour run.
+
+        gatecheck-v1 was meant as a quick verification and took 4h+, because the
+        only branch was STAGE.startswith("smoke"). Sizes must be explicit and an
+        unknown name must refuse rather than silently going full.
+        """
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("STAGE_SIZES", source)
+        self.assertIn('"gatecheck"', source)
+        self.assertIn("unknown stage", source)
+        # no silent fall-through to the uncapped path
+        self.assertNotIn('return SMOKE_ROWS if STAGE.startswith("smoke") else None', source)
+
+    def test_every_stage_size_is_declared(self):
+        """Parse the table so a new stage cannot be added without a size."""
+        import re
+        with open(KERNEL) as fh:
+            source = fh.read()
+        table = re.search(r"STAGE_SIZES = \{(.*?)\}", source, re.S)
+        self.assertIsNotNone(table, "no STAGE_SIZES table")
+        body = table.group(1)
+        self.assertIn('"smoke"', body)
+        self.assertIn('"gatecheck"', body)
+        self.assertIn('"full"', body)
+        # exactly one uncapped entry; two would mean two accidental 5-hour paths
+        self.assertEqual(body.count("None"), 1, body)
+
     def test_a_cpu_run_is_possible(self):
         """A 33M-param model does not need a GPU, and the free-GPU queue is hours.
 

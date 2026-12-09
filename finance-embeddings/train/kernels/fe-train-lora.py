@@ -44,15 +44,33 @@ QUANT = dict(load_in_4bit=LOAD_IN_4BIT, bnb_4bit_quant_type="nf4",
              bnb_4bit_compute_dtype="float16", bnb_4bit_use_double_quant=True)
 TRAIN = dict(epochs=1, batch_size=32, lr=2e-4, warmup_ratio=0.05, max_len=256, seed=42)
 
-# `--stage smoke` runs the same code on a small slice, so the pipeline can be
-# proven on a free GPU in minutes before spending a multi-hour session on it.
-SMOKE_ROWS = 800
-if STAGE.startswith("smoke"):
-    TRAIN["batch_size"] = 16
+# Stage sizes. This used to branch only on "smoke", which meant any other stage
+# name silently became a full 5-hour run: a stage called "gatecheck-v1" was meant
+# as a quick verification and cost an afternoon instead. Sizes are now explicit
+# and an unknown stage says so rather than defaulting to the expensive path.
+STAGE_SIZES = {
+    "smoke": 800,        # is the pipeline wired at all
+    "gatecheck": 2000,   # does the release gate execute and score
+    "full": None,        # no cap: the real training run
+}
+
+
+def stage_kind() -> str:
+    """The declared kind from names like full-cpu-v1, smoke-cpu-v2, gatecheck-v1."""
+    kind = STAGE.split("-")[0]
+    if kind not in STAGE_SIZES:
+        raise SystemExit(f"unknown stage {STAGE!r}: expected one of "
+                         f"{sorted(STAGE_SIZES)} as a prefix (e.g. smoke-cpu-v1)")
+    return kind
 
 
 def max_rows() -> int | None:
-    return SMOKE_ROWS if STAGE.startswith("smoke") else None
+    return STAGE_SIZES[stage_kind()]
+
+
+if stage_kind() in ("smoke", "gatecheck"):
+    TRAIN["batch_size"] = 16
+print(f"stage {STAGE} ({stage_kind()}): max_rows={max_rows()}", flush=True)
 
 
 def hf_token():

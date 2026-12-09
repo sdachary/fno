@@ -102,6 +102,18 @@ def ensure_deps():
         pass
 
 
+def save_local(model, metrics):
+    """Write the adapter and tokenizer to OUT so a gated run still keeps its work."""
+    from transformers import AutoTokenizer
+
+    target = os.path.join(OUT, "model")
+    model.save(target)
+    AutoTokenizer.from_pretrained(BASE_MODEL).save_pretrained(target)
+    metrics["saved_local"] = target
+    print("saved local checkpoint", target, flush=True)
+    return target
+
+
 def run_eval_gate(model, data_dir):
     """Score the fine-tune against the stock model on the held-out eval set.
 
@@ -127,11 +139,20 @@ def run_eval_gate(model, data_dir):
                     break
         if eval_dir is None:
             return False, "eval harness not mounted; cannot gate the release"
+        # The dataset carries a content hash so a stale mount is nameable. A
+        # 5-hour run once blocked with only "no attribute eval_set" as the symptom.
+        version_file = _os.path.join(eval_dir, "VERSION")
+        mounted = (open(version_file).read().strip()
+                   if _os.path.exists(version_file) else "unknown")
+        print(f"eval harness {mounted} from {eval_dir}", flush=True)
         if eval_dir not in _sys.path:
             _sys.path.insert(0, eval_dir)
         _sys.path.insert(0, _os.path.join(eval_dir, "..", "train"))
         import run_eval
 
+        if not hasattr(run_eval, "eval_set"):
+            return False, (f"mounted eval harness {mounted} at {eval_dir} is stale "
+                           f"(no module-level eval_set); re-upload fe-eval")
         rows = run_eval.eval_set.load()
         candidate = run_eval.evaluate(_Encoder(model), rows)
         baseline = run_eval.evaluate(_Encoder(run_eval.BASE_MODEL), rows)
@@ -301,6 +322,12 @@ def main():
         fh.write(json.dumps({"epoch": TRAIN["epochs"], "elapsed_seconds": elapsed,
                              "eval_accuracy": metrics["eval_accuracy"]}) + "\n")
     print(json.dumps(metrics, indent=2, sort_keys=True))
+
+    # Save the weights BEFORE the gate. Training is the expensive part - 5 hours
+    # on CPU for the full run - and a gate that blocks shipping must not also throw
+    # the weights away. The gate decides whether these weights are published, not
+    # whether they exist.
+    save_local(model, metrics)
 
     # The release gate runs here, where the GPU and the weights already are.
     # A fine-tune that does not beat the stock model on held-out recall must not

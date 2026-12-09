@@ -136,6 +136,40 @@ class TestKernel(unittest.TestCase):
         # the kbit prep is already guarded by LOAD_IN_4BIT
         self.assertIn("if LOAD_IN_4BIT:", source)
 
+    def test_checkpoint_is_saved_before_the_gate(self):
+        """A gate that blocks shipping must not also discard 5h of training."""
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("def save_local", source)
+        self.assertLess(source.index("save_local(model, metrics)"),
+                        source.index("run_eval_gate(model, data_dir)"),
+                        "the checkpoint must be written before the gate can block")
+
+    def test_a_stale_eval_dataset_is_named_not_just_blocked(self):
+        """The 5-hour-run failure: a mounted fe-eval older than a fix."""
+        with open(KERNEL) as fh:
+            source = fh.read()
+        self.assertIn("is stale", source)
+        self.assertIn("re-upload fe-eval", source)
+        self.assertIn('"VERSION"', source)
+
+    def test_the_eval_dataset_is_versioned_and_replaced(self):
+        with open(os.path.join(TRAIN, "kaggle_run.py")) as fh:
+            source = fh.read()
+        self.assertIn("hashlib.sha256", source)
+        self.assertIn('"VERSION"', source)
+        # delete before create, because create -u keeps files it believes unchanged
+
+    def test_the_eval_dataset_is_deleted_before_it_is_recreated(self):
+        """create -u keeps files it believes unchanged; that stale mount cost 5h."""
+        with open(os.path.join(TRAIN, "kaggle_run.py")) as fh:
+            source = fh.read()
+        delete_at = source.find('"delete"')
+        create_at = source.find('"create", "-p", out_dir, "--dir-mode"')
+        self.assertGreater(delete_at, 0, "the upload must delete the dataset first")
+        self.assertGreater(create_at, 0)
+        self.assertLess(delete_at, create_at, "delete must come before the create")
+
     def test_wrapper_can_pick_the_accelerator(self):
         """cpu/gpu/tpu, because the free-GPU queue cost most of a day once."""
         with open(os.path.join(TRAIN, "kaggle_run.py")) as fh:

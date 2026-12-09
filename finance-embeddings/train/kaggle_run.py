@@ -16,6 +16,7 @@ it is never written to git and never printed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -86,16 +87,32 @@ def build_eval_dataset(*, out_dir: str, user: str) -> str:
     data_dir = os.path.join(out_dir, "eval")
     os.makedirs(data_dir, exist_ok=True)
     eval_root = os.path.join(REPO_ROOT, "finance-embeddings", "eval")
+    digest = hashlib.sha256()
     for name in ("run_eval.py", "eval_set.py"):
-        shutil.copy(os.path.join(eval_root, name), data_dir)
+        source = os.path.join(eval_root, name)
+        shutil.copy(source, data_dir)
+        with open(source, "rb") as fh:
+            digest.update(fh.read())
+    # A content hash, written into the dataset, is what makes a stale mount
+    # visible. A 5-hour run once blocked because Kaggle served an older fe-eval
+    # and the only symptom was a missing attribute.
+    version = digest.hexdigest()[:12]
+    with open(os.path.join(data_dir, "VERSION"), "w") as fh:
+        fh.write(version + "\n")
+    print(f"eval harness version {version}")
     with open(os.path.join(out_dir, "dataset-metadata.json"), "w") as fh:
         json.dump({"title": "fe-eval", "id": f"{user}/fe-eval",
                    "licenses": [{"name": "CC0-1.0"}]}, fh, indent=1)
-    result = sh(["kaggle", "datasets", "create", "-p", out_dir, "-u", "--dir-mode", "zip"],
+    # Delete before create. `create -u` will not replace files it thinks are
+    # unchanged, and a 5-hour run was lost to a mounted version that predated a
+    # fix while the upload reported success.
+    sh(["kaggle", "datasets", "delete", f"{user}/fe-eval", "--yes"], check=False)
+    result = sh(["kaggle", "datasets", "create", "-p", out_dir, "--dir-mode", "zip"],
                 check=False)
     if result.returncode:
         print(result.stderr[-800:], file=sys.stderr)
         raise SystemExit("eval dataset upload failed; the kernel needs it to gate")
+    print(f"published eval dataset {user}/fe-eval version {version}")
     return f"{user}/fe-eval"
 
 

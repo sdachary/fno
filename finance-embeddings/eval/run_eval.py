@@ -98,19 +98,26 @@ def encode_texts(model, texts: list[str]):
 
 
 def _l2_normalise(vectors):
-    import numpy as np
+    """Stdlib L2 normalisation: the compat shim must work without numpy.
 
-    array = np.asarray(vectors, dtype="float32")
-    norms = np.linalg.norm(array, axis=1, keepdims=True)
-    return array / np.clip(norms, 1e-9, None)
+    CI has no third-party packages, and the oldest sentence-transformers path
+    is the one that needs this. A numpy import here made that offline test fail.
+    """
+    out = []
+    for vector in vectors:
+        norm = sum(float(x) * float(x) for x in vector) ** 0.5
+        scale = 1.0 / max(norm, 1e-9)
+        out.append([float(x) * scale for x in vector])
+    return out
 
 
 def cosine(a, b):
-    import numpy as np
-
-    a, b = np.asarray(a, dtype="float32"), np.asarray(b, dtype="float32")
-    denom = (np.linalg.norm(a) * np.linalg.norm(b)) or 1.0
-    return float(a @ b / denom)
+    """Cosine similarity over plain sequences (numpy arrays iterate too)."""
+    dot = sum(float(x) * float(y) for x, y in zip(a, b))
+    na = sum(float(x) * float(x) for x in a) ** 0.5
+    nb = sum(float(x) * float(x) for x in b) ** 0.5
+    denom = na * nb or 1.0
+    return dot / denom
 
 
 class SentenceTransformerEncoder:

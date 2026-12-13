@@ -133,11 +133,10 @@ class EncodeCompatTest(unittest.TestCase):
     def test_the_modern_keyword_api_still_works(self):
         class Modern:
             def encode(self, texts, normalize_embeddings=True, show_progress_bar=False):
-                import numpy as np
-                return np.ones((len(texts), 4), dtype="float32")
+                return [[1.0] * 4 for _ in texts]
 
         out = run_eval.encode_texts(Modern(), ["a", "b"])
-        self.assertEqual(out.shape, (2, 4))
+        self.assertEqual((len(out), len(out[0])), (2, 4))
 
     def test_the_legacy_positional_api_still_works(self):
         """The real Kaggle failure: encode() takes at most 2 arguments (3 given).
@@ -147,14 +146,13 @@ class EncodeCompatTest(unittest.TestCase):
         """
         class Legacy:
             def encode(self, texts, batch_size=32, show_progress_bar=True):
-                import numpy as np
                 assert batch_size == 32 and show_progress_bar is False
-                return np.array([[3.0, 4.0]] * len(texts), dtype="float32")
+                return [[3.0, 4.0] for _ in texts]
 
         out = run_eval.encode_texts(Legacy(), ["a", "b"])
         # This build is asked to normalise; the shim must not double-normalise.
-        self.assertEqual(out.shape, (2, 2))
-        self.assertEqual(float((out[0] ** 2).sum()), 25.0)
+        self.assertEqual((len(out), len(out[0])), (2, 2))
+        self.assertEqual(sum(x * x for x in out[0]), 25.0)
 
     def test_the_two_argument_signature_is_supported(self):
         """observed on Kaggle: encode() takes at most 2 arguments (3 given).
@@ -163,13 +161,12 @@ class EncodeCompatTest(unittest.TestCase):
         """
         class Oldest:
             def encode(self, sentences, batch_size=32):
-                import numpy as np
                 assert batch_size == 32
-                return np.array([[0.0, 5.0]] * len(sentences), dtype="float32")
+                return [[0.0, 5.0] for _ in sentences]
 
         out = run_eval.encode_texts(Oldest(), ["a", "b"])
-        self.assertEqual(out.shape, (2, 2))
-        self.assertAlmostEqual(float((out[0] ** 2).sum()), 1.0, places=5)
+        self.assertEqual((len(out), len(out[0])), (2, 2))
+        self.assertAlmostEqual(sum(x * x for x in out[0]), 1.0, places=5)
 
     def test_a_model_that_rejects_both_signatures_raises_loudly(self):
         class Broken:
@@ -202,11 +199,11 @@ class GateEncoderTest(unittest.TestCase):
         """evaluate() must receive something with a real encode()."""
         class Model:
             def encode(self, texts, normalize_embeddings=True, show_progress_bar=False):
-                import numpy as np
-                return np.ones((len(texts), 3), dtype="float32")
+                return [[1.0] * 3 for _ in texts]
 
         # encode_texts works on the object, and would fail on its name
-        self.assertEqual(run_eval.encode_texts(Model(), ["a"]).shape, (1, 3))
+        out = run_eval.encode_texts(Model(), ["a"])
+        self.assertEqual((len(out), len(out[0])), (1, 3))
         with self.assertRaises(TypeError):
             run_eval.encode_texts("BAAI/bge-small-en-v1.5", ["a"])
 

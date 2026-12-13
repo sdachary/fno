@@ -22,11 +22,11 @@ class TestDocsMatchPolicy(unittest.TestCase):
         self.assertFalse((ROOT / "docs/FYERS-FACTS.md").exists())
         self.assertFalse((ROOT / "fno-daily.service").exists())
         self.assertFalse((ROOT / "fno-daily.timer").exists())
+        # src/fno/data/ is gitignored — a local leftover is not a shipped artifact.
         active = [
             "AGENTS.md", "README.md", "docs/STATUS.md", "docs/PHASE-0.md",
             "docs/SELF-LEARNING-GAPS.md", "config/conditions.toml",
             "scripts/daily_job.py", "src/fno/gonogo.py",
-            "src/fno/data/equity_fetcher.py",
         ]
         for name in active:
             text = (ROOT / name).read_text()

@@ -113,9 +113,10 @@ def put_index_cache(conn: Any, session_date: str, symbol: str,
     which looks like an empty/invalid cache on the next read. `EMPTY_CLOB()`
     plus chunked `write()` is the reliable path for a multi-hundred-KB payload.
     """
-    import oracledb
+    # _clob_type() keeps the driver lazy: this test path uses a fake connection
+    # and must work without oracledb installed, like every other function here.
     payload = json.dumps(bars)
-    lob = conn.createlob(oracledb.DB_TYPE_CLOB)
+    lob = conn.createlob(_clob_type())
     for offset in range(0, len(payload), 32000):
         lob.write(payload[offset:offset + 32000], offset + 1)
     with conn.cursor() as cur:

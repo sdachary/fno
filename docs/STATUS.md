@@ -2,7 +2,29 @@
 
 **Date:** 2026-11-29
 **Auditor:** opencode (T0 audit)
-**Updated:** 2026-11-29 (owner decisions applied)
+**Updated:** 2026-12-13 (KAN-370 decision-terminal evidence publication)
+
+---
+
+## Current status (2026-12-13, KAN-370)
+
+- `web/index.html` is the deployed decision terminal. It reads the published
+  Oracle snapshot from `web/signals.json` and refreshes observation-only cash
+  market data from `/api/live`; it contains no order path.
+- `scripts/daily_job.py` adds the Oracle-backed evidence block to the generated
+  snapshot: trading days, closed trades, net expectancy, discipline, ledger,
+  model comparison and go/no-go.
+- The scheduled daily job writes `public/signals.json`, copies that file only
+  to `web/signals.json`, and commits it to `main`. Cloudflare Pages then builds
+  `web/` through its native Git integration. There is no Cloudflare deploy
+  token and no generated commit loop.
+- Missing values remain unavailable; a real zero is still shown as zero. The
+  frontend covers both published daily slots, clears its loading state after
+  either feed fails, and retains the last successful live snapshot on a
+  transient refresh failure.
+- The historical T0 audit and implementation plan below are retained as
+  history. The owner decisions and current publication flow above supersede
+  stale references to a direct Actions deploy or a deleted workflow.
 
 ---
 
@@ -15,7 +37,7 @@
 | **NSE MCPs** | Retained as research-only adapters (`NSEMCPDataSource`, `NSEDirectDataSource`). Production deliberately uses the direct NSE archive fetch in `src/fno/nse.py` because the MCP endpoint is local-only and serves the same daily data. Owner decision 2026-12-07: **no intraday feed** — page refresh is presentation-level over daily bars. |
 | **market-lab ideas** | Adopted as ideas only (MIT, attribution in `third_party/NOTICE.md`): Swing Lab structure (`src/fno/swinglab.py`), Sector Map / relative strength (`src/fno/sector.py`) and dark-card visual style on the flux page. No donor runtime code, numpy/pandas or localhost server was brought in. |
 | **NSE cm-market MCP** | Wired as an **observation-only** live cash-market snapshot (`src/fno/livemcp.py`): Nifty quote, sector indices and breadth, 1-3 min delayed, no key, no order book/greeks. Does not feed the gate or any trade decision. Provider says data is for education/research, not real-time trading; see `docs/SECURITY.md`. |
-| **Live vs evidence cadence** | Fully stateless compute: the browser polls the Pages Function every 30 s for live data; GitHub Actions runs **once per session** at 10:15 UTC (15:45 IST) only to rebuild the paper book and daily-bar snapshot. The live view does not wait for CI. |
+| **Live vs evidence cadence** | Fully stateless compute: the browser polls the Pages Function every 30 s for live data; GitHub Actions runs **once per session** at 10:15 UTC (15:45 IST) to rebuild the paper book and daily-bar snapshot, then commits only `web/signals.json`. The live view does not wait for CI. |
 | **Phase 4 go/no-go** | `scripts/run_gonogo.py` + `gonogo.yml` (dispatch-only): builds labels from the fetched archive, fits a stdlib logistic baseline on an earlier split, evaluates on a later split with Brier/reliability, a base-rate control and a permutation p-value; stores the result in Oracle config. No model enters the decision path. |
 | **Oracle research cycle** | `src/fno/oracle_cycle.py` + `scripts/run_cycle_oracle.py` + `cycle.yml` (dispatch-only): the shared `fno.cycle` logic writes strategies, runs, weakness and feedback to append-only Oracle audit tables instead of local JSONL. It fails closed with `no_candidates` until owner thresholds are set. |
 | **Personal entry conditions** | Flux-derived (2026-12-06): sole gate `flux_direction=bullish`, using the existing `bullish_momentum` threshold; no new numeric thresholds |
@@ -24,7 +46,7 @@
 | **Ollama/Jev** | Laya (MLX) and hosted Jev retired; local Ollama `/v1/systemone` (nimble/tev1) is the planned model path. |
 | **Paper capital** | INR 1,00,000 default, **configurable at runtime** (may increase) |
 | **Total loss cap** | INR 30,000 default, **scales with capital** (30% of capital) |
-| **Deployment** | Cloudflare Pages `fno-signals` behind Cloudflare Access; native Git integration builds `web/` + `functions/` on push to `main`. GitHub Actions only maintains Oracle paper evidence; no deploy token in CI. |
+| **Deployment** | Cloudflare Pages `fno-signals` behind Cloudflare Access; native Git integration builds `web/` + `functions/` on push to `main`. The scheduled job commits only the generated `web/signals.json`; no deploy token exists in CI. |
 | **GitLab option** | May move repo to GitLab |
 
 ---
@@ -37,7 +59,7 @@
 - `config/conditions.toml` starter defaults — pivot to visual flux approach
 - `Containerfile` — not needed (Cloudflare Pages serves static)
 - `run-local.sh` — not needed (Cloudflare Pages serves static)
-- `.github/workflows/fno.yml` — runs tests and the stateless Oracle-backed daily job, then deploys to Cloudflare Pages
+- `.github/workflows/fno.yml` — runs tests and the stateless Oracle-backed daily job, then commits the generated snapshot for the native Pages build
 
 ### Added/Changed
 - **DataSource interface** (`src/datasources/base.py`) — common interface for NSE + Yahoo

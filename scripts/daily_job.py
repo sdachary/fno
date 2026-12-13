@@ -389,6 +389,29 @@ def no_trade_card(code: str, detail: str = "") -> dict[str, Any]:
     }
 
 
+def build_evidence(
+    page: dict[str, Any],
+    book: list[dict[str, Any]],
+    go_no_go: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The Oracle-backed evidence the deployed page cannot get any other way.
+
+    signals.json is the only route from Oracle state to the static page: a
+    Cloudflare Worker cannot load the Python thin driver. Without this block a
+    reader sees today's decision but not the history that qualifies it.
+    """
+    metrics = books.system_metrics(book)
+    return {
+        "trading_days": metrics["trading_days"],
+        "closed_trades": metrics["closed_trades"],
+        "net_expectancy": metrics["net_expectancy"],
+        "discipline": page["panel"],
+        "ledger": page["ledger"],
+        "model": page["model"],
+        "go_no_go": go_no_go,
+    }
+
+
 def run(day: date, out: pathlib.Path) -> int:
     conn = oracle.connect()
     policy = load_toml(ROOT / "config/policy.toml")
@@ -439,6 +462,11 @@ def run(day: date, out: pathlib.Path) -> int:
     signals = build_signals(
         day, outcome, conditions, sector.relative_strength(index_quotes_for(day)), bars,
         livemcp.fetch_live(),
+    )
+    # The page is deployed from web/, not public/. The evidence block is the
+    # DB half of the dashboard; the live half comes from /api/live every 30s.
+    signals["evidence"] = build_evidence(
+        page, book, oracle.load_config(conn, "go_no_go")
     )
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)

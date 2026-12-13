@@ -83,7 +83,24 @@ class TestDeployConfig(unittest.TestCase):
     def test_ci_runs_the_pages_function_tests(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()
-        self.assertIn("node --test tests/test_live_function.mjs tests/test_visuals.mjs", workflow)
+        self.assertIn(
+            "node --test tests/test_live_function.mjs tests/test_visuals.mjs tests/test_frontend.mjs",
+            workflow,
+        )
+
+    def test_daily_job_publishes_only_the_snapshot_to_the_pages_output(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/fno.yml").read_text()
+        self.assertIn("contents: write", workflow)
+        self.assertIn("cp public/signals.json web/signals.json", workflow)
+        self.assertIn("git add web/signals.json", workflow)
+        self.assertIn("git push origin HEAD:main", workflow)
+        self.assertNotIn("cp public/index.html web/index.html", workflow)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", workflow)
+        self.assertIn(
+            "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'",
+            workflow,
+        )
 
     def test_oracle_driver_is_pinned_in_every_workflow(self):
         root = pathlib.Path(__file__).resolve().parents[1]

@@ -16,10 +16,35 @@ class TestFrontend(unittest.TestCase):
 
     def test_interactive_and_motion_hooks(self):
         html = (ROOT / "web/index.html").read_text()
-        for marker in ("requestAnimationFrame", "onmousemove", "@keyframes pl",
-                       "prefers-reduced-motion", "/api/live", "<canvas"):
+        for marker in ("requestAnimationFrame", "pointermove", "@keyframes pl",
+                       "prefers-reduced-motion", "/api/live", "<canvas",
+                       "/signals.json", "color-scheme", "aria-busy",
+                       'role="status"', "prefers-color-scheme",
+                       "AbortSignal.timeout", "Promise.allSettled",
+                       "Not published yet"):
             self.assertIn(marker, html)
         self.assertIn("transition:width .7s", html)
+        self.assertNotIn(".innerHTML", html)
+        self.assertNotIn("setInterval(", html)
+
+    def test_null_numbers_cannot_be_rendered_as_zero(self):
+        html = (ROOT / "web/index.html").read_text()
+        self.assertIn("function finite(v)", html)
+        for formatter in ("num(v", "signed(v", "rupees(v"):
+            self.assertIn(formatter, html)
+        self.assertIn("v===null||v===undefined", html)
+        self.assertIn("v.trim()===''", html)
+
+    def test_committed_db_snapshot_carries_the_evidence_block(self):
+        import json
+        data = json.loads((ROOT / "web/signals.json").read_text())
+        evidence = data["evidence"]
+        for key in ("trading_days", "closed_trades", "net_expectancy",
+                    "discipline", "ledger", "model", "go_no_go"):
+            self.assertIn(key, evidence)
+        # The old snapshot has no closed trade: a number here would be invented.
+        self.assertIsNone(evidence["net_expectancy"])
+        self.assertEqual(evidence["ledger"]["trade_count"], 0)
 
 
 if __name__ == "__main__":

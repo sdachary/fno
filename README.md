@@ -84,6 +84,22 @@ them apart needs the holiday calendar, which is not built yet.
 `data/` is gitignored. Raw archives are kept unmodified so an upstream format
 change is always recoverable.
 
+## Published decision terminal
+
+Cloudflare Pages serves `web/` through its native Git integration. The page in
+`web/index.html` combines two independent sources:
+
+- `web/signals.json` carries the once-per-session Oracle-backed decision and
+  evidence. The scheduled GitHub Actions job regenerates it in `public/`, copies
+  only that JSON file to `web/signals.json`, and commits it to `main`.
+- `/api/live` is the same-origin Pages Function for observation-only NSE cash
+  market data. The browser refreshes it every 30 seconds without waiting for
+  the daily job.
+
+The workflow never replaces `web/index.html` with the legacy generated panel
+and never uses a Cloudflare deploy token. Missing values stay unavailable;
+there is still no order-placement path.
+
 ### Synthetic finance corpus (KAN-267)
 
 `src/fno/synth.py` invents the GST / tax / transaction text used to train the
@@ -101,6 +117,7 @@ PYTHONPATH=src python3 -c "from fno import synth; print(len(synth.to_jsonl(synth
 ```bash
 python3 --version
 PYTHONPATH=src python3 -m unittest discover -s tests -v
-python3 -m compileall -q src tests
+node --test tests/test_live_function.mjs tests/test_visuals.mjs tests/test_frontend.mjs
+python3 -m compileall -q src tests scripts
 git diff --check
 ```

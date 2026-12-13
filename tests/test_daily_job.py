@@ -76,6 +76,48 @@ class UndecidedIsNotANoTrade(unittest.TestCase):
             self.assertNotIn("INR nan", target.read_text())
 
 
+class EvidenceIsPublished(unittest.TestCase):
+    """The static page has no Oracle driver; signals.json must carry the evidence."""
+
+    def test_empty_book_has_no_expectancy_in_the_published_block(self):
+        page = {
+            "panel": divergence_panel([], max_added_rate_pct=5.0),
+            "ledger": ledger_card([]),
+            "model": model_comparison(None),
+        }
+        evidence = daily_job.build_evidence(page, [])
+        self.assertEqual(evidence["closed_trades"], 0)
+        self.assertIsNone(evidence["net_expectancy"])
+        self.assertEqual(evidence["ledger"]["trade_count"], 0)
+        self.assertEqual(evidence["model"]["state"], "pending")
+        self.assertIsNone(evidence["go_no_go"])
+
+    def test_closed_trade_expectancy_is_published(self):
+        row = {
+            "date": "2024-01-02", "provenance": "system", "suggestion": "TAKE",
+            "action": "TAKE", "net_pnl_inr": 10.0,
+        }
+        page = {
+            "panel": divergence_panel([row], max_added_rate_pct=5.0),
+            "ledger": ledger_card([]),
+            "model": model_comparison(None),
+        }
+        evidence = daily_job.build_evidence(page, [row])
+        self.assertEqual(evidence["trading_days"], 1)
+        self.assertEqual(evidence["closed_trades"], 1)
+        self.assertEqual(evidence["net_expectancy"], 10.0)
+
+    def test_go_no_go_result_is_passed_through(self):
+        page = {
+            "panel": divergence_panel([], max_added_rate_pct=5.0),
+            "ledger": ledger_card([]),
+            "model": model_comparison(None),
+        }
+        verdict = {"verdict": "no_go", "config_version": "gonogo-research-v1"}
+        evidence = daily_job.build_evidence(page, [], verdict)
+        self.assertEqual(evidence["go_no_go"], verdict)
+
+
 class BookRowsStayValid(unittest.TestCase):
     """Rows must pass the validator that judges divergence.
 
@@ -264,6 +306,7 @@ class StatelessOraclePath(unittest.TestCase):
             with patch.object(daily_job.oracle, "connect", return_value=conn), \
                  patch.object(daily_job.oracle, "load_index_cache", return_value=self.bars), \
                  patch.object(daily_job.oracle, "load_book", return_value=[]), \
+                 patch.object(daily_job.oracle, "load_config", return_value=None), \
                  patch.object(daily_job.oracle, "append_book_row") as append, \
                  patch.object(daily_job.oracle, "append_json"), \
                  patch.object(daily_job, "decide", return_value={
@@ -272,6 +315,8 @@ class StatelessOraclePath(unittest.TestCase):
             append.assert_called_once_with(conn, self.row)
             signals = json.loads((pathlib.Path(d) / "signals.json").read_text())
             self.assertEqual(signals["days"][0]["date"], "2024-01-02")
+            self.assertIn("evidence", signals)
+            self.assertIsNone(signals["evidence"]["net_expectancy"])
             self.assertTrue((pathlib.Path(d) / "index.html").exists())
             headers = (pathlib.Path(d) / "_headers").read_text()
             self.assertIn("X-Frame-Options: DENY", headers)

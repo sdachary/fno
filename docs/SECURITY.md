@@ -23,8 +23,12 @@ only**. Therefore:
 
 Cloudflare Pages is connected to `sdachary/fno` with build output `web/`.
 Every push to `main` builds and deploys the static frontend plus
-`functions/api/live.js`. No token is stored in GitHub Secrets and the browser
-never calls Cloudflare's API. Access protects both the page and `/api/live`.
+`functions/api/live.js`. The scheduled daily job publishes evidence by copying
+only its generated `public/signals.json` to `web/signals.json` and committing
+that file with the job-scoped `GITHUB_TOKEN`; it never replaces the frontend
+and never runs again on that generated push. No Cloudflare token is stored in
+GitHub Secrets and the browser never calls Cloudflare's API. Access protects
+both the page and `/api/live`.
 
 ## Access control (manual, in Cloudflare)
 
@@ -74,7 +78,11 @@ chat:
   `backfill-oracle.yml` are dispatch-only: nobody can trigger them by pushing.
 - The daily job is stateless: the runner keeps no book, manifest or cache.
   Nothing sensitive is written to the artifact; only `index.html`,
-  `signals.json` and `_headers` are deployed.
+  `signals.json` and `_headers` are archived.
+- Only the `daily` job receives `contents: write`. It stages only
+  `web/signals.json`; the test job keeps read-only repository permission.
+  A byte-identical snapshot creates no commit, and the job is disabled for
+  `push` events so the generated commit cannot loop.
 
 ## Page output
 

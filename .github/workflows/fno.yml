@@ -43,7 +43,7 @@ jobs:
           fi
 
       - name: Test the Pages Function and visuals
-        run: node --test tests/test_live_function.mjs tests/test_visuals.mjs
+        run: node --test tests/test_live_function.mjs tests/test_visuals.mjs tests/test_frontend.mjs
 
   daily:
     # Only on the schedule or a manual trigger: a push to main should not publish
@@ -51,6 +51,11 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      # The daily job may publish only the generated Oracle snapshot. Pages
+      # still builds through its native Git integration; no Cloudflare token
+      # exists in this workflow.
+      contents: write
     env:
       # See the note on the deploy step: secrets are unreadable from a step
       # `if:`, so the presence test happens once here.
@@ -61,6 +66,10 @@ jobs:
       ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The publish step rebases before pushing if main advanced while the
+          # Oracle job was running.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -104,6 +113,29 @@ jobs:
           path: public/
           retention-days: 30
 
-      # No deploy step: Cloudflare Pages is connected to this repository and
-      # builds web/ natively on push. This workflow only maintains Oracle
-      # evidence and archives the generated snapshot as an artifact.
+      - name: Publish the Oracle snapshot to the Pages output
+        # Cloudflare Pages serves web/, while the daily job writes public/.
+        # Copy only the generated JSON: public/index.html is the legacy panel
+        # and must never replace the decision-terminal frontend. The commit is
+        # the Pages deployment input, so no Cloudflare deploy token is needed.
+        if: steps.daily.outputs.published == 'true'
+        run: |
+          if cmp -s public/signals.json web/signals.json; then
+            echo "Oracle snapshot is unchanged; nothing to publish."
+            exit 0
+          fi
+          cp public/signals.json web/signals.json
+          git add web/signals.json
+          if git diff --cached --quiet; then
+            echo "Oracle snapshot is unchanged; nothing to publish."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: publish Oracle snapshot (KAN-370)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      # Cloudflare Pages is connected to this repository and builds web/ natively
+      # on the snapshot commit above. There is deliberately no Cloudflare token
+      # and no direct deploy step.

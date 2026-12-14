@@ -74,6 +74,26 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Inspect Oracle wallet shape
+        # Prints entry names and DSN form only. Never prints secrets or file
+        # contents; this diagnoses DPY-4026 when a TNS alias has no tnsnames.
+        env:
+          ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+          ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+        run: |
+          python - <<'PY'
+          import base64, io, os, zipfile
+          raw = os.environ.get("ORACLE_WALLET_BASE64")
+          if not raw:
+              print("wallet: absent")
+          else:
+              with zipfile.ZipFile(io.BytesIO(base64.b64decode(raw))) as archive:
+                  print("wallet entries:", archive.namelist())
+          dsn = os.environ.get("ORACLE_DSN", "")
+          form = "easy-connect" if ("//" in dsn or dsn.startswith("(")) else "tns-alias"
+          print("dsn form:", form, "length:", len(dsn))
+          PY
+
       # No cache restores: all persistent state (book, manifests, index cache)
       # lives in Oracle. The runner is disposable by design; a fresh checkout
       # with the secrets must produce the same decision as any previous run.

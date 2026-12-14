@@ -54,3 +54,16 @@ test('the decision terminal keeps two slots and accessible chart controls', () =
   assert.match(html, /addEventListener\('keydown'/);
   assert.doesNotMatch(html, /\.innerHTML/);
 });
+
+test('the equity paper lab keeps missing feeds unavailable', () => {
+  assert.match(html, /function renderEquity\(state,evidence\)/);
+  assert.match(html, /Feed unavailable/);
+  assert.match(html, /missing_fields/);
+  assert.match(html, /availableValues\.hidden=false/);
+  assert.match(html, /notional_target_met/);
+  assert.match(html, /function diagnostic/);
+  assert.match(html, /function renderAction/);
+  assert.match(html, /function applyTheme/);
+  assert.match(html, /class="price-map"/);
+  assert.doesNotMatch(html, /\.innerHTML/);
+});

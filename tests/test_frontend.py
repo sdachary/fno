@@ -16,12 +16,16 @@ class TestFrontend(unittest.TestCase):
 
     def test_interactive_and_motion_hooks(self):
         html = (ROOT / "web/index.html").read_text()
-        for marker in ("requestAnimationFrame", "pointermove", "@keyframes pl",
+        for marker in ("requestAnimationFrame", "pointermove", "@keyframes shimmer",
                        "prefers-reduced-motion", "/api/live", "<canvas",
                        "/signals.json", "color-scheme", "aria-busy",
                        'role="status"', "prefers-color-scheme",
                        "AbortSignal.timeout", "Promise.allSettled",
-                       "Not published yet"):
+                       "Not published yet", "Intraday paper lab",
+                       "Feed unavailable", 'role="group"',
+                       "Notional target", "Missing required inputs",
+                       "theme-toggle", "price-map", "action-headline",
+                       "Paper gate", "What the published state means"):
             self.assertIn(marker, html)
         self.assertIn("transition:width .7s", html)
         self.assertNotIn(".innerHTML", html)
@@ -45,6 +49,15 @@ class TestFrontend(unittest.TestCase):
         # The old snapshot has no closed trade: a number here would be invented.
         self.assertIsNone(evidence["net_expectancy"])
         self.assertEqual(evidence["ledger"]["trade_count"], 0)
+        check = data["days"][0]["updates"][1]
+        self.assertEqual(check["no_trade_reason"], "option_chain_unavailable")
+        self.assertIn("option_chain_unavailable", check["reasons"])
+        equity = data["equity_intraday"]
+        self.assertEqual(equity["state"], "unavailable")
+        self.assertEqual(equity["signals"], [])
+        self.assertIsNone(equity["metrics"]["closed_trades"])
+        self.assertIn("five_minute_stock_candles", equity["missing_fields"])
+        self.assertFalse(evidence["equity_intraday"]["live_trading_enabled"])
 
 
 if __name__ == "__main__":

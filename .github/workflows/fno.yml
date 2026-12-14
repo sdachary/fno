@@ -109,6 +109,8 @@ jobs:
         # the session's file not yet in the archive. That is a correct outcome,
         # not a broken workflow, so it must not turn the whole run red — and the
         # deploy below is skipped because there is no page to publish.
+        env:
+          FNO_ORACLE_DEBUG: "1"
         run: |
           python scripts/daily_job.py --fetch; rc=$?
           if [ "$rc" -gt 2 ]; then exit "$rc"; fi

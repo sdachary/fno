@@ -57,6 +57,14 @@ def connect() -> Any:
     else:
         wallet_dir = None
 
+    if os.environ.get("FNO_ORACLE_DEBUG") == "1":
+        debug_dir = wallet_dir if wallet is not None else Path(os.environ.get("TNS_ADMIN", "."))
+        print(
+            "ORACLE_WALLET_DEBUG dir=" + str(debug_dir)
+            + " files=" + ",".join(sorted(p.name for p in Path(debug_dir).iterdir())),
+            file=__import__("sys").stderr,
+        )
+
     import oracledb  # lazy: only a real Oracle run needs the driver
 
     kwargs: dict[str, Any] = {

@@ -18,7 +18,7 @@ function extractFunction(name) {
 }
 
 function loadFormatters() {
-  const names = ['finite', 'num', 'signed', 'signedPct', 'money', 'rupees'];
+  const names = ['finite', 'num', 'signed', 'signedPct', 'money', 'rupees', 'snapshotAgeHours'];
   const sources = names.map(extractFunction);
   return new Function(`${sources.join('\n')}\nreturn {${names.join(',')}};`)();
 }
@@ -39,6 +39,14 @@ test('missing numbers stay unavailable while real zero remains zero', () => {
   assert.equal(signed(null), '—');
   assert.equal(rupees(null), '—');
   assert.equal(rupees(0), '₹0');
+});
+
+test('a stale snapshot is detected without guessing a live decision', () => {
+  const { snapshotAgeHours } = loadFormatters();
+  const now = Date.parse('2026-12-14T12:00:00Z');
+  assert.equal(snapshotAgeHours('2026-12-07T06:30:00Z', now), 173.5);
+  assert.ok(snapshotAgeHours('2026-12-14T11:00:00Z', now) < 24);
+  assert.equal(snapshotAgeHours(null, now), null);
 });
 
 test('the decision terminal uses bounded, non-overlapping refreshes', () => {

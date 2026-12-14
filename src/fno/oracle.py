@@ -30,10 +30,32 @@ def connect() -> Any:
         # the directory path itself fails before any connection is attempted.
         _WALLET_DIR = tempfile.TemporaryDirectory(prefix="fno-oracle-")
         with zipfile.ZipFile(io.BytesIO(base64.b64decode(wallet))) as archive:
+            names = archive.namelist()
             archive.extractall(_WALLET_DIR.name)
-        # A TNS alias needs TNS_ADMIN, and the driver reads it at import time,
+        # Oracle ATP wallets often keep tnsnames.ora inside a nested folder.
+        # Point TNS_ADMIN at the directory that actually contains the file;
+        # pointing it at the ZIP root made thin mode report DPY-4026 even
+        # though the wallet was decoded correctly.
+        anchor = next(
+            (name for name in names if Path(name).name.lower() == "tnsnames.ora"),
+            None,
+        )
+        if anchor is None:
+            anchor = next(
+                (name for name in names if Path(name).name.lower() in
+                 ("cwallet.sso", "ewallet.pem")),
+                None,
+            )
+        wallet_dir = (
+            Path(_WALLET_DIR.name, anchor).parent
+            if anchor is not None
+            else Path(_WALLET_DIR.name)
+        )
+        # TNS aliases need TNS_ADMIN, and the driver reads it at import time,
         # so this must happen BEFORE importing oracledb.
-        os.environ["TNS_ADMIN"] = _WALLET_DIR.name
+        os.environ["TNS_ADMIN"] = str(wallet_dir)
+    else:
+        wallet_dir = None
 
     import oracledb  # lazy: only a real Oracle run needs the driver
 
@@ -43,7 +65,7 @@ def connect() -> Any:
         "dsn": os.environ["ORACLE_DSN"],
     }
     if wallet:
-        kwargs["wallet_location"] = _WALLET_DIR.name
+        kwargs["wallet_location"] = str(wallet_dir)
         password = os.environ.get("ORACLE_WALLET_PASSWORD")
         if password:
             kwargs["wallet_password"] = password

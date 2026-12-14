@@ -25,7 +25,8 @@ class TestFrontend(unittest.TestCase):
                        "Feed unavailable", 'role="group"',
                        "Notional target", "Missing required inputs",
                        "theme-toggle", "price-map", "action-headline",
-                       "Paper gate", "What the published state means"):
+                       "Paper gate", "What the published state means",
+                       "snapshotAgeHours", "snapshot stale"):
             self.assertIn(marker, html)
         self.assertIn("transition:width .7s", html)
         self.assertNotIn(".innerHTML", html)

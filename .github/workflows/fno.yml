@@ -90,7 +90,11 @@ jobs:
         # not a broken workflow, so it must not turn the whole run red — and the
         # deploy below is skipped because there is no page to publish.
         run: |
-          python scripts/daily_job.py --fetch; rc=$?
+          # `bash -e` would exit on the job's rc 1/2 before `rc=$?` runs, so
+          # capture the code in an `||` list instead. rc 2 is an honest
+          # "nothing to publish", not a workflow failure.
+          rc=0
+          python scripts/daily_job.py --fetch || rc=$?
           if [ "$rc" -gt 2 ]; then exit "$rc"; fi
           if [ "$rc" -eq 2 ]; then
             echo "::notice::Nothing to publish — no complete session in the archive."

@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, features, flux, gates, guardrails, ledger, livemcp, nse, oracle, sector, structure, suggest, trading  # noqa: E402
+from fno import books, contract, equity_intraday, features, flux, gates, guardrails, ledger, livemcp, nse, oracle, sector, structure, suggest, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -288,6 +288,7 @@ def build_signals(
     sector_map: dict[str, Any] | None = None,
     bars: list[dict[str, Any]] | None = None,
     live: dict[str, Any] | None = None,
+    equity: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The section-7 signals.json record for one decided session.
 
@@ -353,6 +354,7 @@ def build_signals(
         "sparkline": sparkline,
         "structure": structure.analyse(bars or []),
         "live": live,
+        "equity_intraday": equity,
         "suggestion": suggest.build_suggestion(live, _TRADING),
         "days": [{"date": day.isoformat(), "session_move_pct": None,
                   "updates": [plan, check]}],
@@ -393,6 +395,7 @@ def build_evidence(
     page: dict[str, Any],
     book: list[dict[str, Any]],
     go_no_go: dict[str, Any] | None = None,
+    equity_intraday: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The Oracle-backed evidence the deployed page cannot get any other way.
 
@@ -409,13 +412,20 @@ def build_evidence(
         "ledger": page["ledger"],
         "model": page["model"],
         "go_no_go": go_no_go,
+        "equity_intraday": equity_intraday,
     }
 
 
-def run(day: date, out: pathlib.Path) -> int:
+def run(
+    day: date,
+    out: pathlib.Path,
+    live_snapshot: dict[str, Any] | None = None,
+    equity_snapshot: dict[str, Any] | None = None,
+) -> int:
     conn = oracle.connect()
     policy = load_toml(ROOT / "config/policy.toml")
     conditions = load_toml(ROOT / "config/conditions.toml")
+    equity_config = equity_intraday.load_config(ROOT / "config/equity_intraday.toml")
 
     ok, reasons = guardrails.validate_policy(policy)
     if not ok:
@@ -452,6 +462,24 @@ def run(day: date, out: pathlib.Path) -> int:
         "ledger": ledger_card([]),
         "model": model_comparison(None),
     }
+    # The equity lab has its own append-only evidence stream. It never joins
+    # the option book: an options expectancy and a cash-equity expectancy are
+    # different measurements and must not be blended.
+    equity_state = equity_snapshot or livemcp.fetch_equity_lab()
+    equity_state = dict(equity_state)
+    equity_state["date"] = day.isoformat()
+    equity_state["generated_at"] = datetime.now(timezone.utc).isoformat()
+    equity_state.setdefault("mode", "paper")
+    equity_state["live_generation_enabled"] = False
+    prior_equity = oracle.load_json(
+        conn, "suggestions", where="state = :state",
+        params={"state": "equity_intraday"},
+    )
+    equity_evidence = equity_intraday.summarize_evidence(
+        prior_equity + [equity_state], equity_config
+    )
+    equity_state["evidence"] = equity_evidence
+
     # Cloudflare Pages reads _headers from the deployed directory. The page is
     # self-contained with inline JS/CSS, so those are the only unsafe-inline
     # allowances; framing, referrers and external connections are blocked.
@@ -459,14 +487,15 @@ def run(day: date, out: pathlib.Path) -> int:
     if headers.exists():
         (out / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
 
+    live = live_snapshot if live_snapshot is not None else livemcp.fetch_live()
     signals = build_signals(
         day, outcome, conditions, sector.relative_strength(index_quotes_for(day)), bars,
-        livemcp.fetch_live(),
+        live, equity_state,
     )
     # The page is deployed from web/, not public/. The evidence block is the
     # DB half of the dashboard; the live half comes from /api/live every 30s.
     signals["evidence"] = build_evidence(
-        page, book, oracle.load_config(conn, "go_no_go")
+        page, book, oracle.load_config(conn, "go_no_go"), equity_evidence
     )
     write_signals_json(signals, out / "signals.json")
     written = write_page(page, out / "index.html", signals, policy)
@@ -479,11 +508,16 @@ def run(day: date, out: pathlib.Path) -> int:
         conn, "suggestions", session_date=day.isoformat(),
         state=signals["suggestion"]["state"], payload=signals["suggestion"],
     )
+    oracle.append_json(
+        conn, "suggestions", session_date=day.isoformat(),
+        state="equity_intraday", payload=equity_state,
+    )
 
     metrics = books.system_metrics(book)
     print(f"wrote {written}")
     print(f"session    {day}")
     print(f"decision   {row_verdict(outcome)}")
+    print(f"equity     {equity_state['state']} (paper only)")
     print(f"book       {len(book)} rows over {metrics['trading_days']} days")
     print(
         "expectancy none yet - no closed trade has an expectancy"

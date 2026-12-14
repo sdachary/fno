@@ -982,7 +982,7 @@
           "slot_time": "12:00",
           "basis": "Archived NSE bars + live cm-market snapshot",
           "decision": "no_trade",
-          "label": "Flux bullish",
+          "label": "Feed unavailable",
           "champion": "rules",
           "model_confidence": {
             "baseline": null,
@@ -1032,11 +1032,11 @@
               "8"
             ]
           ],
-          "reasons": [],
+          "reasons": ["option_chain_unavailable"],
           "risk_flags": [],
           "gate": [],
           "contract": null,
-          "no_trade_reason": null,
+          "no_trade_reason": "option_chain_unavailable",
           "flux": {
             "trend": "up",
             "momentum_score": 0.6574,
@@ -1051,6 +1051,35 @@
       ]
     }
   ],
+  "equity_intraday": {
+    "state": "unavailable",
+    "mode": "paper",
+    "live_generation_enabled": false,
+    "reason": [
+      "official NSE MCP lacks required intraday equity inputs"
+    ],
+    "missing_fields": [
+      "index_constituents",
+      "twenty_session_average_turnover",
+      "five_minute_stock_candles",
+      "bid_ask_quotes",
+      "pre_open_volume",
+      "relative_volume",
+      "verified_catalysts",
+      "fo_ban_status",
+      "circuit_limits",
+      "results_calendar",
+      "macro_event_calendar",
+      "expiry_calendar"
+    ],
+    "available": {},
+    "signals": [],
+    "metrics": {
+      "closed_trades": null,
+      "net_pnl_inr": null,
+      "net_expectancy": null
+    }
+  },
   "evidence": {
     "trading_days": 0,
     "closed_trades": 0,
@@ -1099,6 +1128,18 @@
       "note": "A model earns its place by beating the rules-only baseline after charges. No model has been evaluated yet, so there is no comparison to show.",
       "baseline": null
     },
-    "go_no_go": null
+    "go_no_go": null,
+    "equity_intraday": {
+      "trading_days": 0,
+      "evidence_window_days": 0,
+      "metrics_complete": false,
+      "closed_trades": null,
+      "net_pnl_inr": null,
+      "net_expectancy": null,
+      "research_gate_passed": false,
+      "live_trading_enabled": false,
+      "verdict": "paper_only",
+      "reason": "minimum paper window or positive after-cost expectancy not met"
+    }
   }
 }

@@ -37,6 +37,58 @@ class TestLiveMCP(unittest.TestCase):
             self.assertEqual(livemcp.call_tool("cm_get_live_indices", {"group": "sectoral"}),
                              {"ok": 2})
 
+    def test_equity_adapter_publishes_real_index_fields_but_stays_unavailable(self):
+        calls = []
+
+        def client(name, args=None):
+            calls.append((name, args))
+            label = args["indexName"]
+            return {
+                "nseTimestamp": "14-Dec-2026 10:30:00",
+                "index": {
+                    "last": 100.0,
+                    "change": 1.0,
+                    "percChange": 1.01,
+                    "previousClose": 99.0,
+                },
+            }
+
+        snapshot = livemcp.fetch_equity_lab(client)
+        self.assertEqual(snapshot["state"], "unavailable")
+        self.assertEqual(snapshot["available"]["nifty_50"]["last"], 100.0)
+        self.assertIn("five_minute_stock_candles", snapshot["missing_fields"])
+        self.assertEqual(len(calls), 3)
+
+    def test_equity_adapter_keeps_diagnostics_when_one_index_feed_fails(self):
+        def client(name, args=None):
+            if args["indexName"] == "INDIA VIX":
+                raise RuntimeError("down")
+            return {
+                "nseTimestamp": "14-Dec-2026 10:30:00",
+                "index": {"last": 100.0, "percChange": 1.01},
+            }
+
+        snapshot = livemcp.fetch_equity_lab(client)
+        self.assertEqual(snapshot["state"], "unavailable")
+        self.assertEqual(snapshot["available"]["nifty_50"]["last"], 100.0)
+        self.assertNotIn("india_vix", snapshot["available"])
+
+    def test_equity_adapter_drops_malformed_or_null_diagnostics(self):
+        snapshot = livemcp.fetch_equity_lab(
+            lambda *a, **k: {"index": {"last": None, "change": float("nan")}}
+        )
+        self.assertEqual(snapshot["state"], "unavailable")
+        self.assertEqual(snapshot["available"], {})
+        self.assertEqual(snapshot["signals"], [])
+
+    def test_equity_adapter_fails_closed_without_synthesising_fields(self):
+        snapshot = livemcp.fetch_equity_lab(
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down"))
+        )
+        self.assertEqual(snapshot["state"], "unavailable")
+        self.assertEqual(snapshot["available"], {})
+        self.assertEqual(snapshot["signals"], [])
+
     def test_fetch_live_is_injectable_and_fails_closed(self):
         calls = []
 

@@ -27,6 +27,14 @@
     --down:var(--down-dark);--accent:var(--accent-dark);--warn:var(--warn-dark);
     --skel:var(--skel-dark);--skel-hi:var(--skel-hi-dark)}
 }
+:root[data-theme="light"]{--bg:var(--bg-light);--surface:var(--surface-light);--ink:var(--ink-light);
+  --muted:var(--muted-light);--line:var(--line-light);--up:var(--up-light);
+  --down:var(--down-light);--accent:var(--accent-light);--warn:var(--warn-light);
+  --skel:var(--skel-light);--skel-hi:var(--skel-hi-light);color-scheme:light}
+:root[data-theme="dark"]{--bg:var(--bg-dark);--surface:var(--surface-dark);--ink:var(--ink-dark);
+  --muted:var(--muted-dark);--line:var(--line-dark);--up:var(--up-dark);
+  --down:var(--down-dark);--accent:var(--accent-dark);--warn:var(--warn-dark);
+  --skel:var(--skel-dark);--skel-hi:var(--skel-hi-dark);color-scheme:dark}
 @supports (color: light-dark(white,black)){
   :root{--bg:light-dark(var(--bg-light),var(--bg-dark));--surface:light-dark(var(--surface-light),var(--surface-dark));
     --ink:light-dark(var(--ink-light),var(--ink-dark));--muted:light-dark(var(--muted-light),var(--muted-dark));
@@ -50,12 +58,14 @@ body{font:13px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;
 .brand b{font:800 20px/1 var(--mono);letter-spacing:-.04em}
 .brand span{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .top .sp{flex:1}
-.status{display:inline-flex;align-items:center;gap:7px;font:700 10px/1 var(--mono);
+.status{display:inline-flex;align-items:center;gap:7px;font:700 11px/1 var(--mono);
   letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--up);animation:pl 1.2s infinite}
-.dot.off{background:var(--down);animation:none}
-@keyframes pl{50%{opacity:.25}}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up)}
+.dot.off{background:var(--down)}
 .clock{font:11px/1 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.theme{font:600 11px/1 var(--mono);letter-spacing:.04em;padding:7px 9px;border:1px solid var(--line);
+  border-radius:6px;background:var(--surface);color:var(--muted);cursor:pointer;min-block-size:28px}
+.theme:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{padding-block:16px 28px}
 .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
@@ -67,6 +77,7 @@ h2{font:700 10px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;c
 .eyebrow{font:600 10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-block-end:10px}
 .verdict{font:800 clamp(30px,5vw,46px)/1 var(--mono);letter-spacing:-.05em;margin-block:6px 8px}
 .verdict.up{color:var(--up)}.verdict.down{color:var(--down)}.verdict.flat{color:var(--muted)}
+.verdict.small{font-size:clamp(19px,2.4vw,27px);letter-spacing:-.03em;margin-block-start:10px}
 .why{color:var(--muted);max-inline-size:62ch;margin:0 0 12px}
 .slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}
 .slot{min-inline-size:0;padding-block-start:10px;border-block-start:1px solid var(--line)}
@@ -89,6 +100,16 @@ h2{font:700 10px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;c
   padding-block-start:12px;border-block-start:1px solid var(--line)}
 .kv dt{font:600 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .kv dd{margin:4px 0 0;font:700 15px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.price-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block-start:12px}
+.leg{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.leg span{display:block;font:600 9px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+.leg b{display:block;margin-block-start:6px;font:700 17px/1.1 var(--mono);font-variant-numeric:tabular-nums}
+.leg small{display:block;margin-block-start:5px;font-size:10px;line-height:1.4;color:var(--muted)}
+.leg.stop b{color:var(--down)}.leg.target b{color:var(--up)}.leg.entry b{color:var(--accent)}
+.risk-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;
+  margin-block-start:8px;padding-block-start:10px;border-block-start:1px dashed var(--line)}
+.risk-strip div{min-inline-size:0}
+@media(max-width:520px){.price-map{grid-template-columns:1fr}}
 .bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin-block-start:8px}
 .bar i{display:block;height:100%;transition:width .7s cubic-bezier(.2,.8,.2,1)}
 .gauge{display:flex;align-items:center;gap:16px;margin-block-start:10px}
@@ -110,6 +131,62 @@ canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ev .n{font-size:10.5px;color:var(--muted);line-height:1.5}
 footer{padding-block:18px 30px;border-block-start:1px solid var(--line);color:var(--muted);font-size:11px}
 footer p{margin:4px 0;max-inline-size:90ch}
+@media (min-width:1100px) and (min-height:720px){
+  :root{--radius:8px}
+  body{font-size:12px}
+  .top{padding-block:8px 6px}
+  main{padding-block:8px 10px}
+  .grid{gap:8px;align-content:start}
+  .card{padding:8px 10px}
+  .dash-insight{grid-column:span 12;padding-block:6px}
+  .dash-insight .verdict.small{font-size:20px;margin-block-start:5px}
+  .dash-insight .why,.dash-insight .note{margin-block:3px 0;max-inline-size:none}
+  .dash-decision{grid-column:span 7}
+  .dash-live{grid-column:span 5}
+  .dash-tiles{grid-column:span 12}
+  .dash-spark{grid-column:span 5}
+  .dash-chart{grid-column:span 7}
+  .dash-sector{display:none}
+  .dash-equity{grid-column:span 7}
+  .dash-evidence{grid-column:span 5}
+  .verdict{font-size:30px}
+  .why,.note{margin-block:2px}
+  .dash-decision .chips{margin-block:3px}
+  .dash-decision .slots{margin-block:4px}
+  .dash-live .gauge{margin-block-start:4px}
+  .dash-live .kv{margin-block-start:4px;padding-block-start:4px}
+  .kv{margin-block-start:6px;padding-block-start:6px;gap:6px}
+  .kv dd{font-size:13px}
+  .price-map{margin-block-start:8px;gap:6px}
+  .leg{padding:8px 10px}
+  .leg b{font-size:15px}
+  .slots{margin-block:4px;gap:6px}
+  .slot strong{margin-block:3px 1px;font-size:12px}
+  .dash-decision .slot p{display:none}
+  .tiles{gap:8px}
+  .tile{padding:8px 10px}
+  .tile .v{font-size:15px;margin-block-start:4px}
+  #spark{block-size:46px}#chart{block-size:90px}
+  .gauge svg{inline-size:58px;block-size:58px}
+  .fig{font-size:21px}.fig.sm{font-size:16px}
+  .evidence{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .ev{padding-block-start:6px}
+  .evidence h3{font:700 9px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .ev .v{font-size:12px;margin-block:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ev .n{font-size:9.5px;line-height:1.3}
+  .ev .n,.dash-decision .note,.dash-equity .note,.dash-live .note{
+    display:-webkit-box;-webkit-line-clamp:1;line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .dash-equity .chips{max-block-size:42px;overflow:hidden}
+  .dash-equity .slot-head{align-items:center}
+  .dash-equity .eyebrow,.dash-decision .eyebrow{display:none}
+  .dash-decision .note{display:none}
+  .dash-equity .kv{margin-block-start:4px;padding-block-start:4px}
+  .chips{margin-block:6px 0;gap:4px}
+  .chip{padding:4px 6px}
+  footer{padding-block:6px 8px}
+  footer p{margin:1px 0;display:-webkit-box;-webkit-line-clamp:1;line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  footer p:last-child{display:none}
+}
 .skeleton[aria-busy="true"] :is(.fig,.why,.v,.chip,.note){color:transparent;background-color:var(--skel);border-radius:4px}
 @media (prefers-reduced-motion: no-preference){
   .skeleton[aria-busy="true"] :is(.fig,.why,.v,.chip,.note){
@@ -125,30 +202,40 @@ footer p{margin:4px 0;max-inline-size:90ch}
 <header class="top wrap">
   <div class="brand"><b>FNO</b><span>decision terminal</span></div>
   <span class="sp"></span>
+  <button class="theme" type="button" id="theme-toggle" aria-label="Colour theme: auto">Theme: auto</button>
   <span class="clock" id="live-clock">live —</span>
   <span class="status"><i class="dot" id="dot" aria-hidden="true"></i><span id="status">CONNECTING</span></span>
 </header>
 
 <main id="main" class="wrap skeleton" aria-busy="true" aria-hidden="true" inert>
   <div class="grid">
-    <section class="card s7" aria-labelledby="decision-h">
+    <section class="card s12 dash-insight" aria-labelledby="read-h">
+      <h2 id="read-h">What the published state means</h2>
+      <p class="verdict small" id="action-headline">Reading the published session…</p>
+      <p class="why" id="action-detail">The decision, contract and evidence below are taken from one Oracle-backed snapshot.</p>
+      <p class="note" id="action-next">Nothing here places an order; treat every number as paper research.</p>
+    </section>
+    <section class="card s7 dash-decision" aria-labelledby="decision-h">
       <p class="eyebrow">System decision · published session</p>
       <h1 class="verdict" id="decision-h">—</h1>
       <p class="why" id="decision-why">Reading the published session…</p>
       <div class="chips" id="gate" aria-label="Gate results"></div>
-      <dl class="kv" id="contract-kv" hidden>
+      <div class="price-map" id="contract-map" hidden>
+        <div class="leg entry"><span>Entry</span><b id="c-entry">—</b><small>Ask plus slippage</small></div>
+        <div class="leg stop"><span>Stop</span><b id="c-stop">—</b><small>Exit on the loss side</small></div>
+        <div class="leg target"><span>Target</span><b id="c-target">—</b><small>Planned profit exit</small></div>
+      </div>
+      <dl class="kv risk-strip" id="contract-kv" hidden>
         <div><dt>Contract</dt><dd id="c-name">—</dd></div>
-        <div><dt>Entry</dt><dd id="c-entry">—</dd></div>
-        <div><dt>Stop</dt><dd id="c-stop">—</dd></div>
-        <div><dt>Target</dt><dd id="c-target">—</dd></div>
         <div><dt>Lots</dt><dd id="c-lots">—</dd></div>
         <div><dt>Max loss</dt><dd id="c-loss">—</dd></div>
+        <div><dt>Time stop</dt><dd id="c-time">—</dd></div>
       </dl>
       <div class="slots" id="slots" aria-label="Daily update slots"></div>
-      <p class="note" id="decision-note">Journal only. No order path exists in this repository.</p>
+      <p class="note" id="decision-note">Journal only; this repository has no order placement code.</p>
     </section>
 
-    <section class="card s5" aria-labelledby="live-h">
+    <section class="card s5 dash-live" aria-labelledby="live-h">
       <h2 id="live-h">Live cash market</h2>
       <div class="fig" id="nifty">—</div>
       <div class="bar" aria-hidden="true"><i id="breadth-bar" style="width:50%;background:var(--up)"></i></div>
@@ -172,31 +259,68 @@ footer p{margin:4px 0;max-inline-size:90ch}
       <p class="note">Index points, not option premium. A paper read is not a contract and never places an order.</p>
     </section>
 
-    <section class="s12 tiles" id="tiles" aria-label="Key readings"></section>
+    <section class="s12 tiles dash-tiles" id="tiles" aria-label="Key readings"></section>
 
-    <section class="card s5" aria-labelledby="spark-h">
+    <section class="card s5 dash-spark" aria-labelledby="spark-h">
       <h2 id="spark-h">Nifty · last 30 sessions</h2>
       <canvas id="spark" role="img" aria-label="Nifty closing prices over the last 30 sessions" aria-describedby="spark-summary"></canvas>
       <p class="sr-only" id="spark-summary"></p>
       <p class="note" id="spark-note">—</p>
     </section>
-    <section class="card s7" aria-labelledby="chart-h">
+    <section class="card s7 dash-chart" aria-labelledby="chart-h">
       <h2 id="chart-h">Daily structure · candlesticks and live zones</h2>
       <canvas id="chart" role="img" tabindex="0" aria-label="Daily candlestick chart with supply and demand zones" aria-describedby="chart-summary"></canvas>
       <p class="sr-only" id="chart-summary"></p>
       <p class="note" id="chart-note">Hover a bar, or focus the chart and use arrow keys, for OHLC.</p>
     </section>
 
-    <section class="card s12" aria-labelledby="sector-h">
+    <section class="card s12 dash-sector" aria-labelledby="sector-h">
       <h2 id="sector-h">Relative strength vs Nifty 50</h2>
       <div class="chips" id="sector" aria-label="Sector indices relative to Nifty"></div>
       <p class="note">Leaders first. A sector's strength is context, not a signal.</p>
     </section>
 
-    <section class="card s12" aria-labelledby="evidence-h">
+    <article class="card s12 dash-equity" aria-labelledby="equity-h">
+      <div class="slot-head">
+        <div>
+          <p class="eyebrow">Non-options · cash equity</p>
+          <h2 id="equity-h">Intraday paper lab</h2>
+        </div>
+        <span class="chip" id="equity-state">Unavailable</span>
+      </div>
+      <p class="why" id="equity-why">Waiting for the published equity snapshot…</p>
+      <p class="note" id="equity-missing-label" hidden>Missing required inputs:</p>
+      <dl class="kv" id="equity-available" hidden>
+        <div><dt>Nifty 50</dt><dd id="eq-nifty">—</dd></div>
+        <div><dt>Nifty Next 50</dt><dd id="eq-next50">—</dd></div>
+        <div><dt>India VIX</dt><dd id="eq-vix">—</dd></div>
+      </dl>
+      <div class="chips" id="equity-signals" role="group" aria-label="Equity feed status and paper signals"></div>
+      <div class="price-map" id="equity-map" hidden>
+        <div class="leg entry"><span>Entry</span><b id="eq-entry">—</b><small>Ask plus slippage</small></div>
+        <div class="leg stop"><span>Stop</span><b id="eq-stop">—</b><small>Exit on the loss side</small></div>
+        <div class="leg target"><span>Target</span><b id="eq-target">—</b><small>Half out earlier</small></div>
+      </div>
+      <dl class="kv risk-strip" id="equity-kv" hidden>
+        <div><dt>Symbol · setup</dt><dd id="eq-name">—</dd></div>
+        <div><dt>Quantity</dt><dd id="eq-quantity">—</dd></div>
+        <div><dt>Notional</dt><dd id="eq-notional">—</dd></div>
+        <div><dt>Notional target</dt><dd id="eq-notional-target">—</dd></div>
+        <div><dt>Planned loss</dt><dd id="eq-loss">—</dd></div>
+        <div><dt>Net reward : risk</dt><dd id="eq-rr">—</dd></div>
+      </dl>
+      <dl class="kv">
+        <div><dt>Evidence days</dt><dd id="eq-days">—</dd></div>
+        <div><dt>Closed trades</dt><dd id="eq-closed">—</dd></div>
+        <div><dt>Net expectancy</dt><dd id="eq-expectancy">—</dd></div>
+      </dl>
+      <p class="note">Paper only. Missing feeds are unavailable, never zero. This path has no order, modify, cancel, or execution function.</p>
+    </article>
+
+    <section class="card s12 dash-evidence" aria-labelledby="evidence-h">
       <h2 id="evidence-h">Oracle evidence · published daily</h2>
       <div class="evidence">
-        <div class="ev"><h3>Go / no-go</h3><div class="v" id="ev-gonogo">—</div><p class="n" id="ev-gonogo-n">Not run yet.</p></div>
+        <div class="ev"><h3>Paper gate</h3><div class="v" id="ev-gonogo">—</div><p class="n" id="ev-gonogo-n">No gate result published yet.</p></div>
         <div class="ev"><h3>Expectancy</h3><div class="v" id="ev-exp">—</div><p class="n" id="ev-exp-n">No closed trade has an expectancy.</p></div>
         <div class="ev"><h3>Paper ledger</h3><div class="v" id="ev-ledger">—</div><p class="n" id="ev-ledger-n">Only this job opens; a fill is never settled against itself.</p></div>
         <div class="ev"><h3>Discipline</h3><div class="v" id="ev-disc">—</div><p class="n" id="ev-disc-n">Added trades are reported, never capped away.</p></div>
@@ -222,14 +346,30 @@ const ease=t=>1-Math.pow(1-t,3);
 let LIVE=null, SIGNALS=null, PREV=null, T0=0, LAST_MSG='', LAST_FAILURE={};
 let CHART_BARS=[], CHART_INDEX=-1;
 
+const THEME_MODES=['auto','light','dark'];
+let themeMode='auto';
+try{const stored=localStorage.getItem('fno-theme');if(THEME_MODES.includes(stored))themeMode=stored}catch{}
 function refreshColors(){
-  const style=getComputedStyle(document.documentElement),dark=matchMedia('(prefers-color-scheme: dark)').matches;
-  C.up=style.getPropertyValue(dark?'--up-dark':'--up-light').trim()||'#137a55';
-  C.down=style.getPropertyValue(dark?'--down-dark':'--down-light').trim()||'#bd354a';
-  C.ink=style.getPropertyValue(dark?'--ink-dark':'--ink-light').trim()||'#121822';
-  C.accent=style.getPropertyValue(dark?'--accent-dark':'--accent-light').trim()||'#2f56c8';
+  const style=getComputedStyle(document.documentElement);
+  C.up=style.getPropertyValue('--up').trim()||'#137a55';
+  C.down=style.getPropertyValue('--down').trim()||'#bd354a';
+  C.ink=style.getPropertyValue('--ink').trim()||'#121822';
+  C.accent=style.getPropertyValue('--accent').trim()||'#2f56c8';
 }
-refreshColors();
+function applyTheme(mode,persist=true){
+  themeMode=THEME_MODES.includes(mode)?mode:'auto';
+  const root=document.documentElement;
+  if(themeMode==='auto')root.removeAttribute('data-theme');else root.dataset.theme=themeMode;
+  const button=$('theme-toggle');
+  if(button){button.textContent='Theme: '+themeMode;button.setAttribute('aria-label','Colour theme: '+themeMode+'. Activate to change.')}
+  if(persist){try{localStorage.setItem('fno-theme',themeMode)}catch{}}
+  refreshColors();
+  if(SIGNALS)chart($('chart'),SIGNALS.structure||{});
+}
+$('theme-toggle').addEventListener('click',()=>applyTheme(
+  THEME_MODES[(THEME_MODES.indexOf(themeMode)+1)%THEME_MODES.length]
+));
+applyTheme(themeMode,false);
 
 function say(msg){
   if(!msg)return;
@@ -244,6 +384,7 @@ function finite(v){
 function num(v,d=2){const n=finite(v);return n===null?'—':n.toFixed(d);}
 function signed(v,d=2){const n=finite(v);return n===null?'—':(n>=0?'+':'')+n.toFixed(d);}
 function signedPct(v,d=2){const n=finite(v);return n===null?'—':(n>=0?'+':'')+n.toFixed(d)+'%';}
+function diagnostic(item){const parts=[];if(finite(item?.last)!==null)parts.push(num(item.last));if(finite(item?.perc_change)!==null)parts.push(signedPct(item.perc_change));if(typeof item?.timestamp==='string'&&item.timestamp.trim())parts.push(item.timestamp.trim());return parts.length?parts.join(' · '):'—'}
 function money(v,d=2){const n=finite(v);return n===null?'—':'₹'+n.toFixed(d);}
 function rupees(v){const n=finite(v);return n===null?'—':'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});}
 function utcStamp(value,dateToo=false){
@@ -306,11 +447,124 @@ function renderSlots(day){
   }));
 }
 
+function renderEquity(state,evidence){
+  const current=state&&typeof state==='object'?state:{};
+  const summary=evidence&&typeof evidence==='object'?evidence:{};
+  const stateNode=$('equity-state');
+  const why=$('equity-why');
+  const signalBox=$('equity-signals');
+  const keyValues=$('equity-kv');
+  const priceMap=$('equity-map');
+  const availableValues=$('equity-available');
+  const missingLabel=$('equity-missing-label');
+  const status=String(current.state||'unavailable');
+  const reasons=Array.isArray(current.reason)?current.reason:[current.reason];
+  const cleanReasons=reasons.filter(Boolean).map(value=>String(value));
+  signalBox.replaceChildren();
+  keyValues.hidden=true;
+  priceMap.hidden=true;
+  availableValues.hidden=true;
+  missingLabel.hidden=true;
+  if(status==='paper_signal'){
+    stateNode.textContent='Paper signal';
+    stateNode.className='chip ok';
+    why.textContent='A cash-equity setup cleared the declared paper rules. It is research evidence, not an instruction to trade.';
+  }else if(status==='no_trade'){
+    stateNode.textContent='No trade';
+    stateNode.className='chip';
+    why.textContent=cleanReasons.length?cleanReasons.join(' · '):'No equity setup passed the declared rules.';
+  }else{
+    stateNode.textContent='Feed unavailable';
+    stateNode.className='chip bad';
+    why.textContent=cleanReasons.length?cleanReasons.join(' · '):'Required intraday equity feeds are unavailable. No paper trade is claimed.';
+  }
+  const missing=Array.isArray(current.missing_fields)?current.missing_fields:[];
+  if(missing.length)missingLabel.hidden=false;
+  for(const field of missing)signalBox.appendChild(chip(String(field).replaceAll('_',' ')));
+  const available=current.available&&typeof current.available==='object'?current.available:{};
+  const nifty=available.nifty_50&&typeof available.nifty_50==='object'?available.nifty_50:{};
+  const next50=available.nifty_next_50&&typeof available.nifty_next_50==='object'?available.nifty_next_50:{};
+  const vix=available.india_vix&&typeof available.india_vix==='object'?available.india_vix:{};
+  put('eq-nifty',diagnostic(nifty));
+  put('eq-next50',diagnostic(next50));
+  put('eq-vix',diagnostic(vix));
+  if([nifty,next50,vix].some(item=>finite(item.last)!==null))availableValues.hidden=false;
+  const signals=Array.isArray(current.signals)?current.signals:[];
+  if(signals.length){
+    keyValues.hidden=false;
+    priceMap.hidden=false;
+    for(const signal of signals.slice(0,3))signalBox.appendChild(chip(String(signal.symbol||'—')+' · setup '+(signal.setup||'—')+' · '+String(signal.side||'')));
+    const top=signals[0];
+    put('eq-name',[top.symbol,top.setup,top.side].filter(Boolean).join(' · '));
+    put('eq-entry',money(top.entry));
+    put('eq-stop',money(top.stop));
+    put('eq-target',money(top.target));
+    put('eq-quantity',finite(top.quantity)===null?'—':String(finite(top.quantity)));
+    put('eq-notional',rupees(top.notional_inr));
+    put('eq-notional-target',top.notional_target_met===true?'Met':top.notional_target_met===false?'Not met':'—');
+    put('eq-loss',rupees(top.planned_loss_inr));
+    put('eq-rr',num(top.net_reward_risk));
+  }else{
+    for(const id of ['eq-name','eq-entry','eq-stop','eq-target','eq-quantity','eq-notional','eq-notional-target','eq-loss','eq-rr'])put(id,'—');
+  }
+  const days=finite(summary.trading_days),closed=finite(summary.closed_trades),expectancy=finite(summary.net_expectancy);
+  put('eq-days',days===null?'—':String(days));
+  put('eq-closed',closed===null?'—':String(closed));
+  put('eq-expectancy',expectancy===null?'—':rupees(expectancy));
+}
+
+function renderAction(s,update,evidence){
+  const headline=$('action-headline'),detail=$('action-detail'),next=$('action-next');
+  if(!s||!update){
+    headline.textContent='NO PUBLISHED DECISION';
+    headline.className='verdict small flat';
+    detail.textContent='The Oracle snapshot has no published update. Nothing here should be read as a trade.';
+    next.textContent='Wait for the next published session, or fix the missing snapshot. Nothing here places an order.';
+    return;
+  }
+  const decision=String(update.decision||'').toLowerCase();
+  const reason=String(update.no_trade_reason||update.reasons?.[0]||'');
+  const equity=s.equity_intraday&&typeof s.equity_intraday==='object'?s.equity_intraday:{};
+  const eqEvidence=evidence?.equity_intraday&&typeof evidence.equity_intraday==='object'?evidence.equity_intraday:{};
+  const equitySignals=Array.isArray(equity.signals)?equity.signals:[];
+  if(decision==='no_trade'){
+    const missingFeed=/unavailable|not_yet_published|no_index_data|insufficient_history/.test(reason);
+    headline.textContent=missingFeed?'NO ACTIONABLE OPTION SIGNAL':'NO TRADE';
+    headline.className='verdict small '+(missingFeed?'flat':'down');
+    detail.textContent=missingFeed
+      ?'The published input feed could not price a contract, so the system did not actually reject a candidate. This is undecided, not a disciplined no-trade.'
+      :('The declared rules declined this session'+(reason?' · '+label(reason):'')+'. No contract cleared the risk and liquidity gates.');
+    next.textContent=missingFeed
+      ?'A genuine option-chain source is required before an option signal can be priced. This repository will not synthesise one or add an order path.'
+      :'Review the gate chips and wait for the next published slot. A no-trade result is the correct output when nothing fits.';
+  }else{
+    headline.textContent=decisionText(update)+' · PAPER ONLY';
+    headline.className='verdict small '+(decision==='bullish'?'up':decision==='bearish'?'down':'flat');
+    detail.textContent=update.label||String(decision||'').replaceAll('_',' ');
+    next.textContent='Inspect the contract card below for entry, stop, target and max loss. Nothing here places an order.';
+  }
+  if(equity.state==='paper_signal'&&equitySignals.length){
+    const top=equitySignals[0];
+    detail.textContent+=' Cash-equity paper signal: '+String(top.symbol||'—')+' · setup '+String(top.setup||'—')+' · '+String(top.side||'—')+'.';
+    next.textContent+=' The equity signal is research evidence only.';
+  }else if(equity.state==='unavailable'){
+    const missing=Array.isArray(equity.missing_fields)?equity.missing_fields:[];
+    next.textContent+=' Cash-equity lab is unavailable'+(missing.length?' ('+label(missing[0])+')':'')+' — no equity paper trade is claimed.';
+  }
+  if(eqEvidence.research_gate_passed===true){
+    next.textContent+=' The equity research gate has passed after costs; this repository still has no live-order path.';
+  }else if(eqEvidence.verdict){
+    next.textContent+=' Equity paper gate: '+String(eqEvidence.verdict).replaceAll('_',' ')+'.';
+  }
+}
+
 function renderMissingSnapshot(){
+  renderAction(null,null,null);
   const h=$('decision-h');h.textContent='SNAPSHOT UNAVAILABLE';h.className='verdict flat';
   put('decision-why','The published Oracle snapshot could not be loaded. No session decision is being invented.');
   $('gate').replaceChildren(chip('status: snapshot unavailable','bad'));
   $('contract-kv').hidden=true;
+  $('contract-map').hidden=true;
   $('slots').replaceChildren(...SLOT_TIMES.map(slot=>{
     const article=document.createElement('article');article.className='slot';
     const head=document.createElement('div');head.className='slot-head';
@@ -324,6 +578,7 @@ function renderMissingSnapshot(){
   for(const id of ['ev-gonogo','ev-exp','ev-ledger','ev-disc','ev-model'])put(id,'Unavailable');
   for(const id of ['ev-gonogo-n','ev-exp-n','ev-ledger-n','ev-disc-n','ev-model-n'])
     put(id,'Unavailable because the published snapshot could not be loaded.');
+  renderEquity(null,null);
 }
 
 function renderSignals(s){
@@ -339,6 +594,7 @@ function renderSignals(s){
     put('decision-why','No update for this session has been published yet.');
     gate.replaceChildren(chip('status: no published update'));
     $('contract-kv').hidden=true;
+  $('contract-map').hidden=true;
   }else{
     const decision=String(update.decision||'').toLowerCase();
     h.textContent=decisionText(update);
@@ -352,10 +608,13 @@ function renderSignals(s){
       gate.appendChild(chip('db flux: '+String(flux.direction||'—').replaceAll('_',' ')+' '+signed(flux.momentum_score,3)));
     const contract=update.contract;
     $('contract-kv').hidden=!contract;
+    $('contract-map').hidden=!contract;
     if(contract){
       put('c-name',[contract.expiry,contract.strike,contract.type].filter(v=>v!==null&&v!==undefined&&v!=='').join(' '));
       put('c-entry',money(contract.entry));put('c-stop',money(contract.stop));put('c-target',money(contract.target));
-      put('c-lots',finite(contract.lots)===null?'—':String(finite(contract.lots)));put('c-loss',rupees(contract.max_loss_inr));
+      put('c-lots',finite(contract.lots)===null?'—':String(finite(contract.lots)));
+      put('c-loss',rupees(contract.max_loss_inr));
+      put('c-time',contract.time_stop||'—');
     }
   }
   put('decision-note','Published session '+(day.date||'unknown')+' · generated '+(s.generated_at||'—')+'. Journal only — no order path exists.');
@@ -370,8 +629,17 @@ function renderSignals(s){
     put('ev-model-n','Model evidence is unavailable.');
   }else{
     const goNoGo=evidence.go_no_go;
-    put('ev-gonogo',goNoGo?(goNoGo.verdict||goNoGo.state||'Recorded'):'Not run');
-    put('ev-gonogo-n',goNoGo?('Version '+(goNoGo.config_version||'—')+'. Research gate, never a decision model.'):'No go/no-go result in Oracle.');
+    const equityGate=evidence.equity_intraday;
+    if(goNoGo){
+      put('ev-gonogo',goNoGo.verdict||goNoGo.state||'Recorded');
+      put('ev-gonogo-n','Version '+(goNoGo.config_version||'—')+'. Research gate, never a decision model.');
+    }else if(equityGate&&typeof equityGate==='object'){
+      put('ev-gonogo',equityGate.research_gate_passed===true?'Paper gate passed':'Paper only');
+      put('ev-gonogo-n',(equityGate.reason||'Research gate not met')+'. Live trading stays disabled.');
+    }else{
+      put('ev-gonogo','Not run');
+      put('ev-gonogo-n','No gate result was published in the Oracle snapshot.');
+    }
     const expectancy=finite(evidence.net_expectancy),closed=finite(evidence.closed_trades);
     put('ev-exp',expectancy===null?'—':rupees(expectancy));
     put('ev-exp-n',expectancy===null?(closed===0?'No closed trade has an expectancy.':'Expectancy is unavailable.'):('Over '+(closed===null?'unknown':closed)+' closed trades, after charges.'));
@@ -386,6 +654,8 @@ function renderSignals(s){
     put('ev-model',model.verdict||model.state||'Unavailable');
     put('ev-model-n','Baseline and challengers are logged, never in the decision path.');
   }
+  renderEquity(s.equity_intraday,evidence?.equity_intraday);
+  renderAction(s,update,evidence);
   put('db-asof','Database snapshot: '+(s.generated_at||'unknown')+' · session '+(day.date||'unknown')+' · live values are refreshed separately every 30 s.');
 }
 

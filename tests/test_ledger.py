@@ -1,7 +1,14 @@
 import unittest
 from datetime import date
 
-from fno.ledger import round_trip_charges, settle, settle_on
+from fno.ledger import (
+    equity_round_trip_charges,
+    equity_settlement_charges,
+    round_trip_charges,
+    settle,
+    settle_equity,
+    settle_on,
+)
 
 # The lot sizes derived from the bhavcopy, as of 2026-09-29. Only the change
 # points matter here; the ledger just has to honour whatever the timeline says.
@@ -55,6 +62,83 @@ class TestCharges(unittest.TestCase):
             + charges["stamp"]
         )
         self.assertAlmostEqual(charges["gst"], 0.18 * taxed, places=6)
+
+
+class TestEquityCharges(unittest.TestCase):
+    RATES = {
+        "brokerage_per_order_inr": 0.0,
+        "stt_sell_pct": 0.1,
+        "exchange_pct": 0.00297,
+        "sebi_pct": 0.0001,
+        "stamp_buy_pct": 0.015,
+        "gst_pct": 18.0,
+    }
+
+    def test_equity_turnover_is_charged_on_both_sides(self):
+        charges = equity_round_trip_charges(100.0, 101.0, 100, self.RATES)
+        self.assertAlmostEqual(charges["stt"], 10.1)
+        self.assertAlmostEqual(charges["stamp"], 1.5)
+        self.assertGreater(charges["exchange"], 0.0)
+        self.assertGreater(charges["sebi"], 0.0)
+
+    def test_equity_loss_includes_the_round_trip(self):
+        row = settle_equity(
+            entry_fill=100.0,
+            exit_fill=99.8,
+            stop_fill=99.8,
+            quantity=100,
+            rates=self.RATES,
+        )
+        self.assertAlmostEqual(row["gross_pnl_inr"], -20.0)
+        self.assertLess(row["net_pnl_inr"], row["gross_pnl_inr"])
+        self.assertGreater(row["max_loss_inr"], 20.0)
+
+    def test_short_equity_profits_when_price_falls_and_stt_is_on_entry(self):
+        charges = equity_round_trip_charges(
+            100.0, 99.0, 100, self.RATES, side="short"
+        )
+        self.assertAlmostEqual(charges["stt"], 10.0)
+        self.assertAlmostEqual(charges["stamp"], 1.485)
+        row = settle_equity(
+            entry_fill=100.0,
+            exit_fill=99.0,
+            stop_fill=101.0,
+            quantity=100,
+            rates=self.RATES,
+            side="short",
+        )
+        self.assertAlmostEqual(row["gross_pnl_inr"], 100.0)
+        self.assertGreater(row["net_pnl_inr"], 0.0)
+        self.assertEqual(row["side"], "short")
+
+    def test_partial_equity_exit_charges_three_orders_and_actual_turnover(self):
+        rates = dict(self.RATES)
+        rates["brokerage_per_order_inr"] = 5.0
+        charges = equity_settlement_charges(
+            100.0,
+            100,
+            [(110.0, 50), (112.0, 50)],
+            rates,
+        )
+        self.assertAlmostEqual(charges["brokerage"], 15.0)
+        self.assertAlmostEqual(charges["stt"], 11.1)
+        self.assertAlmostEqual(charges["stamp"], 1.5)
+
+    def test_zero_equity_fill_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "greater than zero"):
+            equity_round_trip_charges(0.0, 101.0, 100, self.RATES)
+
+    def test_boolean_equity_rate_is_refused(self):
+        rates = dict(self.RATES)
+        rates["sebi_pct"] = True
+        with self.assertRaisesRegex(ValueError, "invalid equity charge rates"):
+            equity_round_trip_charges(100.0, 101.0, 100, rates)
+
+    def test_missing_equity_rate_is_refused(self):
+        rates = dict(self.RATES)
+        del rates["sebi_pct"]
+        with self.assertRaisesRegex(ValueError, "invalid equity charge rates"):
+            equity_round_trip_charges(100.0, 101.0, 100, rates)
 
 
 class TestSettle(unittest.TestCase):

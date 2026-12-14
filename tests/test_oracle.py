@@ -124,9 +124,10 @@ class TestOracleWrapper(unittest.TestCase):
                     ["cwallet.sso", "tnsnames.ora"],
                 )
             finally:
-                if oracle._WALLET_DIR is not None:
-                    oracle._WALLET_DIR.cleanup()
-                    oracle._WALLET_DIR = None
+                for directory in list(oracle._WALLET_DIRS):
+                    directory.cleanup()
+                oracle._WALLET_DIRS.clear()
+                oracle._WALLET_DIR = None
         self.assertNotIn("wallet_password", captured)
 
     def test_nested_wallet_anchor_becomes_tns_admin(self):
@@ -153,9 +154,34 @@ class TestOracleWrapper(unittest.TestCase):
                 self.assertEqual(os.environ["TNS_ADMIN"], captured["wallet_location"])
                 self.assertTrue(Path(captured["wallet_location"], "cwallet.sso").exists())
             finally:
-                if oracle._WALLET_DIR is not None:
-                    oracle._WALLET_DIR.cleanup()
-                    oracle._WALLET_DIR = None
+                for directory in list(oracle._WALLET_DIRS):
+                    directory.cleanup()
+                oracle._WALLET_DIRS.clear()
+                oracle._WALLET_DIR = None
+
+    def test_multiple_connections_keep_every_wallet_directory(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("cwallet.sso", b"wallet")
+            z.writestr("tnsnames.ora", b"FNO = (DESCRIPTION=)")
+        fake = types.SimpleNamespace(connect=lambda **kwargs: "connection")
+        env = {
+            "ORACLE_USER": "FNO", "ORACLE_PASSWORD": "secret",
+            "ORACLE_DSN": "FNO_high",
+            "ORACLE_WALLET_BASE64": base64.b64encode(buf.getvalue()).decode(),
+        }
+        with patch.dict(sys.modules, {"oracledb": fake}), patch.dict(os.environ, env, clear=False):
+            try:
+                first = Path(oracle.connect() and os.environ["TNS_ADMIN"])
+                second = Path(oracle.connect() and os.environ["TNS_ADMIN"])
+                self.assertEqual(len(oracle._WALLET_DIRS), 2)
+                self.assertTrue((first / "tnsnames.ora").exists())
+                self.assertTrue((second / "tnsnames.ora").exists())
+            finally:
+                for directory in list(oracle._WALLET_DIRS):
+                    directory.cleanup()
+                oracle._WALLET_DIRS.clear()
+                oracle._WALLET_DIR = None
 
     def test_index_cache_writes_large_payload_as_one_clob(self):
         conn = FakeConn()

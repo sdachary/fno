@@ -303,7 +303,7 @@ class StatelessOraclePath(unittest.TestCase):
     def test_run_writes_signals_and_appends_to_oracle(self):
         conn = object()
         with tempfile.TemporaryDirectory() as d:
-            with patch.object(daily_job.oracle, "connect", return_value=conn), \
+            with patch.object(daily_job.oracle, "connect", return_value=conn) as connect, \
                  patch.object(daily_job.oracle, "load_index_cache", return_value=self.bars), \
                  patch.object(daily_job.oracle, "load_book", return_value=[]), \
                  patch.object(daily_job.oracle, "load_config", return_value=None), \
@@ -316,6 +316,7 @@ class StatelessOraclePath(unittest.TestCase):
                     daily_job.run(
                         date(2024, 1, 2),
                         pathlib.Path(d),
+                        conn=conn,
                         live_snapshot={"state": "unavailable", "reason": "fixture"},
                         equity_snapshot={
                             "state": "unavailable",
@@ -327,6 +328,7 @@ class StatelessOraclePath(unittest.TestCase):
                     ),
                     0,
                 )
+            connect.assert_not_called()
             append.assert_called_once_with(conn, self.row)
             equity_calls = [
                 call for call in append_json.call_args_list

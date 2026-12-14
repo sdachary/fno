@@ -387,6 +387,9 @@ function signedPct(v,d=2){const n=finite(v);return n===null?'—':(n>=0?'+':'')+
 function diagnostic(item){const parts=[];if(finite(item?.last)!==null)parts.push(num(item.last));if(finite(item?.perc_change)!==null)parts.push(signedPct(item.perc_change));if(typeof item?.timestamp==='string'&&item.timestamp.trim())parts.push(item.timestamp.trim());return parts.length?parts.join(' · '):'—'}
 function money(v,d=2){const n=finite(v);return n===null?'—':'₹'+n.toFixed(d);}
 function rupees(v){const n=finite(v);return n===null?'—':'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});}
+function snapshotAgeHours(value,now=Date.now()){
+  const stamp=Date.parse(value||'');return Number.isFinite(stamp)?(now-stamp)/3600000:null;
+}
 function utcStamp(value,dateToo=false){
   if(!value)return '—';
   const d=new Date(value);
@@ -556,6 +559,8 @@ function renderAction(s,update,evidence){
   }else if(eqEvidence.verdict){
     next.textContent+=' Equity paper gate: '+String(eqEvidence.verdict).replaceAll('_',' ')+'.';
   }
+  const age=snapshotAgeHours(s.generated_at);
+  if(age===null||age>24)next.textContent+=' Snapshot is older than 24 hours; its decision may be stale until the next daily run publishes.';
 }
 
 function renderMissingSnapshot(){
@@ -606,6 +611,8 @@ function renderSignals(s){
     const flux=update.flux||{};
     if(finite(flux.momentum_score)!==null||flux.direction)
       gate.appendChild(chip('db flux: '+String(flux.direction||'—').replaceAll('_',' ')+' '+signed(flux.momentum_score,3)));
+    const age=snapshotAgeHours(s.generated_at);
+    if(age===null||age>24)gate.appendChild(chip('snapshot stale · '+utcStamp(s.generated_at,true),'bad'));
     const contract=update.contract;
     $('contract-kv').hidden=!contract;
     $('contract-map').hidden=!contract;

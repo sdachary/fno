@@ -1,0 +1,138 @@
+# Non-options intraday equity paper strategy (KAN-371).
+# Owner-supplied thresholds are marked OWNER. Values marked AUDIT resolve an
+# ambiguity in the owner brief and are isolated here so they are easy to change.
+# This configuration can never enable an order: there is no order path in fno.
+
+[meta]
+config_version = "equity-intraday-v1"
+
+[mode]
+status = "paper"
+live_generation_enabled = false
+allowed_sides = ["long"]
+short_inventory_supported = false
+
+[capital]
+paper_capital_inr = 50000.0
+# OWNER: INR 250 planned risk per trade (0.5% of the INR 50,000 account).
+risk_per_trade_inr = 250.0
+# OWNER: notional near INR 1 lakh. The hard INR 250 loss budget always wins;
+# a position is never enlarged to reach this notional.
+target_notional_inr = 100000.0
+# AUDIT: "near" is reported as a +/-20% band. The loss budget always wins;
+# a position is never enlarged merely to reach the target notional.
+notional_tolerance_pct = 20.0
+# AUDIT: one position's notional may be twice account capital; this is not a
+# margin promise and remains paper-only.
+max_position_notional_multiple = 2.0
+
+[universe]
+indices = ["NIFTY 50", "NIFTY NEXT 50"]
+# OWNER: average traded value of at least INR 200 crore.
+min_average_turnover_inr = 2000000000.0
+# AUDIT: 20 completed trading sessions, matching a standard liquidity window.
+average_turnover_lookback_sessions = 20
+# Each index must be complete before the scanner can claim universe coverage.
+expected_constituents_per_index = 50
+# OWNER: bid/ask spread below 0.05%.
+max_bid_ask_spread_pct = 0.05
+# OWNER: 5-minute ATR between 0.4% and 1.2%.
+min_atr_5m_pct = 0.4
+max_atr_5m_pct = 1.2
+# OWNER: opening gap between 0.5% and 3%, with a known catalyst.
+min_gap_pct = 0.5
+max_gap_pct = 3.0
+
+[selection]
+retain_count = 10
+max_trades_per_day = 3
+
+[indicators]
+# AUDIT: standard 14-period Wilder ATR on complete 5-minute candles.
+atr_period = 14
+ema_fast_period = 9
+ema_slow_period = 21
+# AUDIT: the opening range is the first 15 minutes (three 5-minute candles).
+opening_range_minutes = 15
+# OWNER: breakout volume is at least 1.5x the prior ten candles' average.
+breakout_volume_lookback = 10
+breakout_volume_multiple = 1.5
+# AUDIT: a signal older than ten minutes is stale, not a fresh opportunity.
+signal_max_age_minutes = 10
+
+[setup_a]
+enabled = true
+# OWNER: a five-minute close beyond the opening range, aligned VWAP/EMA9/EMA21.
+
+[setup_b]
+enabled = true
+# OWNER: VWAP/EMA21 pullback and rejection candle before 14:00 IST.
+latest_entry_time = "14:00"
+
+[session]
+timezone = "Asia/Kolkata"
+market_open = "09:15"
+# OWNER: no entries after 14:45 IST.
+latest_entry_time = "14:45"
+# OWNER: flat by 15:10 IST.
+flat_by = "15:10"
+
+[exit]
+# OWNER: structural/ATR stop, never more than 0.6% from entry.
+stop_cap_pct = 0.6
+# AUDIT: one ATR is the fallback structural stop when the structure is too wide.
+atr_stop_multiple = 1.0
+# OWNER: half at 1.5R; remainder to breakeven; target 2R or EMA9 trail.
+half_at_r = 1.5
+target_r = 2.0
+# AUDIT: cap the cost-adjusted target search so a tight stop cannot create an
+# unbounded target. The reward/risk gate uses the actual half-plus-remainder
+# exit; a signal is refused when net 2R is unavailable inside this cap.
+target_search_max_pct = 10.0
+trail_ema_period = 9
+
+[risk]
+# OWNER: minimum reward/risk after every charge.
+min_net_reward_risk = 2.0
+# OWNER: stop after two consecutive losing trades.
+stop_after_losses = 2
+# OWNER: daily -INR 500 / +INR 500. The positive amount is a ceiling, not a target.
+daily_loss_stop_inr = 500.0
+daily_profit_stop_inr = 500.0
+# OWNER: weekly loss stop of INR 1,500.
+weekly_loss_stop_inr = 1500.0
+# OWNER: no same-side re-entry for 15 minutes.
+same_side_reentry_minutes = 15
+
+[market_stay_out]
+# OWNER: VIX above 20 or jumping by more than 10%.
+vix_max = 20.0
+vix_jump_pct = 10.0
+# OWNER: Nifty opening range below 0.3%.
+nifty_opening_range_min_pct = 0.3
+# OWNER: excessive VWAP crossings. AUDIT: a fourth crossing is excessive.
+max_vwap_crossings = 3
+# OWNER: disagree with Nifty or gap over 4%.
+max_absolute_gap_pct = 4.0
+# AUDIT: sign-only disagreement with Nifty; no fitted tolerance.
+require_nifty_direction_agreement = true
+
+[paper]
+# OWNER: paper for at least three calendar months, then positive expectancy
+# after costs. Calendar days avoid silently converting "three months" into an
+# invented number of trading sessions.
+min_calendar_days = 90
+# AUDIT: reuse the repository's existing 30-closed-trade evidence floor.
+min_closed_trades = 30
+
+# Paper cost assumptions. These are explicit and editable, not broker facts.
+# A broker contract note always wins before any future live consideration.
+[charges]
+brokerage_per_order_inr = 0.0
+stt_sell_pct = 0.1
+exchange_pct = 0.00297
+sebi_pct = 0.0001
+stamp_buy_pct = 0.015
+gst_pct = 18.0
+# AUDIT: two basis points beyond the observed bid/ask quote.
+slippage_bps = 2.0

@@ -421,8 +421,11 @@ def run(
     out: pathlib.Path,
     live_snapshot: dict[str, Any] | None = None,
     equity_snapshot: dict[str, Any] | None = None,
+    conn: Any | None = None,
 ) -> int:
-    conn = oracle.connect()
+    # One connection for fetch and decision. Opening a second one replaced the
+    # extracted wallet directory while the first connection still needed it.
+    conn = conn if conn is not None else oracle.connect()
     policy = load_toml(ROOT / "config/policy.toml")
     conditions = load_toml(ROOT / "config/conditions.toml")
     equity_config = equity_intraday.load_config(ROOT / "config/equity_intraday.toml")
@@ -547,8 +550,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     day = args.day or datetime.now(timezone.utc).date()
+    conn = oracle.connect() if args.fetch else None
     if args.fetch:
-        conn = oracle.connect()
         for fetch, dest, feed in (
             (nse.fetch_fo_day, FO_DEST, "fo"),
             (nse.fetch_index_day, INDEX_DEST, "index"),
@@ -557,12 +560,17 @@ def main(argv: list[str] | None = None) -> int:
                 record = fetch(day, dest)
                 oracle.upsert_manifest(conn, feed, record)
                 if feed == "index":
-                    oracle.put_index_cache(conn, "archive", "NIFTY",
-                                           nse.read_index_bars(INDEX_DEST))
+                    fetched_bars = nse.read_index_bars(INDEX_DEST)
+                    # Never overwrite the good archive cache with an empty
+                    # read: a missing session file is not an empty history.
+                    if fetched_bars:
+                        oracle.put_index_cache(conn, "archive", "NIFTY", fetched_bars)
+                    else:
+                        print(f"{day} index cache unchanged: no bars fetched", file=sys.stderr)
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)
-    return run(day, args.out)
+    return run(day, args.out, conn=conn)
 
 
 if __name__ == "__main__":

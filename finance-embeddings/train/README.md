@@ -9,6 +9,7 @@ finance-embeddings/train/
   corpus.py              synth records -> (query, positive, hard negative) triples
   kaggle_run.py          push/poll/pull/delete, token substituted at push time
   kernels/fe-train-lora.py   the kernel that Kaggle runs
+  PROVENANCE.md          synthetic-only provenance note (KAN-299)
   artifacts/             pulled outputs (gitignored)
 ```
 
@@ -18,7 +19,9 @@ finance-embeddings/train/
 would type (`query`) plus the record text (`positive`). The `negative` is a
 **different record of the same topic**, so in-batch topic keywords cannot solve
 the task; the model has to read the rupees. 50k records → ~50k triples, split
-90/10 train/valid, byte-identical for a given seed.
+90/10 train/valid, byte-identical for a given seed. `corpus.manifest.json`
+records the seed, counts, per-topic distribution and SHA-256 of both splits;
+`PROVENANCE.md` explains why no real user data enters the pipeline.
 
 ```bash
 PYTHONPATH=src python3 finance-embeddings/train/corpus.py --out /tmp/fe-corpus

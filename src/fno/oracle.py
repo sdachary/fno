@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 _WALLET_DIR: tempfile.TemporaryDirectory[str] | None = None
+_WALLET_DIRS: list[tempfile.TemporaryDirectory[str]] = []
 
 
 def connect() -> Any:
@@ -29,6 +30,9 @@ def connect() -> Any:
         # must be extracted into a directory: writing the decoded bytes onto
         # the directory path itself fails before any connection is attempted.
         _WALLET_DIR = tempfile.TemporaryDirectory(prefix="fno-oracle-")
+        # Keep every extracted wallet alive for the process lifetime. Replacing
+        # a single global left an earlier connection's TNS directory deleted.
+        _WALLET_DIRS.append(_WALLET_DIR)
         with zipfile.ZipFile(io.BytesIO(base64.b64decode(wallet))) as archive:
             names = archive.namelist()
             archive.extractall(_WALLET_DIR.name)

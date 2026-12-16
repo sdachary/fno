@@ -163,6 +163,52 @@ class BookRowsStayValid(unittest.TestCase):
         self.assertTrue(ok, problems)
 
 
+class DailyFetchCache(unittest.TestCase):
+    """A missing session file must never erase the Oracle index cache."""
+
+    def test_main_does_not_overwrite_index_cache_with_empty_bars(self):
+        conn = object()
+
+        def missing_fo(day, dest):
+            return {"date": "2026-12-16", "status": "missing"}
+
+        def missing_index(day, dest):
+            return {"date": "2026-12-16", "status": "missing"}
+
+        with patch.object(daily_job.oracle, "connect", return_value=conn), \
+             patch.object(daily_job.oracle, "load_index_cache", return_value=[{"close": 1.0}]), \
+             patch.object(daily_job.oracle, "upsert_manifest"), \
+             patch.object(daily_job.oracle, "put_index_cache") as put, \
+             patch.object(daily_job.nse, "fetch_fo_day", missing_fo), \
+             patch.object(daily_job.nse, "fetch_index_day", missing_index), \
+             patch.object(daily_job.nse, "read_index_bars", return_value=[]), \
+             patch.object(daily_job, "run", return_value=0), \
+             patch.object(sys, "argv", ["daily_job.py", "--fetch", "--day", "2026-12-16"]):
+            self.assertEqual(daily_job.main(), 0)
+        put.assert_not_called()
+
+    def test_main_writes_when_the_fetch_has_bars(self):
+        conn = object()
+
+        def ok_fo(day, dest):
+            return {"date": "2026-12-16", "status": "ok"}
+
+        def ok_index(day, dest):
+            return {"date": "2026-12-16", "status": "ok"}
+
+        with patch.object(daily_job.oracle, "connect", return_value=conn), \
+             patch.object(daily_job.oracle, "load_index_cache", return_value=[{"close": 1.0}]), \
+             patch.object(daily_job.oracle, "upsert_manifest"), \
+             patch.object(daily_job.oracle, "put_index_cache") as put, \
+             patch.object(daily_job.nse, "fetch_fo_day", ok_fo), \
+             patch.object(daily_job.nse, "fetch_index_day", ok_index), \
+             patch.object(daily_job.nse, "read_index_bars", return_value=[{"date": "2026-12-16", "close": 1.0}]), \
+             patch.object(daily_job, "run", return_value=0), \
+             patch.object(sys, "argv", ["daily_job.py", "--fetch", "--day", "2026-12-16"]):
+            self.assertEqual(daily_job.main(), 0)
+        put.assert_called_once_with(conn, "archive", "NIFTY", [{"date": "2026-12-16", "close": 1.0}])
+
+
 class VerdictWording(unittest.TestCase):
     """The console line and the page must not disagree about what happened."""
 
@@ -303,7 +349,7 @@ class StatelessOraclePath(unittest.TestCase):
     def test_run_writes_signals_and_appends_to_oracle(self):
         conn = object()
         with tempfile.TemporaryDirectory() as d:
-            with patch.object(daily_job.oracle, "connect", return_value=conn), \
+            with patch.object(daily_job.oracle, "connect", return_value=conn) as connect, \
                  patch.object(daily_job.oracle, "load_index_cache", return_value=self.bars), \
                  patch.object(daily_job.oracle, "load_book", return_value=[]), \
                  patch.object(daily_job.oracle, "load_config", return_value=None), \
@@ -316,6 +362,7 @@ class StatelessOraclePath(unittest.TestCase):
                     daily_job.run(
                         date(2024, 1, 2),
                         pathlib.Path(d),
+                        conn=conn,
                         live_snapshot={"state": "unavailable", "reason": "fixture"},
                         equity_snapshot={
                             "state": "unavailable",
@@ -327,6 +374,7 @@ class StatelessOraclePath(unittest.TestCase):
                     ),
                     0,
                 )
+            connect.assert_not_called()
             append.assert_called_once_with(conn, self.row)
             equity_calls = [
                 call for call in append_json.call_args_list

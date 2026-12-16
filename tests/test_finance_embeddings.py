@@ -1,5 +1,6 @@
 """FE-1.2 offline tests: corpus shape, determinism, and no secret in the kernel."""
 
+import hashlib
 import json
 import os
 import re
@@ -41,13 +42,42 @@ class TestPairs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             stats = corpus.write_corpus(out_dir=a, count=60)
             corpus.write_corpus(out_dir=b, count=60)
-            for name in ("train.jsonl", "valid.jsonl", "corpus_stats.json"):
+            for name in ("train.jsonl", "valid.jsonl", "corpus_stats.json",
+                         "corpus.manifest.json"):
                 with open(os.path.join(a, name)) as fa, open(os.path.join(b, name)) as fb:
                     self.assertEqual(fa.read(), fb.read(), name)
             self.assertEqual(stats["records"], 60)
             self.assertEqual(stats["train"] + stats["valid"], stats["pairs"])
             self.assertGreater(stats["valid"], 0)
             self.assertEqual(sum(stats["by_topic"].values()), stats["pairs"])
+
+    def test_manifest_records_counts_seed_and_file_hashes(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as out:
+            stats = corpus.write_corpus(out_dir=out, count=60)
+            path = os.path.join(out, "corpus.manifest.json")
+            with open(path) as fh:
+                manifest = json.load(fh)
+            self.assertEqual(manifest["schema_version"], 1)
+            self.assertEqual(manifest["generator_version"], corpus.GENERATOR_VERSION)
+            self.assertEqual(manifest["source"], "fno.synth.generate")
+            self.assertTrue(manifest["synthetic_only"])
+            self.assertEqual(manifest["seed"], stats["seed"])
+            self.assertEqual(manifest["records"], 60)
+            self.assertEqual(manifest["pairs"], stats["pairs"])
+            self.assertEqual(manifest["by_topic"], stats["by_topic"])
+            for name, meta in manifest["files"].items():
+                with open(os.path.join(out, name), "rb") as fh:
+                    self.assertEqual(hashlib.sha256(fh.read()).hexdigest(),
+                                     meta["sha256"])
+                self.assertEqual(meta["rows"], stats["train"] if name == "train.jsonl" else stats["valid"])
+
+    def test_provenance_note_is_committed_and_names_the_boundary(self):
+        with open(os.path.join(TRAIN, "PROVENANCE.md")) as fh:
+            note = fh.read()
+        self.assertIn("no real user data", note.lower())
+        self.assertIn("fno.synth", note)
+        self.assertIn("corpus.manifest.json", note)
 
 
 class TestKernel(unittest.TestCase):

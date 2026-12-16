@@ -560,8 +560,13 @@ def main(argv: list[str] | None = None) -> int:
                 record = fetch(day, dest)
                 oracle.upsert_manifest(conn, feed, record)
                 if feed == "index":
-                    oracle.put_index_cache(conn, "archive", "NIFTY",
-                                           nse.read_index_bars(INDEX_DEST))
+                    fetched_bars = nse.read_index_bars(INDEX_DEST)
+                    # Never overwrite the good archive cache with an empty
+                    # read: a missing session file is not an empty history.
+                    if fetched_bars:
+                        oracle.put_index_cache(conn, "archive", "NIFTY", fetched_bars)
+                    else:
+                        print(f"{day} index cache unchanged: no bars fetched", file=sys.stderr)
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)

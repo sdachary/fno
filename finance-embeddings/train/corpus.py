@@ -15,6 +15,7 @@ Deterministic: same seed, same file, byte for byte.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -24,6 +25,17 @@ try:  # in the repo
     from fno import synth
 except ImportError:  # inside the Kaggle kernel, synth.py is copied alongside
     import synth  # type: ignore
+
+# Bump only when the record shape, query builder or split logic changes.
+GENERATOR_VERSION = "fe-corpus-v1"
+
+
+def _sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def query_for(record: dict) -> str:
@@ -111,6 +123,33 @@ def write_corpus(*, out_dir: str, count: int = 50_000, seed: int = 20260101,
     }
     with open(os.path.join(out_dir, "corpus_stats.json"), "w", encoding="utf-8") as fh:
         json.dump(stats, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+
+    # KAN-299: a deterministic manifest proves what was generated and from
+    # where. No timestamp: the same seed must reproduce it byte for byte.
+    manifest = {
+        "schema_version": 1,
+        "generator_version": GENERATOR_VERSION,
+        "source": "fno.synth.generate",
+        "synthetic_only": True,
+        "seed": seed,
+        "valid_fraction": valid_fraction,
+        "records": stats["records"],
+        "pairs": stats["pairs"],
+        "train": stats["train"],
+        "valid": stats["valid"],
+        "by_topic": stats["by_topic"],
+        "files": {
+            name: {
+                "rows": len(rows),
+                "sha256": _sha256(os.path.join(out_dir, name)),
+            }
+            for name, rows in (("train.jsonl", train), ("valid.jsonl", valid))
+        },
+        "provenance": "finance-embeddings/train/PROVENANCE.md",
+    }
+    with open(os.path.join(out_dir, "corpus.manifest.json"), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=2, sort_keys=True)
         fh.write("\n")
     return stats
 

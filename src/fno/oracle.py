@@ -12,6 +12,7 @@ import base64
 import io
 import json
 import os
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -63,10 +64,16 @@ def connect() -> Any:
 
     if os.environ.get("FNO_ORACLE_DEBUG") == "1":
         debug_dir = wallet_dir if wallet is not None else Path(os.environ.get("TNS_ADMIN", "."))
+        try:
+            names = sorted(p.name for p in Path(debug_dir).iterdir())
+        except OSError as exc:
+            # A missing or unreadable TNS_ADMIN must not take the whole
+            # connection down: this line is a diagnostic, not a gate.
+            names = [f"<unreadable: {exc.strerror}>"]
         print(
             "ORACLE_WALLET_DEBUG dir=" + str(debug_dir)
-            + " files=" + ",".join(sorted(p.name for p in Path(debug_dir).iterdir())),
-            file=__import__("sys").stderr,
+            + " files=" + ",".join(names),
+            file=sys.stderr,
         )
 
     import oracledb  # lazy: only a real Oracle run needs the driver

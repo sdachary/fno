@@ -18,6 +18,10 @@
   to `web/signals.json`, and commits it to `main`. Cloudflare Pages then builds
   `web/` through its native Git integration. There is no Cloudflare deploy
   token and no generated commit loop.
+- The `--fetch` step only writes the Oracle index cache when it actually read
+  bars. A missing session file leaves the existing archive cache intact, so a
+  delayed NSE archive can no longer make the published snapshot look stale by
+  erasing its own history (KAN-397).
 - Missing values remain unavailable; a real zero is still shown as zero. The
   frontend covers both published daily slots, clears its loading state after
   either feed fails, and retains the last successful live snapshot on a

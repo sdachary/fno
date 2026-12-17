@@ -30,6 +30,9 @@ def _source(path: pathlib.Path, name: str) -> pathlib.Path:
 
 def main() -> int:
     conn = oracle.connect()
+    # The live DB was seeded before the equity-lab tables were added; applying
+    # the committed DDL here is idempotent and keeps schema drift out of runs.
+    print(f"schema: {oracle.apply_schema(conn)} objects created")
     book = nse.load_manifest(_source(BOOK, "book.jsonl"))
     fo = nse.load_manifest(_source(FO_MANIFEST, "manifest.jsonl"), feed="fo")
     idx = nse.load_manifest(_source(INDEX_MANIFEST, "index_manifest.jsonl"), feed="index")

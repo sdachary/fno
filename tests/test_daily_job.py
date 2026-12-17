@@ -223,6 +223,12 @@ class DailyFetchCache(unittest.TestCase):
 class VerdictWording(unittest.TestCase):
     """The console line and the page must not disagree about what happened."""
 
+    def test_unexpected_error_is_not_a_policy_refusal(self):
+        with patch.object(daily_job.oracle, "connect", return_value=object()), \
+             patch.object(daily_job, "run", side_effect=RuntimeError("boom")), \
+             patch.object(sys, "argv", ["daily_job.py", "--day", "2026-12-16"]):
+            self.assertEqual(daily_job.main(), 3)
+
     def test_missing_feed_is_reported_as_undecided(self):
         verdict = row_verdict({"refused": "option_chain_unavailable", "book": []})
         self.assertTrue(verdict.startswith("UNDECIDED"), verdict)

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import types
 import unittest
 import zipfile
@@ -225,6 +226,72 @@ class TestOracleWrapper(unittest.TestCase):
         payload = "".join(conn.cursors[0].calls[-1][1]["j"].chunks)
         self.assertTrue(payload.startswith('[{"close": 0}'))
         self.assertTrue(payload.endswith("}]"))
+
+    def test_apply_schema_skips_existing_objects(self):
+        schema = Path(tempfile.mkdtemp()) / "schema.sql"
+        schema.write_text("-- header\nCREATE TABLE a (x NUMBER); -- trailing\nCREATE TABLE b (y NUMBER);\n")
+
+        class Cur:
+            def __init__(self):
+                self.statements = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, sql):
+                self.statements.append(sql)
+                if "TABLE b" in sql:
+                    error = Exception("name already used")
+                    error.args = (types.SimpleNamespace(code=955),)
+                    raise error
+
+        class Conn:
+            def __init__(self):
+                self.cur = Cur()
+                self.commits = 0
+
+            def cursor(self):
+                return self.cur
+
+            def commit(self):
+                self.commits += 1
+
+        conn = Conn()
+        with patch.object(oracle, "SCHEMA_FILE", schema):
+            applied = oracle.apply_schema(conn)
+        self.assertEqual(applied, 1)
+        self.assertEqual(len(conn.cur.statements), 2)
+        self.assertEqual(conn.commits, 1)
+
+    def test_apply_schema_reraises_other_errors(self):
+        schema = Path(tempfile.mkdtemp()) / "schema.sql"
+        schema.write_text("CREATE TABLE a (x NUMBER);\n")
+
+        class Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, sql):
+                error = Exception("ORA-00942")
+                error.args = (types.SimpleNamespace(code=942),)
+                raise error
+
+        class Conn:
+            def cursor(self):
+                return Cur()
+
+            def commit(self):
+                self.fail("commit must not run after a schema error")
+
+        with patch.object(oracle, "SCHEMA_FILE", schema):
+            with self.assertRaises(Exception):
+                oracle.apply_schema(Conn())
 
     def test_missing_config_returns_none(self):
         self.assertIsNone(oracle.load_config(FakeConn(), "missing"))

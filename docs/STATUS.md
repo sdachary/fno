@@ -38,6 +38,11 @@
   `OLLAMA_BASE_URL` is unset, logs every call, and publishes its opinion only in
   `signals.json.shadow_advisory` — `model_confidence` stays null because no
   shadow model is calibrated or in the decision path. Hosted Jev stays retired.
+- **Schema drift (2026-12-17):** once the cache was restored, the daily job
+  died with `ORA-00942` — the live DB predates the equity-lab `suggestions`
+  table in `scripts/oracle_schema.sql`. `oracle.apply_schema()` now applies the
+  committed DDL idempotently from the seed workflow. An uncaught job failure
+  exits 3, so a crash is no longer reported green as an honest NO_TRADE (rc 1).
 - **Eval gate / go-no-go:** the `run_eval.eval_set` mismatch was fixed on `main`
   in `2ec0950` and is pinned by `tests/test_finance_eval.py`. The fno go/no-go
   gate and the missing real feed both fail closed (`option_chain_unavailable`,

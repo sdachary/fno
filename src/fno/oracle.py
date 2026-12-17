@@ -20,6 +20,37 @@ from typing import Any
 
 _WALLET_DIR: tempfile.TemporaryDirectory[str] | None = None
 _WALLET_DIRS: list[tempfile.TemporaryDirectory[str]] = []
+SCHEMA_FILE = Path(__file__).resolve().parents[2] / "scripts" / "oracle_schema.sql"
+
+
+def apply_schema(conn: Any) -> int:
+    """Apply the committed DDL, skipping objects that already exist.
+
+    The live schema predates the equity-lab tables: a run that only seeds data
+    leaves `suggestions` absent and the daily job dies with ORA-00942. Oracle
+    has no CREATE TABLE IF NOT EXISTS, so ORA-00955 (name already used) is the
+    idempotent no-op. Returns the number of statements actually applied.
+    """
+    statements = [
+        block.strip() for block in SCHEMA_FILE.read_text(encoding="utf-8").split(";")
+        if block.strip() and any(
+            line.strip() and not line.strip().startswith("--")
+            for line in block.splitlines()
+        )
+    ]
+    applied = 0
+    with conn.cursor() as cur:
+        for statement in statements:
+            try:
+                cur.execute(statement)
+            except Exception as exc:  # driver-specific ORA-00955
+                if not hasattr(exc, "args") or not exc.args or \
+                   getattr(exc.args[0], "code", None) != 955:
+                    raise
+            else:
+                applied += 1
+    conn.commit()
+    return applied
 
 
 def connect() -> Any:

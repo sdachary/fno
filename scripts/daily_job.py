@@ -599,7 +599,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)
-    return run(day, args.out, conn=conn)
+    try:
+        return run(day, args.out, conn=conn)
+    except Exception as exc:  # a crash is not a policy refusal (rc 1)
+        # The workflow treats rc 1 as an honest NO_TRADE and rc 2 as no data;
+        # an unexpected failure must be loud, not another quiet green run.
+        print(f"UNEXPECTED ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":

@@ -182,7 +182,19 @@ def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str
         row = cur.fetchone()
     if row is None:
         return None
-    payload = row[0].read() if hasattr(row[0], "read") else row[0]
+    lob = row[0]
+    if hasattr(lob, "read"):
+        # Read CLOB in chunks to handle large payloads reliably
+        chunks = []
+        chunk_size = 65536
+        while True:
+            chunk = lob.read(chunk_size)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        payload = "".join(chunks)
+    else:
+        payload = lob
     return json.loads(payload)
 
 

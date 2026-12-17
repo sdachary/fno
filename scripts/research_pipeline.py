@@ -92,7 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(result, indent=2, default=str))
     oracle.append_json(conn, "model_evaluation", session_date=args.end.isoformat(),
                        state=str(result["state"]), payload=result)
-    return 0 if result["state"] == "ok" else 2
+    # An honest go/no-go NO with a stored measurement is a successful research
+    # run, not a crash. rc 2 is reserved for a result with no evidence at all.
+    if result["state"] == "ok" or (result["state"] == "blocked"
+                                   and result.get("frozen_test_score")):
+        return 0
+    return 2
 
 
 if __name__ == "__main__":

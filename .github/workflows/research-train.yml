@@ -16,6 +16,12 @@ on:
         description: "Last session date (blank = yesterday UTC)"
         required: false
         default: ""
+      mode:
+        description: "full = fetch+train, count = inspect stored chains, evaluate = train from stored chains only"
+        required: false
+        default: "full"
+        type: choice
+        options: [full, count, evaluate]
 
 permissions:
   contents: read
@@ -68,13 +74,24 @@ jobs:
           echo "start=$START" >> "$GITHUB_OUTPUT"
           echo "end=$END" >> "$GITHUB_OUTPUT"
 
-      - name: Build labels and store the sealed evaluation
+      - name: Count chains already persisted in Oracle
+        if: inputs.mode == 'count'
         run: |
-          PYTHONPATH=src python scripts/research_pipeline.py \
+          PYTHONPATH=src python scripts/research_pipeline.py --count-only \
             --start "${{ steps.window.outputs.start }}" \
             --end "${{ steps.window.outputs.end }}"
 
+      - name: Build labels and store the sealed evaluation
+        if: inputs.mode != 'count'
+        run: |
+          SKIP=""
+          if [ "${{ inputs.mode }}" = "evaluate" ]; then SKIP="--skip-fetch"; fi
+          PYTHONPATH=src python scripts/research_pipeline.py \
+            --start "${{ steps.window.outputs.start }}" \
+            --end "${{ steps.window.outputs.end }}" $SKIP
+
       - name: Verify stored counts and calibration
+        if: inputs.mode != 'count'
         run: |
           PYTHONPATH=src python scripts/verify_research.py \
             --end "${{ steps.window.outputs.end }}"

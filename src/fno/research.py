@@ -43,10 +43,18 @@ def trading_days(start: date, end: date):
 
 
 def fetch_range(conn: Any, start: date, end: date) -> dict[str, int]:
-    """Persist genuine daily chains for the window; 404s are not chains."""
+    """Persist genuine daily chains for the window; 404s are not chains.
+
+    Resumable: a run that hits the workflow timeout leaves committed rows in
+    Oracle, so a re-dispatch skips them instead of paying for them twice.
+    """
     source = NSEPublicArchiveSource()
-    stored = missing = 0
+    already = set(chain_dates(conn, start, end))
+    stored = missing = skipped = 0
     for day in trading_days(start, end):
+        if day.isoformat() in already:
+            skipped += 1
+            continue
         record = source.fetch_chain(day)
         if not record["rows"]:
             missing += 1
@@ -54,7 +62,7 @@ def fetch_range(conn: Any, start: date, end: date) -> dict[str, int]:
         oracle.put_option_chain(conn, record["date"], "NIFTY", record)
         oracle.upsert_manifest(conn, "chain", {k: v for k, v in record.items() if k != "rows"})
         stored += 1
-    return {"stored": stored, "missing": missing}
+    return {"stored": stored, "missing": missing, "skipped": skipped}
 
 
 def chain_dates(conn: Any, start: date, end: date) -> list[str]:

@@ -40,13 +40,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=ROOT / "config/eval.toml", type=pathlib.Path)
     parser.add_argument("--skip-fetch", action="store_true",
                         help="use chains already persisted in Oracle")
+    parser.add_argument("--count-only", action="store_true",
+                        help="print how many chains are already persisted and exit")
     args = parser.parse_args(argv)
 
     conn = oracle.connect()
     oracle.apply_schema(conn)
+    if args.count_only:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*), MIN(session_date), MAX(session_date) FROM option_chain "
+                "WHERE symbol = 'NIFTY' AND session_date BETWEEN :a AND :b",
+                a=args.start.isoformat(), b=args.end.isoformat(),
+            )
+            row = cur.fetchone()
+        print(json.dumps({"count": int(row[0]), "first": row[1], "last": row[2]}))
+        return 0
     trading_cfg = trading.load_trading(ROOT / "config/trading.toml")
     eval_cfg = research.load_eval_config(str(args.config))
-    fetch = {"stored": 0, "missing": 0} if args.skip_fetch else research.fetch_range(
+    fetch = {"stored": 0, "missing": 0, "skipped": 0} if args.skip_fetch else research.fetch_range(
         conn, args.start, args.end
     )
 

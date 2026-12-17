@@ -31,13 +31,13 @@ def apply_schema(conn: Any) -> int:
     has no CREATE TABLE IF NOT EXISTS, so ORA-00955 (name already used) is the
     idempotent no-op. Returns the number of statements actually applied.
     """
-    statements = [
-        block.strip() for block in SCHEMA_FILE.read_text(encoding="utf-8").split(";")
-        if block.strip() and any(
-            line.strip() and not line.strip().startswith("--")
-            for line in block.splitlines()
-        )
-    ]
+    # Drop comment lines BEFORE splitting: a comment in the DDL contains a
+    # semicolon, and a naive split sends a half-sentence to Oracle (ORA-00900).
+    source = "\n".join(
+        line for line in SCHEMA_FILE.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("--")
+    )
+    statements = [block.strip() for block in source.split(";") if block.strip()]
     applied = 0
     with conn.cursor() as cur:
         for statement in statements:

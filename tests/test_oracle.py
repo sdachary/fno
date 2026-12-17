@@ -229,7 +229,8 @@ class TestOracleWrapper(unittest.TestCase):
 
     def test_apply_schema_skips_existing_objects(self):
         schema = Path(tempfile.mkdtemp()) / "schema.sql"
-        schema.write_text("-- header\nCREATE TABLE a (x NUMBER); -- trailing\nCREATE TABLE b (y NUMBER);\n")
+        # A semicolon inside a comment used to split a statement in half.
+        schema.write_text("-- header; with a semicolon\nCREATE TABLE a (x NUMBER);\nCREATE TABLE b (y NUMBER);\n")
 
         class Cur:
             def __init__(self):

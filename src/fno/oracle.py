@@ -295,7 +295,8 @@ def put_config(conn: Any, key: str, value: Any) -> None:
     conn.commit()
 
 
-AUDIT_TABLES = ("strategies", "research_runs", "weakness", "feedback", "suggestions")
+AUDIT_TABLES = ("strategies", "research_runs", "weakness", "feedback", "suggestions",
+                "model_evaluation")
 
 
 def append_json(conn: Any, table: str, **columns: Any) -> None:

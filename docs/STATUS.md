@@ -6,6 +6,30 @@
 
 ---
 
+## Current status (2026-12-17, KAN-407) — continuous labels + sealed calibration
+
+**Owner decisions (Question tool, 2026-12-17):** (1) tev/Ollama stays **advisory-only** —
+collect and calibrate its predictions offline, never let it change a decision (KAN-403
+stands); (2) training window is the **continuous genuine chain from 2024-07-05 → now**;
+(3) both pieces ship in one task. The "gap" was a URL artifact: the new public path
+serves 2024-07-05, 07-08, 08-01, 09-02, 10-01, 10-31, 11-01, 11-04, 2025-01-02 and
+2026-12-16 (all HTTP 200). There are no missing records to blame in that window.
+
+- `config/eval.toml` — owner-set numbers only (`split.train_fraction = 0.67` carried over
+  from `run_gonogo.py`, `go_no_go.brier_threshold = 0.25`, `min_labels = 50`,
+  `tev.advisory_only = true`). A missing key fails closed as `unconfigured: <section>.<key>`.
+- `src/fno/research.py` — rebuilds backtest sessions from chains persisted in Oracle and
+  index bars from the Oracle cache; chronological 67/16.5/16.5 train/validation/**frozen
+  test** split; fits `baseline.LogisticBaseline` on train only; Brier + reliability on
+  validation and once on the sealed test. `tev_probabilities()` returns `None` when
+  `OLLAMA_BASE_URL` is unset, so an unavailable endpoint is never a fabricated number.
+- `scripts/research_pipeline.py` + `.github/workflows/research-train.yml` — dispatch-only,
+  fully cloud: fetch the window into Oracle, build real labels, append a `model_evaluation`
+  row. `scripts/verify_research.py` prints actual stored counts and Brier/reliability.
+- `scripts/oracle_schema.sql` + `src/fno/oracle.py` — append-only `model_evaluation` table.
+- Offline: 679 Python + 11 Node tests OK; new tests pin the sealed split, fail-closed
+  config, tev skip/collect paths and the append-only audit table.
+
 ## Current status (2026-12-17, KAN-406) — genuine daily chain
 
 **Owner decision (Question tool, 2026-12-17):** source = *another public daily-F&O archive*;

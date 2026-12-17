@@ -51,8 +51,16 @@ class TestFrontend(unittest.TestCase):
         self.assertIsNone(evidence["net_expectancy"])
         self.assertEqual(evidence["ledger"]["trade_count"], 0)
         check = data["days"][0]["updates"][1]
-        self.assertEqual(check["no_trade_reason"], "option_chain_unavailable")
-        self.assertIn("option_chain_unavailable", check["reasons"])
+        # The committed snapshot now has a genuine chain: it decided, so it
+        # must not claim the feed was unavailable. An honest gate refusal is
+        # fine; only the "inputs never arrived" codes are disallowed here.
+        undecided = {"no_index_data", "insufficient_history",
+                     "option_chain_unavailable", "option_chain_not_yet_published"}
+        self.assertNotIn(check.get("no_trade_reason"), undecided)
+        if check.get("no_trade_reason") is None:
+            self.assertIsNotNone(check.get("contract"))
+        else:
+            self.assertNotIn("option_chain_unavailable", check.get("reasons", []))
         equity = data["equity_intraday"]
         self.assertEqual(equity["state"], "unavailable")
         self.assertEqual(equity["signals"], [])

@@ -1,0 +1,21 @@
+# Research evaluation policy. Every numeric value here is owner-set; a missing
+# key fails closed as `unconfigured: <section>.<key>` (no code-side fallback).
+
+[split]
+# Kept from scripts/run_gonogo.py. The remainder is split evenly into a
+# validation window and a frozen test window that is never read during fitting
+# or selection. Splitting is by date order, never shuffled.
+train_fraction = 0.67
+
+[go_no_go]
+# Existing research values: beat a random/base-rate entry (0.25) and the
+# brief's minimum of 50 labelled sessions before any claim is made.
+brier_threshold = 0.25
+min_labels = 50
+
+[tev]
+# KAN-403: tev/Ollama is advisory only. Its predictions are collected and
+# calibrated offline; they never choose or size a contract. Without
+# OLLAMA_BASE_URL the adapter skips cleanly and the calibration records an
+# honest unavailable state instead of inventing a probability.
+advisory_only = true

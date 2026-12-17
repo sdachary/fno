@@ -1,0 +1,80 @@
+name: fno-research-train
+
+# Dispatch-only. Builds real labels from the continuous public F&O archive,
+# fits the offline baseline on an earlier window, selects on a later window and
+# scores a sealed frozen test once. Advisory tev is calibrated beside it and
+# never changes a decision. Everything is read from and written to Oracle; the
+# runner keeps no archive, no fixture prices and no credentials on disk.
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "First session date (YYYY-MM-DD)"
+        required: false
+        default: "2024-07-05"
+      end:
+        description: "Last session date (blank = yesterday UTC)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fno-research-train
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      HAS_ORACLE: ${{ secrets.ORACLE_USER != '' && secrets.ORACLE_PASSWORD != '' && secrets.ORACLE_DSN != '' && secrets.ORACLE_WALLET_BASE64 != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+      # Advisory only. An unset endpoint is reported as "unavailable", never
+      # turned into an invented probability.
+      OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+      FNO_START: ${{ inputs.start }}
+      FNO_END: ${{ inputs.end }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refuse to run without Oracle secrets
+        if: env.HAS_ORACLE != 'true'
+        run: |
+          echo "::error::ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN and ORACLE_WALLET_BASE64 secrets are required"
+          exit 1
+
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Resolve and validate the window
+        id: window
+        run: |
+          if [ -n "$FNO_END" ]; then
+            END="$FNO_END"
+          else
+            END=$(date -u -d 'yesterday' +%F)
+          fi
+          START="${FNO_START:-2024-07-05}"
+          python -c "import sys,datetime; [datetime.date.fromisoformat(x) for x in sys.argv[1:]]" "$START" "$END"
+          echo "start=$START" >> "$GITHUB_OUTPUT"
+          echo "end=$END" >> "$GITHUB_OUTPUT"
+
+      - name: Build labels and store the sealed evaluation
+        run: |
+          PYTHONPATH=src python scripts/research_pipeline.py \
+            --start "${{ steps.window.outputs.start }}" \
+            --end "${{ steps.window.outputs.end }}"
+
+      - name: Verify stored counts and calibration
+        run: |
+          PYTHONPATH=src python scripts/verify_research.py \
+            --end "${{ steps.window.outputs.end }}"

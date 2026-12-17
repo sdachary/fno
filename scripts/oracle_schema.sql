@@ -52,6 +52,16 @@ CREATE TABLE config (
     value      CLOB NOT NULL
 );
 
+-- Append-only research evaluations (baseline and advisory tev calibration).
+-- One row per run: Brier scores, reliability curves and the sealed test result
+-- are evidence, never decisions, so a correction is a new row.
+CREATE TABLE model_evaluation (
+    session_date VARCHAR2(10) NOT NULL,
+    state        VARCHAR2(30) NOT NULL,
+    payload      CLOB NOT NULL,
+    created_at   TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
+);
+
 -- Research-loop audit. Payloads are small JSON records; VARCHAR2(4000) keeps
 -- these append-only rows simple (market bars stay in index_cache).
 CREATE TABLE strategies (

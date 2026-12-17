@@ -62,7 +62,12 @@
   cache with `--rebuild`, settle with `--apply`, then verify the closed book in
   Oracle. No local archive, local DB or committed fixture prices are involved.
   The backfill re-run restored 900 index sessions (enough for the 60-session
-  warm-up gate), and run `49993022658` is the first cloud settlement.
+  warm-up gate), and run `49993022658` is the first cloud settlement. It
+  completed green: 1,468 index bars / 866 sessions built on the runner, but
+  **0 open entries** — the book has 4 rows and none is an unsettled TAKE, the
+  honest result while the option feed is absent. A follow-up daily run
+  (`50008375828`) publishes `UNDECIDED (option_chain_unavailable)` with no
+  crash. A fresh checkout has no `public/`, so `run()` now creates it.
 - **Eval gate / go-no-go:** the `run_eval.eval_set` mismatch was fixed on `main`
   in `2ec0950` and is pinned by `tests/test_finance_eval.py`. The fno go/no-go
   gate and the missing real feed both fail closed (`option_chain_unavailable`,

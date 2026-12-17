@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from fno import books, contract, equity_intraday, features, flux, gates, guardrails, ledger, livemcp, nse, oracle, sector, structure, suggest, trading  # noqa: E402
+from fno import books, contract, equity_intraday, features, flux, gates, guardrails, ledger, livemcp, models, nse, oracle, sector, structure, suggest, trading  # noqa: E402
 from fno.backtest import nifty_call_candidates  # noqa: E402
 from fno.session import build_session  # noqa: E402
 from fno.panel import (  # noqa: E402
@@ -297,6 +297,14 @@ def build_signals(
     """
     refused = outcome["refused"]
     features = outcome.get("features", {})
+    # Shadow challenger: recorded beside the signal, never used to choose or
+    # size it. Skipped cleanly when no endpoint is configured.
+    advisory = models.shadow_advisory(models.DecisionRequest(
+        features=features,
+        session_date=day.isoformat(),
+        contract=outcome.get("chosen") or {},
+        config_version=(conditions or {}).get("config_version", ""),
+    ))
     trend = features.get("trend")
     decision = (
         "no_trade" if refused
@@ -350,6 +358,7 @@ def build_signals(
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instrument": "NIFTY",
+        "shadow_advisory": advisory,
         "sector": sector_map,
         "sparkline": sparkline,
         "structure": structure.analyse(bars or []),

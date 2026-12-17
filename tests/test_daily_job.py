@@ -309,6 +309,19 @@ class StatelessOraclePath(unittest.TestCase):
         self.assertEqual(update["no_trade_reason"], "rsi_max")
         self.assertTrue(all(v is None for v in update["model_confidence"].values()))
 
+    def test_shadow_advisory_is_recorded_but_never_decides(self):
+        opinion = {"state": "advisory", "decision": "TAKE", "confidence": 0.99,
+                   "model": "tev1", "note": "Advisory only", "reason": None}
+        with patch.object(daily_job.models, "shadow_advisory", return_value=opinion):
+            signals = daily_job.build_signals(date(2024, 1, 1), {
+                "refused": "rsi_max", "book": [{}], "features": {"trend": "up"},
+            })
+        self.assertEqual(signals["shadow_advisory"], opinion)
+        update = next(u for u in signals["days"][0]["updates"] if u.get("published"))
+        self.assertEqual(update["decision"], "no_trade")
+        self.assertIsNone(update["contract"])
+        self.assertTrue(all(v is None for v in update["model_confidence"].values()))
+
     def test_signals_carry_live_snapshot(self):
         signals = daily_job.build_signals(date(2024, 1, 20), {
             "refused": "rsi_max", "book": [self.row],

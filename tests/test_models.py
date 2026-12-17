@@ -4,7 +4,9 @@ import os
 import unittest
 import tempfile
 import json
+import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 from fno import models
 
@@ -84,6 +86,85 @@ class TestModels(unittest.TestCase):
         )
         self.assertEqual(response.decision, "TAKE")
         self.assertEqual(response.confidence, 0.7)
+
+
+class _Response:
+    def __init__(self, body: bytes):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self.body
+
+
+class OllamaShadowTest(unittest.TestCase):
+    """The advisory challenger is logged, never authoritative, and skips cleanly."""
+
+    def _request(self):
+        return models.DecisionRequest(
+            features={"trend": 1.0}, session_date="2024-01-01",
+            contract={}, config_version="test",
+        )
+
+    def test_no_endpoint_means_no_call_and_no_advisory(self):
+        with patch.dict(os.environ, {"OLLAMA_BASE_URL": ""}), \
+             patch.object(urllib.request, "urlopen") as urlopen:
+            self.assertIsNone(models.shadow_advisory(self._request()))
+            urlopen.assert_not_called()
+
+    def test_advisory_is_posted_to_systemone_and_logged(self):
+        captured = {}
+
+        def fake_urlopen(req, timeout=None):
+            captured["url"] = req.full_url
+            captured["method"] = req.get_method()
+            captured["body"] = json.loads(req.data)
+            return _Response(b'{"decision": "TAKE", "confidence": 0.8}')
+
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://127.0.0.1:11434/",
+                                     "OLLAMA_MODEL": "tev1"}), \
+             patch.object(urllib.request, "urlopen", fake_urlopen):
+            cwd = os.getcwd()
+            os.chdir(tmpdir)
+            try:
+                advisory = models.shadow_advisory(self._request())
+                record = json.loads((Path(tmpdir) / "logs" / "model_calls.jsonl")
+                                    .read_text().strip())
+            finally:
+                os.chdir(cwd)
+        self.assertEqual(advisory["state"], "advisory")
+        self.assertEqual(advisory["decision"], "TAKE")
+        self.assertEqual(advisory["confidence"], 0.8)
+        self.assertEqual(advisory["model"], "tev1")
+        self.assertIn("Advisory only", advisory["note"])
+        self.assertEqual(captured["url"], "http://127.0.0.1:11434/v1/systemone")
+        self.assertEqual(captured["method"], "POST")
+        self.assertEqual(captured["body"]["model"], "tev1")
+        self.assertEqual(record["model_name"], "ollama-shadow")
+
+    def test_broken_endpoint_is_unavailable_not_an_opinion(self):
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://127.0.0.1:11434"}), \
+             patch.object(urllib.request, "urlopen", side_effect=OSError("offline")):
+            cwd = os.getcwd()
+            os.chdir(tmpdir)
+            try:
+                advisory = models.shadow_advisory(self._request())
+            finally:
+                os.chdir(cwd)
+        self.assertEqual(advisory["state"], "unavailable")
+        self.assertIsNone(advisory["decision"])
+        self.assertIsNone(advisory["confidence"])
+        self.assertIn("offline", advisory["reason"])
+
+    def test_factory_exposes_the_shadow_model(self):
+        self.assertIsInstance(models.get_model("ollama-shadow"), models.OllamaShadowModel)
 
 
 if __name__ == "__main__":

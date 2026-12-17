@@ -22,7 +22,7 @@
   bars. A missing session file leaves the existing archive cache intact, so a
   delayed NSE archive can no longer make the published snapshot look stale by
   erasing its own history (KAN-397).
-- **Oracle index cache (root cause found 2026-12-17, fix not yet pushed)**: the
+- **Oracle index cache (root cause found 2026-12-17, fix pushed)**: the
   1,476-session CLOB was overwritten by the daily `--fetch` step on a fresh
   runner. Before `86c17e6` it wrote only the one fetched session; KAN-397's
   merge then removed the `if fetched_bars:` guard, so a `missing` fetch wrote an
@@ -32,7 +32,16 @@
   large ones loop forever. Fixed locally: `lob.read()`, the empty-fetch guard
   restored, and a read-aware fake LOB in the tests. The cache row still needs a
   `backfill-oracle.yml` re-run to restore the history; until then the job
-  correctly fails closed with `insufficient_history`.
+  correctly fails closed with `insufficient_history`. Pushed at `b50d3cc`.
+- **Shadows (2026-12-17):** the advisory-only Ollama challenger is wired in
+  `src/fno/models.py` (`POST /v1/systemone`, model `tev1`). It skips cleanly when
+  `OLLAMA_BASE_URL` is unset, logs every call, and publishes its opinion only in
+  `signals.json.shadow_advisory` — `model_confidence` stays null because no
+  shadow model is calibrated or in the decision path. Hosted Jev stays retired.
+- **Eval gate / go-no-go:** the `run_eval.eval_set` mismatch was fixed on `main`
+  in `2ec0950` and is pinned by `tests/test_finance_eval.py`. The fno go/no-go
+  gate and the missing real feed both fail closed (`option_chain_unavailable`,
+  `insufficient_history`, exit 2); neither needs a code change.
 - Missing values remain unavailable; a real zero is still shown as zero. The
   frontend covers both published daily slots, clears its loading state after
   either feed fails, and retains the last successful live snapshot on a
@@ -58,7 +67,7 @@
 | **Personal entry conditions** | Flux-derived (2026-12-06): sole gate `flux_direction=bullish`, using the existing `bullish_momentum` threshold; no new numeric thresholds |
 | **Yahoo Index Source** | **IMPLEMENT** — cross-check source for Nifty/Bank Nifty |
 | **LogisticBaseline training** | Free tier AI APIs or Oracle Flex VM (later) |
-| **Ollama/Jev** | Laya (MLX) and hosted Jev retired; local Ollama `/v1/systemone` (nimble/tev1) is the planned model path. |
+| **Ollama/Jev** | Laya (MLX) and hosted Jev retired; local Ollama `/v1/systemone` (model `tev1`) is the planned model path, now wired as an advisory-only shadow challenger. Skipped when `OLLAMA_BASE_URL` is unset; its opinion goes to `signals.json.shadow_advisory`, never to `model_confidence` or the decision. |
 | **Paper capital** | INR 1,00,000 default, **configurable at runtime** (may increase) |
 | **Total loss cap** | INR 30,000 default, **scales with capital** (30% of capital) |
 | **Deployment** | Cloudflare Pages `fno-signals` behind Cloudflare Access; native Git integration builds `web/` + `functions/` on push to `main`. The scheduled job commits only the generated `web/signals.json`; no deploy token exists in CI. |
@@ -113,7 +122,7 @@
 | `src/fno/books.py` | **Keep** | Two books, divergence |
 | `src/fno/backtest.py` | **Keep** | Validation engine |
 | `src/fno/labels.py` | **Keep** | Label builder |
-| `src/fno/models.py` | **Simplify** | Remove Ollama/Logistic, keep interface + NullModel |
+| `src/fno/models.py` | **Keep + extend** | Interface + NullModel plus the advisory-only `OllamaShadowModel`; no model enters the decision path |
 | `src/fno/gonogo.py` | **Keep** | Go/No-Go evaluation |
 | `src/fno/panel.py` | **Rewrite** | Flux animation + signals.json consumer |
 | `src/fno/daily_job.py` | **Rewrite** | Cloudflare Worker compatible, emit signals.json |

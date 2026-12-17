@@ -1,0 +1,102 @@
+name: fno-paper-settlement
+
+# Close open paper trades entirely in the cloud: fetch the archive on the
+# runner, build the derived cache there, settle against it and append the close
+# rows to Oracle. No local archive, no local DB, no committed fixture prices.
+# Dispatch-only; the Oracle secrets are never printed. Re-dispatch is safe:
+# a settlement row points at its entry and an already-settled entry is skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      fo_start:
+        description: "First FO bhavcopy date (archive ends 2024-07-05)"
+        required: true
+        default: "2021-01-01"
+      fo_end:
+        description: "Last FO bhavcopy date"
+        required: true
+        default: "2024-07-05"
+      index_end:
+        description: "Last index date"
+        required: true
+        default: "2026-12-06"
+
+permissions:
+  contents: read
+
+jobs:
+  settle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HAS_ORACLE: ${{ secrets.ORACLE_USER != '' && secrets.ORACLE_PASSWORD != '' && secrets.ORACLE_DSN != '' && secrets.ORACLE_WALLET_BASE64 != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+      FO_START: ${{ inputs.fo_start }}
+      FO_END: ${{ inputs.fo_end }}
+      INDEX_END: ${{ inputs.index_end }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refuse to run without Oracle secrets
+        if: env.HAS_ORACLE != 'true'
+        run: |
+          echo "::error::ORACLE_* secrets are required to settle paper trades"
+          exit 1
+
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Validate dispatch dates
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import date
+          for name in ("FO_START", "FO_END", "INDEX_END"):
+              date.fromisoformat(os.environ[name])
+          print("dispatch dates are valid ISO dates")
+          PY
+
+      - name: Fetch the option-chain archive on the runner
+        run: |
+          mkdir -p data/nse/fo
+          PYTHONPATH=src python -m fno.nse --kind fo \
+            --start "$FO_START" --end "$FO_END" \
+            --dest data/nse/fo --manifest data/nse/manifest.jsonl --delay 0.1
+
+      - name: Fetch the index archive on the runner
+        run: |
+          mkdir -p data/nse/index
+          PYTHONPATH=src python -m fno.nse --kind index \
+            --start "$FO_START" --end "$INDEX_END" \
+            --dest data/nse/index --manifest data/nse/index_manifest.jsonl --delay 0.1
+
+      - name: Build the derived cache from the fetched archive
+        # --rebuild is explicit: a stale cache from a previous run would price
+        # the settlement against the wrong bars.
+        run: PYTHONPATH=src python scripts/build_backtest_cache.py --rebuild --dest data/nse
+
+      - name: Settle open paper trades
+        run: PYTHONPATH=src python scripts/settle_paper.py --apply
+
+      - name: Verify the closed book in Oracle
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          from fno import books, oracle
+          conn = oracle.connect()
+          book = oracle.load_book(conn)
+          metrics = books.system_metrics(book)
+          closes = [r for r in book if r.get("settlement_of")]
+          print("book rows:", len(book))
+          print("settlement rows:", len(closes))
+          print("closed trades:", metrics["closed_trades"])
+          print("net P&L INR:", round(metrics["net_pnl_inr"], 2))
+          print("expectancy INR:", "none" if metrics["net_expectancy"] is None
+                else round(metrics["net_expectancy"], 2))
+          PY

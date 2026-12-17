@@ -66,6 +66,20 @@ class TestDeployConfig(unittest.TestCase):
         self.assertIn("scripts/seed_oracle.py", workflow)
         self.assertIn("ORACLE_WALLET_BASE64", workflow)
 
+    def test_settlement_workflow_is_cloud_only(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/settle-paper.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("schedule:", workflow)
+        self.assertIn("--kind fo", workflow)
+        self.assertIn("--kind index", workflow)
+        self.assertIn("build_backtest_cache.py --rebuild", workflow)
+        self.assertIn("scripts/settle_paper.py --apply", workflow)
+        self.assertIn("ORACLE_WALLET_BASE64", workflow)
+        # Dispatch inputs go through env, never straight into a shell string.
+        self.assertNotIn('"${{ inputs.', workflow)
+        self.assertIn("FO_START: ${{ inputs.fo_start }}", workflow)
+
     def test_workflow_inputs_never_enter_shell_directly(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/backfill-oracle.yml").read_text()

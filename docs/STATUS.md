@@ -36,6 +36,15 @@ licensed feed.
   (20 skipped); `node --test tests/test_live_function.mjs tests/test_frontend.mjs
   tests/test_visuals.mjs` → 11 passed. A read-only live probe of 2026-12-16 returned 41,101
   archive rows, 935 NIFTY CE rows and 563 callable candidates.
+- **Dispatch evidence (2026-12-17, run `50015355073`, commit `32cf82c`, snapshot `40690d7`)**:
+  `fetch_chain.py` persisted **41,101 rows / 935 NIFTY CE** from `nse_public_archive`;
+  `daily_job.py` returned rc 0 with `decision TAKE 2026-12-22 26500.0 CE @ 10.55` and a
+  **6-row book over 6 days**. `verify_chain_run.py` read **chain_count: 41101**,
+  `chain_source: nse_public_archive`, `decision: bullish`, `no_trade_reason: None`,
+  `contract_present: True` → `VERIFY OK`. This is a real fill from a genuine chain, not a
+  fixture: no synthetic quote was used and no order was placed. The open TAKE now settles
+  through the existing dispatch-only `settle-paper.yml` once the next session's chain exists;
+  on 2026-12-17 that chain was not yet published, so no exit was fabricated.
 
 ## Current status (2026-12-13, KAN-370)
 

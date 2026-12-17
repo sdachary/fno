@@ -22,6 +22,11 @@
   bars. A missing session file leaves the existing archive cache intact, so a
   delayed NSE archive can no longer make the published snapshot look stale by
   erasing its own history (KAN-397).
+- **Known issue**: Oracle index cache currently only retains the most recent
+  session instead of the full 1476-session history from the backfill. The
+  daily job correctly fails closed with "insufficient_history" when the cache
+  has fewer than 60 sessions. Root cause under investigation (Oracle cache
+  visibility across workflow runs).
 - Missing values remain unavailable; a real zero is still shown as zero. The
   frontend covers both published daily slots, clears its loading state after
   either feed fails, and retains the last successful live snapshot on a

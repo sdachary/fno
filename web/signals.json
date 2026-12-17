@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T08:16:44.759082+00:00",
+  "generated_at": "2026-12-17T08:59:45.645321+00:00",
   "instrument": "NIFTY",
   "shadow_advisory": null,
   "sector": {
@@ -8,10 +8,6 @@
     "rows": []
   },
   "sparkline": [
-    {
-      "date": "2026-10-23",
-      "close": 22600.0
-    },
     {
       "date": "2026-10-26",
       "close": 22753.2
@@ -127,18 +123,15 @@
     {
       "date": "2026-12-04",
       "close": 25698.9
+    },
+    {
+      "date": "2026-12-16",
+      "close": 25666.7
     }
   ],
   "structure": {
     "state": "ok",
     "candles": [
-      {
-        "date": "2026-10-08",
-        "open": 22599.05,
-        "high": 22599.05,
-        "low": 22179.9,
-        "close": 22231.8
-      },
       {
         "date": "2026-10-09",
         "open": 22314.95,
@@ -411,6 +404,13 @@
         "high": 25802.65,
         "low": 25457.15,
         "close": 25698.9
+      },
+      {
+        "date": "2026-12-16",
+        "open": 25791.15,
+        "high": 25880.4,
+        "low": 25637.0,
+        "close": 25666.7
       }
     ],
     "levels": [
@@ -472,286 +472,286 @@
   },
   "live": {
     "state": "ok",
-    "timestamp": "17-Dec-2026 13:46:33",
+    "timestamp": "17-Dec-2026 14:29:34",
     "nifty": {
       "indexName": "NIFTY 50",
-      "last": 25636.5,
+      "last": 25661.4,
       "previousClose": 25666.7,
-      "change": -30.2,
-      "percChange": -0.12,
+      "change": -5.3,
+      "percChange": -0.02,
       "open": 25596.2,
-      "high": 25665.45,
+      "high": 25669.4,
       "low": 25455.9,
       "yearHigh": 26373.2,
       "yearLow": 22179.9,
-      "timeVal": "17-Dec-2026 13:46",
+      "timeVal": "17-Dec-2026 14:29",
       "comparisons": {
         "oneWeekAgo": {
           "baseDate": "10-Dec-2026",
           "baseValue": 25719.45,
-          "changePct": -0.32
+          "changePct": -0.23
         },
         "oneMonthAgo": {
           "baseDate": "16-Nov-2026",
           "baseValue": 25291.1,
-          "changePct": 1.37
+          "changePct": 1.46
         },
         "oneYearAgo": {
           "baseDate": "16-Dec-2025",
           "baseValue": 25860.1,
-          "changePct": -0.86
+          "changePct": -0.77
         }
       }
     },
     "sector_indices": [
       {
         "indexName": "NIFTY AUTO",
-        "last": 28368.95,
+        "last": 28389.85,
         "previousClose": 28539.8,
-        "change": -170.85,
-        "percChange": -0.6,
+        "change": -149.95,
+        "percChange": -0.53,
         "open": 28498.65,
         "high": 28525.2,
         "low": 28083.3,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY FINSRV25 50",
-        "last": 30389.25,
+        "last": 30414.55,
         "previousClose": 30378.3,
-        "change": 10.95,
-        "percChange": 0.04,
+        "change": 36.25,
+        "percChange": 0.12,
         "open": 30326.65,
         "high": 30423.25,
         "low": 30112.5,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY FMCG",
-        "last": 48524.95,
+        "last": 48693.3,
         "previousClose": 48712.3,
-        "change": -187.35,
-        "percChange": -0.38,
+        "change": -19.0,
+        "percChange": -0.04,
         "open": 48740.45,
         "high": 48776.5,
         "low": 48009.9,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY IT",
-        "last": 32510.35,
+        "last": 32411.4,
         "previousClose": 32949.8,
-        "change": -439.45,
-        "percChange": -1.33,
+        "change": -538.4,
+        "percChange": -1.63,
         "open": 32441.05,
         "high": 32863.75,
         "low": 32244.65,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY MEDIA",
-        "last": 1637.85,
+        "last": 1638.2,
         "previousClose": 1630.65,
-        "change": 7.2,
-        "percChange": 0.44,
+        "change": 7.55,
+        "percChange": 0.46,
         "open": 1628.85,
         "high": 1642.85,
         "low": 1610.0,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY METAL",
-        "last": 11591.15,
+        "last": 11594.4,
         "previousClose": 11647.0,
-        "change": -55.85,
-        "percChange": -0.48,
+        "change": -52.6,
+        "percChange": -0.45,
         "open": 11640.85,
         "high": 11720.95,
         "low": 11547.9,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY PHARMA",
-        "last": 31282.55,
+        "last": 31264.95,
         "previousClose": 30808.05,
-        "change": 474.5,
-        "percChange": 1.54,
+        "change": 456.9,
+        "percChange": 1.48,
         "open": 30782.25,
         "high": 31292.5,
         "low": 30677.2,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY PSU BANK",
-        "last": 9340.05,
+        "last": 9341.75,
         "previousClose": 9231.45,
-        "change": 108.6,
-        "percChange": 1.18,
+        "change": 110.3,
+        "percChange": 1.19,
         "open": 9229.2,
         "high": 9353.5,
         "low": 9214.45,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY PVT BANK",
-        "last": 31721.65,
+        "last": 31755.35,
         "previousClose": 31611.05,
-        "change": 110.6,
-        "percChange": 0.35,
+        "change": 144.3,
+        "percChange": 0.46,
         "open": 31582.2,
-        "high": 31727.05,
+        "high": 31765.2,
         "low": 31379.65,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY REALTY",
-        "last": 948.45,
+        "last": 950.9,
         "previousClose": 949.7,
-        "change": -1.25,
-        "percChange": -0.13,
+        "change": 1.2,
+        "percChange": 0.13,
         "open": 950.1,
         "high": 954.3,
         "low": 937.1,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY HEALTHCARE",
-        "last": 19060.7,
+        "last": 19067.05,
         "previousClose": 18785.4,
-        "change": 275.3,
-        "percChange": 1.47,
+        "change": 281.65,
+        "percChange": 1.5,
         "open": 18785.35,
-        "high": 19067.0,
+        "high": 19074.2,
         "low": 18721.9,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY CONSR DURBL",
-        "last": 37926.7,
+        "last": 38037.0,
         "previousClose": 38026.2,
-        "change": -99.5,
-        "percChange": -0.26,
+        "change": 10.8,
+        "percChange": 0.03,
         "open": 38031.3,
         "high": 38169.65,
         "low": 37523.55,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY OIL AND GAS",
-        "last": 10903.6,
+        "last": 10917.35,
         "previousClose": 10902.4,
-        "change": 1.2,
-        "percChange": 0.01,
+        "change": 14.95,
+        "percChange": 0.14,
         "open": 10905.7,
         "high": 10938.85,
         "low": 10828.65,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY MIDSML HLTH",
-        "last": 59042.2,
+        "last": 59059.05,
         "previousClose": 58087.6,
-        "change": 954.6,
-        "percChange": 1.64,
+        "change": 971.45,
+        "percChange": 1.67,
         "open": 58096.15,
-        "high": 59047.3,
+        "high": 59085.7,
         "low": 57873.15,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY FINSEREXBNK",
-        "last": 31830.55,
+        "last": 31873.25,
         "previousClose": 31930.2,
-        "change": -99.65,
-        "percChange": -0.31,
+        "change": -56.95,
+        "percChange": -0.18,
         "open": 31837.0,
         "high": 31954.0,
         "low": 31533.75,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY MS FIN SERV",
-        "last": 22366.7,
+        "last": 22390.6,
         "previousClose": 22257.1,
-        "change": 109.6,
-        "percChange": 0.49,
+        "change": 133.5,
+        "percChange": 0.6,
         "open": 22280.35,
         "high": 22429.4,
         "low": 22086.3,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY MS IT TELCM",
-        "last": 10265.0,
+        "last": 10250.25,
         "previousClose": 10312.9,
-        "change": -47.9,
-        "percChange": -0.46,
+        "change": -62.65,
+        "percChange": -0.61,
         "open": 10270.9,
         "high": 10319.95,
         "low": 10213.1,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY CHEMICALS",
-        "last": 29357.3,
+        "last": 29455.8,
         "previousClose": 29328.1,
-        "change": 29.2,
-        "percChange": 0.1,
+        "change": 127.7,
+        "percChange": 0.44,
         "open": 29360.55,
-        "high": 29433.75,
+        "high": 29458.35,
         "low": 29131.3,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY500 HEALTH",
-        "last": 24703.05,
+        "last": 24710.25,
         "previousClose": 24367.6,
-        "change": 335.45,
-        "percChange": 1.38,
+        "change": 342.65,
+        "percChange": 1.41,
         "open": 24365.5,
-        "high": 24709.25,
+        "high": 24717.55,
         "low": 24278.65,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY REITS REALTY",
-        "last": 1948.2,
+        "last": 1950.2,
         "previousClose": 1951.9,
-        "change": -3.7,
-        "percChange": -0.19,
+        "change": -1.7,
+        "percChange": -0.09,
         "open": 1953.25,
         "high": 1956.0,
         "low": 1938.7,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       },
       {
         "indexName": "NIFTY CEMENT",
-        "last": 13637.85,
+        "last": 13670.2,
         "previousClose": 13724.5,
-        "change": -86.65,
-        "percChange": -0.63,
+        "change": -54.3,
+        "percChange": -0.4,
         "open": 13693.7,
         "high": 13713.6,
         "low": 13539.6,
-        "timeVal": "17-Dec-2026 13:46"
+        "timeVal": "17-Dec-2026 14:29"
       }
     ],
     "breadth": {
       "count": 123,
-      "rose": 65,
-      "fell": 56,
+      "rose": 81,
+      "fell": 40,
       "unchanged": 2,
       "topGainer": {
         "name": "Nifty MidSmall Healthcare",
-        "last": 59042.2,
-        "change": 954.6,
-        "percChange": 1.64
+        "last": 59059.05,
+        "change": 971.45,
+        "percChange": 1.67
       },
       "topLoser": {
         "name": "Nifty IT",
-        "last": 32510.35,
-        "change": -439.45,
-        "percChange": -1.33
+        "last": 32411.4,
+        "change": -538.4,
+        "percChange": -1.63
       },
       "leftOut": [
         "INDIA VIX",
@@ -766,29 +766,29 @@
       "gainers": [
         {
           "name": "Nifty MidSmall Healthcare",
-          "last": 59042.2,
-          "change": 954.6,
-          "percChange": 1.64
+          "last": 59059.05,
+          "change": 971.45,
+          "percChange": 1.67
         },
         {
-          "name": "Nifty Pharma",
-          "last": 31282.55,
-          "change": 474.5,
-          "percChange": 1.54
+          "name": "Nifty Healthcare",
+          "last": 19067.05,
+          "change": 281.65,
+          "percChange": 1.5
         }
       ],
       "losers": [
         {
           "name": "Nifty IT",
-          "last": 32510.35,
-          "change": -439.45,
-          "percChange": -1.33
+          "last": 32411.4,
+          "change": -538.4,
+          "percChange": -1.63
         },
         {
-          "name": "Nifty Cement",
-          "last": 13637.85,
-          "change": -86.65,
-          "percChange": -0.63
+          "name": "Nifty MidSmall IT and Telecom",
+          "last": 10250.25,
+          "change": -62.65,
+          "percChange": -0.61
         }
       ]
     }
@@ -816,25 +816,25 @@
     ],
     "available": {
       "nifty_50": {
-        "last": 25636.5,
-        "change": -30.2,
-        "perc_change": -0.12,
+        "last": 25661.4,
+        "change": -5.3,
+        "perc_change": -0.02,
         "previous_close": 25666.7,
-        "timestamp": "17-Dec-2026 13:46:33"
+        "timestamp": "17-Dec-2026 14:29:34"
       },
       "nifty_next_50": {
-        "last": 72802.4,
-        "change": 63.55,
-        "perc_change": 0.09,
+        "last": 72877.65,
+        "change": 138.8,
+        "perc_change": 0.19,
         "previous_close": 72738.85,
-        "timestamp": "17-Dec-2026 13:46:33"
+        "timestamp": "17-Dec-2026 14:29:34"
       },
       "india_vix": {
-        "last": 14.26,
-        "change": -0.32,
-        "perc_change": -2.17,
+        "last": 14.13,
+        "change": -0.45,
+        "perc_change": -3.06,
         "previous_close": 14.58,
-        "timestamp": "17-Dec-2026 13:46:33"
+        "timestamp": "17-Dec-2026 14:29:34"
       }
     },
     "signals": [],
@@ -843,11 +843,11 @@
       "net_pnl_inr": null,
       "net_expectancy": null
     },
-    "date": "2026-12-17",
-    "generated_at": "2026-12-17T08:16:43.548757+00:00",
+    "date": "2026-12-16",
+    "generated_at": "2026-12-17T08:59:44.283858+00:00",
     "evidence": {
-      "trading_days": 1,
-      "evidence_window_days": 1,
+      "trading_days": 2,
+      "evidence_window_days": 2,
       "metrics_complete": false,
       "closed_trades": null,
       "net_pnl_inr": null,
@@ -861,18 +861,18 @@
   "suggestion": {
     "state": "paper_suggestion",
     "basis": "live NSE cash index; points, not premium; no order path",
-    "timestamp": "17-Dec-2026 13:46:33",
+    "timestamp": "17-Dec-2026 14:29:34",
     "decision": "bullish",
-    "entry": 25636.5,
-    "stop": 24867.4,
-    "target": 25639.17,
-    "risk_points": 769.1,
+    "entry": 25661.4,
+    "stop": 24891.56,
+    "target": 25664.07,
+    "risk_points": 769.84,
     "reward_points": 2.67,
     "reward_to_risk": 0.0
   },
   "days": [
     {
-      "date": "2026-12-17",
+      "date": "2026-12-16",
       "session_move_pct": null,
       "updates": [
         {
@@ -904,8 +904,8 @@
           "published": true,
           "slot_time": "12:00",
           "basis": "Built from the archived session and the published option chain",
-          "decision": "no_trade",
-          "label": "No Trade",
+          "decision": "bullish",
+          "label": "Bullish",
           "champion": "rules",
           "model_confidence": {
             "baseline": null,
@@ -913,35 +913,92 @@
             "jev": null
           },
           "change_since_prev": null,
-          "indicators": [],
-          "reasons": [
-            "option_chain_unavailable"
+          "indicators": [
+            [
+              "atr_pct",
+              0.014765518857396659
+            ],
+            [
+              "breadth",
+              0.07738095238095238
+            ],
+            [
+              "dte",
+              6
+            ],
+            [
+              "flux_direction",
+              "bullish"
+            ],
+            [
+              "flux_momentum_score",
+              0.3037
+            ],
+            [
+              "macd",
+              486.88666418457797
+            ],
+            [
+              "macd_signal",
+              562.0521376365556
+            ],
+            [
+              "oi_change",
+              -148114060.0
+            ],
+            [
+              "put_call_ratio",
+              0.5302494143105876
+            ],
+            [
+              "rsi",
+              60.91970309099312
+            ],
+            [
+              "trend",
+              "up"
+            ],
+            [
+              "volume_ratio",
+              0.73705884421032
+            ]
           ],
+          "reasons": [],
           "risk_flags": [],
           "gate": [],
-          "contract": null,
-          "no_trade_reason": "option_chain_unavailable",
+          "contract": {
+            "expiry": "2026-12-22",
+            "strike": 26500.0,
+            "type": "CE",
+            "entry": 10.55,
+            "stop": 10.233500000000001,
+            "target": 13.216666666666667,
+            "time_stop": "15:15",
+            "lots": 75,
+            "max_loss_inr": 840.2691175
+          },
+          "no_trade_reason": null,
           "flux": {
-            "trend": "unknown",
-            "momentum_score": 0.0,
-            "direction": "neutral",
-            "breadth": null,
-            "volume_ratio": null,
-            "put_call_ratio": null,
-            "oi_change": null,
-            "flow_known": false
+            "trend": "up",
+            "momentum_score": 0.3037,
+            "direction": "bullish",
+            "breadth": 0.07738095238095238,
+            "volume_ratio": 0.73705884421032,
+            "put_call_ratio": 0.5302494143105876,
+            "oi_change": -148114060.0,
+            "flow_known": true
           }
         }
       ]
     }
   ],
   "evidence": {
-    "trading_days": 5,
+    "trading_days": 6,
     "closed_trades": 0,
     "net_expectancy": null,
     "discipline": {
       "counts": {
-        "followed": 0,
+        "followed": 1,
         "different_contract": 0,
         "skipped": 0,
         "added": 0,
@@ -959,7 +1016,7 @@
       "discretionary_expectancy": null,
       "override_rate_pct": 0.0,
       "added_rate_pct": 0.0,
-      "trading_days": 5,
+      "trading_days": 6,
       "added_count": 0,
       "added_limit_pct": 10.0,
       "discipline_ok": true,
@@ -1000,8 +1057,8 @@
       }
     },
     "equity_intraday": {
-      "trading_days": 1,
-      "evidence_window_days": 1,
+      "trading_days": 2,
+      "evidence_window_days": 2,
       "metrics_complete": false,
       "closed_trades": null,
       "net_pnl_inr": null,

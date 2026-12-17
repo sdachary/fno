@@ -507,6 +507,8 @@ def run(
     # Cloudflare Pages reads _headers from the deployed directory. The page is
     # self-contained with inline JS/CSS, so those are the only unsafe-inline
     # allowances; framing, referrers and external connections are blocked.
+    # A fresh checkout has no public/ — it is generated output, not tracked.
+    out.mkdir(parents=True, exist_ok=True)
     headers = ROOT / "config/_headers"
     if headers.exists():
         (out / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")

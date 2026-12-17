@@ -391,7 +391,7 @@ class StatelessOraclePath(unittest.TestCase):
                 self.assertEqual(
                     daily_job.run(
                         date(2024, 1, 2),
-                        pathlib.Path(d),
+                        pathlib.Path(d) / "public",  # fresh checkouts have no out dir
                         conn=conn,
                         live_snapshot={"state": "unavailable", "reason": "fixture"},
                         equity_snapshot={
@@ -419,7 +419,7 @@ class StatelessOraclePath(unittest.TestCase):
                 call.kwargs.get("state") != "equity_intraday"
                 for call in append_json.call_args_list
             ))
-            signals = json.loads((pathlib.Path(d) / "signals.json").read_text())
+            signals = json.loads((pathlib.Path(d) / "public" / "signals.json").read_text())
             self.assertEqual(signals["days"][0]["date"], "2024-01-02")
             self.assertIn("evidence", signals)
             self.assertIsNone(signals["evidence"]["net_expectancy"])

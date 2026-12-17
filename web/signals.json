@@ -1,455 +1,757 @@
 {
-  "generated_at": "2026-12-07T12:00:00+05:30",
+  "generated_at": "2026-12-17T08:16:44.759082+00:00",
   "instrument": "NIFTY",
+  "shadow_advisory": null,
   "sector": {
+    "state": "unavailable",
+    "reason": "missing_benchmark",
+    "rows": []
+  },
+  "sparkline": [
+    {
+      "date": "2026-10-23",
+      "close": 22600.0
+    },
+    {
+      "date": "2026-10-26",
+      "close": 22753.2
+    },
+    {
+      "date": "2026-10-27",
+      "close": 22749.75
+    },
+    {
+      "date": "2026-10-28",
+      "close": 22698.85
+    },
+    {
+      "date": "2026-10-29",
+      "close": 22936.75
+    },
+    {
+      "date": "2026-10-30",
+      "close": 23053.1
+    },
+    {
+      "date": "2026-11-02",
+      "close": 23440.8
+    },
+    {
+      "date": "2026-11-03",
+      "close": 23810.85
+    },
+    {
+      "date": "2026-11-04",
+      "close": 23960.6
+    },
+    {
+      "date": "2026-11-05",
+      "close": 24536.6
+    },
+    {
+      "date": "2026-11-06",
+      "close": 25030.35
+    },
+    {
+      "date": "2026-11-08",
+      "close": 24986.4
+    },
+    {
+      "date": "2026-11-09",
+      "close": 25044.65
+    },
+    {
+      "date": "2026-11-11",
+      "close": 25255.05
+    },
+    {
+      "date": "2026-11-12",
+      "close": 25299.35
+    },
+    {
+      "date": "2026-11-13",
+      "close": 25144.3
+    },
+    {
+      "date": "2026-11-16",
+      "close": 25291.1
+    },
+    {
+      "date": "2026-11-17",
+      "close": 25387.4
+    },
+    {
+      "date": "2026-11-18",
+      "close": 25227.95
+    },
+    {
+      "date": "2026-11-19",
+      "close": 25514.3
+    },
+    {
+      "date": "2026-11-20",
+      "close": 25800.6
+    },
+    {
+      "date": "2026-11-23",
+      "close": 25349.65
+    },
+    {
+      "date": "2026-11-25",
+      "close": 25819.25
+    },
+    {
+      "date": "2026-11-26",
+      "close": 25884.5
+    },
+    {
+      "date": "2026-11-27",
+      "close": 25607.2
+    },
+    {
+      "date": "2026-11-30",
+      "close": 26150.55
+    },
+    {
+      "date": "2026-12-01",
+      "close": 25893.25
+    },
+    {
+      "date": "2026-12-02",
+      "close": 25670.0
+    },
+    {
+      "date": "2026-12-03",
+      "close": 25648.5
+    },
+    {
+      "date": "2026-12-04",
+      "close": 25698.9
+    }
+  ],
+  "structure": {
     "state": "ok",
-    "benchmark": "NIFTY 50",
-    "benchmark_change_pct": 0.87,
-    "leaders": [
+    "candles": [
       {
-        "name": "NIFTY IT",
-        "change_pct": 4.62,
-        "vs_benchmark_pct": 3.75
+        "date": "2026-10-08",
+        "open": 22599.05,
+        "high": 22599.05,
+        "low": 22179.9,
+        "close": 22231.8
       },
       {
-        "name": "NIFTY MS IT TELCM",
-        "change_pct": 3.39,
-        "vs_benchmark_pct": 2.52
+        "date": "2026-10-09",
+        "open": 22314.95,
+        "high": 22580.75,
+        "low": 22294.75,
+        "close": 22520.45
       },
       {
-        "name": "NIFTY MIDSML HLTH",
-        "change_pct": 1.78,
-        "vs_benchmark_pct": 0.91
+        "date": "2026-10-12",
+        "open": 22593.2,
+        "high": 22651.1,
+        "low": 22304.45,
+        "close": 22363.35
       },
       {
-        "name": "NIFTY PHARMA",
-        "change_pct": 1.66,
-        "vs_benchmark_pct": 0.7899999999999999
+        "date": "2026-10-13",
+        "open": 22364.15,
+        "high": 22721.95,
+        "low": 22288.45,
+        "close": 22721.95
       },
       {
-        "name": "NIFTY CONSR DURBL",
-        "change_pct": 1.59,
-        "vs_benchmark_pct": 0.7200000000000001
+        "date": "2026-10-14",
+        "open": 22715.75,
+        "high": 22757.95,
+        "low": 22558.95,
+        "close": 22622.7
+      },
+      {
+        "date": "2026-10-15",
+        "open": 22671.3,
+        "high": 23056.4,
+        "low": 22637.4,
+        "close": 22997.35
+      },
+      {
+        "date": "2026-10-16",
+        "open": 23065.1,
+        "high": 23149.85,
+        "low": 22913.8,
+        "close": 23146.15
+      },
+      {
+        "date": "2026-10-19",
+        "open": 23150.85,
+        "high": 23175.25,
+        "low": 22845.0,
+        "close": 22888.95
+      },
+      {
+        "date": "2026-10-21",
+        "open": 23016.0,
+        "high": 23120.9,
+        "low": 22649.9,
+        "close": 22811.35
+      },
+      {
+        "date": "2026-10-22",
+        "open": 22687.75,
+        "high": 22785.0,
+        "low": 22554.85,
+        "close": 22687.65
+      },
+      {
+        "date": "2026-10-23",
+        "open": 22742.2,
+        "high": 22787.25,
+        "low": 22372.0,
+        "close": 22600.0
+      },
+      {
+        "date": "2026-10-26",
+        "open": 22524.4,
+        "high": 22753.2,
+        "low": 22387.35,
+        "close": 22753.2
+      },
+      {
+        "date": "2026-10-27",
+        "open": 22708.8,
+        "high": 22829.75,
+        "low": 22636.85,
+        "close": 22749.75
+      },
+      {
+        "date": "2026-10-28",
+        "open": 22678.0,
+        "high": 22778.05,
+        "low": 22497.7,
+        "close": 22698.85
+      },
+      {
+        "date": "2026-10-29",
+        "open": 22690.65,
+        "high": 22961.95,
+        "low": 22656.75,
+        "close": 22936.75
+      },
+      {
+        "date": "2026-10-30",
+        "open": 22964.5,
+        "high": 23118.1,
+        "low": 22905.1,
+        "close": 23053.1
+      },
+      {
+        "date": "2026-11-02",
+        "open": 23222.3,
+        "high": 23440.8,
+        "low": 23207.05,
+        "close": 23440.8
+      },
+      {
+        "date": "2026-11-03",
+        "open": 23582.25,
+        "high": 23810.85,
+        "low": 23482.8,
+        "close": 23810.85
+      },
+      {
+        "date": "2026-11-04",
+        "open": 23742.25,
+        "high": 23960.6,
+        "low": 23696.15,
+        "close": 23960.6
+      },
+      {
+        "date": "2026-11-05",
+        "open": 24378.05,
+        "high": 24579.9,
+        "low": 24296.3,
+        "close": 24536.6
+      },
+      {
+        "date": "2026-11-06",
+        "open": 24538.2,
+        "high": 25030.35,
+        "low": 24388.05,
+        "close": 25030.35
+      },
+      {
+        "date": "2026-11-08",
+        "open": 25070.45,
+        "high": 25131.85,
+        "low": 24985.3,
+        "close": 24986.4
+      },
+      {
+        "date": "2026-11-09",
+        "open": 25076.4,
+        "high": 25084.05,
+        "low": 24838.75,
+        "close": 25044.65
+      },
+      {
+        "date": "2026-11-11",
+        "open": 25337.8,
+        "high": 25424.35,
+        "low": 25095.35,
+        "close": 25255.05
+      },
+      {
+        "date": "2026-11-12",
+        "open": 25213.5,
+        "high": 25384.8,
+        "low": 25142.95,
+        "close": 25299.35
+      },
+      {
+        "date": "2026-11-13",
+        "open": 25209.85,
+        "high": 25246.35,
+        "low": 25054.4,
+        "close": 25144.3
+      },
+      {
+        "date": "2026-11-16",
+        "open": 25206.15,
+        "high": 25337.6,
+        "low": 25172.1,
+        "close": 25291.1
+      },
+      {
+        "date": "2026-11-17",
+        "open": 25277.3,
+        "high": 25501.35,
+        "low": 25267.3,
+        "close": 25387.4
+      },
+      {
+        "date": "2026-11-18",
+        "open": 25323.15,
+        "high": 25390.8,
+        "low": 25141.8,
+        "close": 25227.95
+      },
+      {
+        "date": "2026-11-19",
+        "open": 25186.8,
+        "high": 25514.3,
+        "low": 25104.8,
+        "close": 25514.3
+      },
+      {
+        "date": "2026-11-20",
+        "open": 25368.0,
+        "high": 25808.8,
+        "low": 25345.2,
+        "close": 25800.6
+      },
+      {
+        "date": "2026-11-23",
+        "open": 25929.15,
+        "high": 25992.6,
+        "low": 25343.85,
+        "close": 25349.65
+      },
+      {
+        "date": "2026-11-25",
+        "open": 25658.35,
+        "high": 25951.65,
+        "low": 25619.0,
+        "close": 25819.25
+      },
+      {
+        "date": "2026-11-26",
+        "open": 25873.2,
+        "high": 25974.95,
+        "low": 25733.5,
+        "close": 25884.5
+      },
+      {
+        "date": "2026-11-27",
+        "open": 25839.25,
+        "high": 25909.15,
+        "low": 25565.9,
+        "close": 25607.2
+      },
+      {
+        "date": "2026-11-30",
+        "open": 25785.7,
+        "high": 26150.55,
+        "low": 25729.65,
+        "close": 26150.55
+      },
+      {
+        "date": "2026-12-01",
+        "open": 26032.95,
+        "high": 26077.15,
+        "low": 25864.35,
+        "close": 25893.25
+      },
+      {
+        "date": "2026-12-02",
+        "open": 25800.7,
+        "high": 25813.85,
+        "low": 25536.8,
+        "close": 25670.0
+      },
+      {
+        "date": "2026-12-03",
+        "open": 25779.85,
+        "high": 25820.0,
+        "low": 25480.75,
+        "close": 25648.5
+      },
+      {
+        "date": "2026-12-04",
+        "open": 25677.65,
+        "high": 25802.65,
+        "low": 25457.15,
+        "close": 25698.9
       }
     ],
-    "laggards": [
+    "levels": [
       {
-        "name": "NIFTY REALTY",
-        "change_pct": -2.04,
-        "vs_benchmark_pct": -2.91
+        "kind": "high",
+        "price": 23175.25
       },
       {
-        "name": "NIFTY REITS REALTY",
-        "change_pct": -0.7,
-        "vs_benchmark_pct": -1.5699999999999998
+        "kind": "low",
+        "price": 22372.0
       },
       {
-        "name": "NIFTY PVT BANK",
-        "change_pct": -0.12,
-        "vs_benchmark_pct": -0.99
+        "kind": "high",
+        "price": 25424.35
       },
       {
-        "name": "NIFTY MS FIN SERV",
-        "change_pct": -0.09,
-        "vs_benchmark_pct": -0.96
+        "kind": "low",
+        "price": 25104.8
       },
       {
-        "name": "NIFTY CEMENT",
-        "change_pct": -0.07,
-        "vs_benchmark_pct": -0.94
+        "kind": "high",
+        "price": 25992.6
+      },
+      {
+        "kind": "high",
+        "price": 26150.55
       }
     ],
-    "rows": [
+    "zones": [
       {
-        "name": "NIFTY IT",
-        "change_pct": 4.62,
-        "vs_benchmark_pct": 3.75
+        "kind": "bullish",
+        "low": 24050.0,
+        "high": 24186.5,
+        "formed": 803,
+        "broken_at": 813
       },
       {
-        "name": "NIFTY MS IT TELCM",
-        "change_pct": 3.39,
-        "vs_benchmark_pct": 2.52
+        "kind": "bullish",
+        "low": 22845.0,
+        "high": 23175.25,
+        "formed": 867,
+        "broken_at": 876
       },
       {
-        "name": "NIFTY MIDSML HLTH",
-        "change_pct": 1.78,
-        "vs_benchmark_pct": 0.91
+        "kind": "bullish",
+        "low": 25095.35,
+        "high": 25424.35,
+        "formed": 883,
+        "broken_at": 889
       },
       {
-        "name": "NIFTY PHARMA",
-        "change_pct": 1.66,
-        "vs_benchmark_pct": 0.7899999999999999
-      },
-      {
-        "name": "NIFTY CONSR DURBL",
-        "change_pct": 1.59,
-        "vs_benchmark_pct": 0.7200000000000001
-      },
-      {
-        "name": "NIFTY METAL",
-        "change_pct": 1.48,
-        "vs_benchmark_pct": 0.61
-      },
-      {
-        "name": "NIFTY500 HEALTH",
-        "change_pct": 1.46,
-        "vs_benchmark_pct": 0.59
-      },
-      {
-        "name": "NIFTY HEALTHCARE",
-        "change_pct": 1.33,
-        "vs_benchmark_pct": 0.4600000000000001
-      },
-      {
-        "name": "NIFTY PSU BANK",
-        "change_pct": 1.08,
-        "vs_benchmark_pct": 0.21000000000000008
-      },
-      {
-        "name": "NIFTY CHEMICALS",
-        "change_pct": 0.86,
-        "vs_benchmark_pct": -0.010000000000000009
-      },
-      {
-        "name": "NIFTY FMCG",
-        "change_pct": 0.84,
-        "vs_benchmark_pct": -0.030000000000000027
-      },
-      {
-        "name": "NIFTY AUTO",
-        "change_pct": 0.59,
-        "vs_benchmark_pct": -0.28
-      },
-      {
-        "name": "NIFTY OIL AND GAS",
-        "change_pct": 0.43,
-        "vs_benchmark_pct": -0.44
-      },
-      {
-        "name": "NIFTY FINSEREXBNK",
-        "change_pct": 0.28,
-        "vs_benchmark_pct": -0.59
-      },
-      {
-        "name": "NIFTY FINSRV25 50",
-        "change_pct": 0.2,
-        "vs_benchmark_pct": -0.6699999999999999
-      },
-      {
-        "name": "NIFTY MEDIA",
-        "change_pct": 0.0,
-        "vs_benchmark_pct": -0.87
-      },
-      {
-        "name": "NIFTY CEMENT",
-        "change_pct": -0.07,
-        "vs_benchmark_pct": -0.94
-      },
-      {
-        "name": "NIFTY MS FIN SERV",
-        "change_pct": -0.09,
-        "vs_benchmark_pct": -0.96
-      },
-      {
-        "name": "NIFTY PVT BANK",
-        "change_pct": -0.12,
-        "vs_benchmark_pct": -0.99
-      },
-      {
-        "name": "NIFTY REITS REALTY",
-        "change_pct": -0.7,
-        "vs_benchmark_pct": -1.5699999999999998
-      },
-      {
-        "name": "NIFTY REALTY",
-        "change_pct": -2.04,
-        "vs_benchmark_pct": -2.91
+        "kind": "bullish",
+        "low": 25343.85,
+        "high": 25992.6,
+        "formed": 891,
+        "broken_at": 895
       }
     ]
   },
   "live": {
     "state": "ok",
-    "timestamp": "07-Dec-2026 15:40:00",
+    "timestamp": "17-Dec-2026 13:46:33",
     "nifty": {
       "indexName": "NIFTY 50",
-      "last": 25921.2,
-      "previousClose": 25698.9,
-      "change": 222.3,
-      "percChange": 0.87,
-      "open": 25726.9,
-      "high": 25921.2,
-      "low": 25677.0,
-      "indicativeClose": 25833.4,
+      "last": 25636.5,
+      "previousClose": 25666.7,
+      "change": -30.2,
+      "percChange": -0.12,
+      "open": 25596.2,
+      "high": 25665.45,
+      "low": 25455.9,
       "yearHigh": 26373.2,
       "yearLow": 22179.9,
-      "timeVal": "07-Dec-2026 15:40",
+      "timeVal": "17-Dec-2026 13:46",
       "comparisons": {
         "oneWeekAgo": {
-          "baseDate": "30-Nov-2026",
-          "baseValue": 26150.55,
-          "changePct": -0.88
+          "baseDate": "10-Dec-2026",
+          "baseValue": 25719.45,
+          "changePct": -0.32
         },
         "oneMonthAgo": {
-          "baseDate": "06-Nov-2026",
-          "baseValue": 25030.35,
-          "changePct": 3.56
+          "baseDate": "16-Nov-2026",
+          "baseValue": 25291.1,
+          "changePct": 1.37
         },
         "oneYearAgo": {
-          "baseDate": "05-Dec-2025",
-          "baseValue": 26186.45,
-          "changePct": -1.01
+          "baseDate": "16-Dec-2025",
+          "baseValue": 25860.1,
+          "changePct": -0.86
         }
       }
     },
     "sector_indices": [
       {
         "indexName": "NIFTY AUTO",
-        "last": 28119.35,
-        "previousClose": 27954.1,
-        "change": 165.25,
-        "percChange": 0.59,
-        "open": 27914.05,
-        "high": 28206.7,
-        "low": 27833.7,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 28368.95,
+        "previousClose": 28539.8,
+        "change": -170.85,
+        "percChange": -0.6,
+        "open": 28498.65,
+        "high": 28525.2,
+        "low": 28083.3,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY FINSRV25 50",
-        "last": 30594.85,
-        "previousClose": 30532.65,
-        "change": 62.2,
-        "percChange": 0.2,
-        "open": 30586.2,
-        "high": 30610.7,
-        "low": 30279.85,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 30389.25,
+        "previousClose": 30378.3,
+        "change": 10.95,
+        "percChange": 0.04,
+        "open": 30326.65,
+        "high": 30423.25,
+        "low": 30112.5,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY FMCG",
-        "last": 49622.25,
-        "previousClose": 49210.1,
-        "change": 412.15,
-        "percChange": 0.84,
-        "open": 49269.6,
-        "high": 49622.25,
-        "low": 49123.0,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 48524.95,
+        "previousClose": 48712.3,
+        "change": -187.35,
+        "percChange": -0.38,
+        "open": 48740.45,
+        "high": 48776.5,
+        "low": 48009.9,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY IT",
-        "last": 34443.95,
-        "previousClose": 32923.9,
-        "change": 1520.05,
-        "percChange": 4.62,
-        "open": 33151.35,
-        "high": 34444.85,
-        "low": 33132.95,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 32510.35,
+        "previousClose": 32949.8,
+        "change": -439.45,
+        "percChange": -1.33,
+        "open": 32441.05,
+        "high": 32863.75,
+        "low": 32244.65,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY MEDIA",
-        "last": 1692.75,
-        "previousClose": 1692.7,
-        "change": 0.05,
-        "percChange": 0.0,
-        "open": 1688.8,
-        "high": 1706.25,
-        "low": 1685.7,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 1637.85,
+        "previousClose": 1630.65,
+        "change": 7.2,
+        "percChange": 0.44,
+        "open": 1628.85,
+        "high": 1642.85,
+        "low": 1610.0,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY METAL",
-        "last": 11975.55,
-        "previousClose": 11801.2,
-        "change": 174.35,
-        "percChange": 1.48,
-        "open": 11800.65,
-        "high": 11975.55,
-        "low": 11768.7,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 11591.15,
+        "previousClose": 11647.0,
+        "change": -55.85,
+        "percChange": -0.48,
+        "open": 11640.85,
+        "high": 11720.95,
+        "low": 11547.9,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY PHARMA",
-        "last": 30337.15,
-        "previousClose": 29840.55,
-        "change": 496.6,
-        "percChange": 1.66,
-        "open": 29924.25,
-        "high": 30337.15,
-        "low": 29892.55,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 31282.55,
+        "previousClose": 30808.05,
+        "change": 474.5,
+        "percChange": 1.54,
+        "open": 30782.25,
+        "high": 31292.5,
+        "low": 30677.2,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY PSU BANK",
-        "last": 9700.65,
-        "previousClose": 9596.7,
-        "change": 103.95,
-        "percChange": 1.08,
-        "open": 9601.7,
-        "high": 9700.65,
-        "low": 9571.05,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 9340.05,
+        "previousClose": 9231.45,
+        "change": 108.6,
+        "percChange": 1.18,
+        "open": 9229.2,
+        "high": 9353.5,
+        "low": 9214.45,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY PVT BANK",
-        "last": 31809.1,
-        "previousClose": 31846.1,
-        "change": -37.0,
-        "percChange": -0.12,
-        "open": 31868.95,
-        "high": 31897.0,
-        "low": 31529.3,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 31721.65,
+        "previousClose": 31611.05,
+        "change": 110.6,
+        "percChange": 0.35,
+        "open": 31582.2,
+        "high": 31727.05,
+        "low": 31379.65,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY REALTY",
-        "last": 935.4,
-        "previousClose": 954.85,
-        "change": -19.45,
-        "percChange": -2.04,
-        "open": 950.3,
-        "high": 950.65,
-        "low": 928.4,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 948.45,
+        "previousClose": 949.7,
+        "change": -1.25,
+        "percChange": -0.13,
+        "open": 950.1,
+        "high": 954.3,
+        "low": 937.1,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY HEALTHCARE",
-        "last": 18479.65,
-        "previousClose": 18237.3,
-        "change": 242.35,
-        "percChange": 1.33,
-        "open": 18265.8,
-        "high": 18479.65,
-        "low": 18243.75,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 19060.7,
+        "previousClose": 18785.4,
+        "change": 275.3,
+        "percChange": 1.47,
+        "open": 18785.35,
+        "high": 19067.0,
+        "low": 18721.9,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY CONSR DURBL",
-        "last": 38323.45,
-        "previousClose": 37723.65,
-        "change": 599.8,
-        "percChange": 1.59,
-        "open": 37756.35,
-        "high": 38323.45,
-        "low": 37654.95,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 37926.7,
+        "previousClose": 38026.2,
+        "change": -99.5,
+        "percChange": -0.26,
+        "open": 38031.3,
+        "high": 38169.65,
+        "low": 37523.55,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY OIL AND GAS",
-        "last": 11363.7,
-        "previousClose": 11315.05,
-        "change": 48.65,
-        "percChange": 0.43,
-        "open": 11326.85,
-        "high": 11378.25,
-        "low": 11231.9,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 10903.6,
+        "previousClose": 10902.4,
+        "change": 1.2,
+        "percChange": 0.01,
+        "open": 10905.7,
+        "high": 10938.85,
+        "low": 10828.65,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY MIDSML HLTH",
-        "last": 57851.7,
-        "previousClose": 56838.65,
-        "change": 1013.05,
-        "percChange": 1.78,
-        "open": 56985.35,
-        "high": 57887.4,
-        "low": 56940.45,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 59042.2,
+        "previousClose": 58087.6,
+        "change": 954.6,
+        "percChange": 1.64,
+        "open": 58096.15,
+        "high": 59047.3,
+        "low": 57873.15,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY FINSEREXBNK",
-        "last": 32099.9,
-        "previousClose": 32011.8,
-        "change": 88.1,
-        "percChange": 0.28,
-        "open": 32092.65,
-        "high": 32146.9,
-        "low": 31632.1,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 31830.55,
+        "previousClose": 31930.2,
+        "change": -99.65,
+        "percChange": -0.31,
+        "open": 31837.0,
+        "high": 31954.0,
+        "low": 31533.75,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY MS FIN SERV",
-        "last": 22532.95,
-        "previousClose": 22553.45,
-        "change": -20.5,
-        "percChange": -0.09,
-        "open": 22591.05,
-        "high": 22618.15,
-        "low": 22326.1,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 22366.7,
+        "previousClose": 22257.1,
+        "change": 109.6,
+        "percChange": 0.49,
+        "open": 22280.35,
+        "high": 22429.4,
+        "low": 22086.3,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY MS IT TELCM",
-        "last": 10438.75,
-        "previousClose": 10096.35,
-        "change": 342.4,
-        "percChange": 3.39,
-        "open": 10133.7,
-        "high": 10438.75,
-        "low": 10122.75,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 10265.0,
+        "previousClose": 10312.9,
+        "change": -47.9,
+        "percChange": -0.46,
+        "open": 10270.9,
+        "high": 10319.95,
+        "low": 10213.1,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY CHEMICALS",
-        "last": 29412.05,
-        "previousClose": 29162.5,
-        "change": 249.55,
-        "percChange": 0.86,
-        "open": 29248.8,
-        "high": 29443.4,
-        "low": 29196.9,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 29357.3,
+        "previousClose": 29328.1,
+        "change": 29.2,
+        "percChange": 0.1,
+        "open": 29360.55,
+        "high": 29433.75,
+        "low": 29131.3,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY500 HEALTH",
-        "last": 24102.75,
-        "previousClose": 23756.5,
-        "change": 346.25,
-        "percChange": 1.46,
-        "open": 23805.0,
-        "high": 24102.75,
-        "low": 23777.65,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 24703.05,
+        "previousClose": 24367.6,
+        "change": 335.45,
+        "percChange": 1.38,
+        "open": 24365.5,
+        "high": 24709.25,
+        "low": 24278.65,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY REITS REALTY",
-        "last": 1932.25,
-        "previousClose": 1945.95,
-        "change": -13.7,
-        "percChange": -0.7,
-        "open": 1941.45,
-        "high": 1942.1,
-        "low": 1922.45,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 1948.2,
+        "previousClose": 1951.9,
+        "change": -3.7,
+        "percChange": -0.19,
+        "open": 1953.25,
+        "high": 1956.0,
+        "low": 1938.7,
+        "timeVal": "17-Dec-2026 13:46"
       },
       {
         "indexName": "NIFTY CEMENT",
-        "last": 14021.75,
-        "previousClose": 14031.65,
-        "change": -9.9,
-        "percChange": -0.07,
-        "open": 14039.25,
-        "high": 14059.9,
-        "low": 13937.75,
-        "timeVal": "07-Dec-2026 15:40"
+        "last": 13637.85,
+        "previousClose": 13724.5,
+        "change": -86.65,
+        "percChange": -0.63,
+        "open": 13693.7,
+        "high": 13713.6,
+        "low": 13539.6,
+        "timeVal": "17-Dec-2026 13:46"
       }
     ],
     "breadth": {
       "count": 123,
-      "rose": 110,
-      "fell": 11,
+      "rose": 65,
+      "fell": 56,
       "unchanged": 2,
       "topGainer": {
-        "name": "Nifty IT",
-        "last": 34443.95,
-        "change": 1520.05,
-        "percChange": 4.62
+        "name": "Nifty MidSmall Healthcare",
+        "last": 59042.2,
+        "change": 954.6,
+        "percChange": 1.64
       },
       "topLoser": {
-        "name": "Nifty Realty",
-        "last": 935.4,
-        "change": -19.45,
-        "percChange": -2.04
+        "name": "Nifty IT",
+        "last": 32510.35,
+        "change": -439.45,
+        "percChange": -1.33
       },
       "leftOut": [
         "INDIA VIX",
@@ -463,594 +765,34 @@
       "count": 21,
       "gainers": [
         {
-          "name": "Nifty IT",
-          "last": 34443.95,
-          "change": 1520.05,
-          "percChange": 4.62
+          "name": "Nifty MidSmall Healthcare",
+          "last": 59042.2,
+          "change": 954.6,
+          "percChange": 1.64
         },
         {
-          "name": "Nifty MidSmall IT and Telecom",
-          "last": 10438.75,
-          "change": 342.4,
-          "percChange": 3.39
+          "name": "Nifty Pharma",
+          "last": 31282.55,
+          "change": 474.5,
+          "percChange": 1.54
         }
       ],
       "losers": [
         {
-          "name": "Nifty Realty",
-          "last": 935.4,
-          "change": -19.45,
-          "percChange": -2.04
+          "name": "Nifty IT",
+          "last": 32510.35,
+          "change": -439.45,
+          "percChange": -1.33
         },
         {
-          "name": "Nifty REITS Realty",
-          "last": 1932.25,
-          "change": -13.7,
-          "percChange": -0.7
+          "name": "Nifty Cement",
+          "last": 13637.85,
+          "change": -86.65,
+          "percChange": -0.63
         }
       ]
     }
   },
-  "sparkline": [
-    {
-      "date": "2026-11-06",
-      "close": 23840
-    },
-    {
-      "date": "2026-11-06",
-      "close": 23875
-    },
-    {
-      "date": "2026-11-07",
-      "close": 23910
-    },
-    {
-      "date": "2026-11-07",
-      "close": 23945
-    },
-    {
-      "date": "2026-11-08",
-      "close": 23980
-    },
-    {
-      "date": "2026-11-08",
-      "close": 24015
-    },
-    {
-      "date": "2026-11-09",
-      "close": 24050
-    },
-    {
-      "date": "2026-11-09",
-      "close": 24085
-    },
-    {
-      "date": "2026-11-10",
-      "close": 24120
-    },
-    {
-      "date": "2026-11-10",
-      "close": 24155
-    },
-    {
-      "date": "2026-11-11",
-      "close": 23880
-    },
-    {
-      "date": "2026-11-11",
-      "close": 23915
-    },
-    {
-      "date": "2026-11-12",
-      "close": 23950
-    },
-    {
-      "date": "2026-11-12",
-      "close": 23985
-    },
-    {
-      "date": "2026-11-13",
-      "close": 24020
-    },
-    {
-      "date": "2026-11-13",
-      "close": 24055
-    },
-    {
-      "date": "2026-11-14",
-      "close": 24090
-    },
-    {
-      "date": "2026-11-14",
-      "close": 24125
-    },
-    {
-      "date": "2026-11-15",
-      "close": 24160
-    },
-    {
-      "date": "2026-11-15",
-      "close": 24195
-    },
-    {
-      "date": "2026-11-16",
-      "close": 23920
-    },
-    {
-      "date": "2026-11-16",
-      "close": 23955
-    },
-    {
-      "date": "2026-11-17",
-      "close": 23990
-    },
-    {
-      "date": "2026-11-17",
-      "close": 24025
-    },
-    {
-      "date": "2026-11-18",
-      "close": 24060
-    },
-    {
-      "date": "2026-11-18",
-      "close": 24095
-    },
-    {
-      "date": "2026-11-19",
-      "close": 24130
-    },
-    {
-      "date": "2026-11-19",
-      "close": 24165
-    },
-    {
-      "date": "2026-11-20",
-      "close": 24200
-    },
-    {
-      "date": "2026-11-20",
-      "close": 24235
-    }
-  ],
-  "structure": {
-    "state": "ok",
-    "candles": [
-      {
-        "date": "2026-11-01",
-        "open": 23800.0,
-        "high": 23825.0,
-        "low": 23780.0,
-        "close": 23800.0
-      },
-      {
-        "date": "2026-11-01",
-        "open": 23800.0,
-        "high": 23860.0,
-        "low": 23780.0,
-        "close": 23835.0
-      },
-      {
-        "date": "2026-11-02",
-        "open": 23835.0,
-        "high": 23895.0,
-        "low": 23815.0,
-        "close": 23870.0
-      },
-      {
-        "date": "2026-11-02",
-        "open": 23870.0,
-        "high": 23930.0,
-        "low": 23850.0,
-        "close": 23905.0
-      },
-      {
-        "date": "2026-11-03",
-        "open": 23905.0,
-        "high": 23965.0,
-        "low": 23885.0,
-        "close": 23940.0
-      },
-      {
-        "date": "2026-11-03",
-        "open": 23940.0,
-        "high": 24000.0,
-        "low": 23920.0,
-        "close": 23975.0
-      },
-      {
-        "date": "2026-11-04",
-        "open": 23975.0,
-        "high": 24035.0,
-        "low": 23955.0,
-        "close": 24010.0
-      },
-      {
-        "date": "2026-11-04",
-        "open": 24010.0,
-        "high": 24070.0,
-        "low": 23990.0,
-        "close": 24045.0
-      },
-      {
-        "date": "2026-11-05",
-        "open": 24045.0,
-        "high": 24105.0,
-        "low": 24025.0,
-        "close": 24080.0
-      },
-      {
-        "date": "2026-11-05",
-        "open": 24080.0,
-        "high": 24140.0,
-        "low": 24060.0,
-        "close": 24115.0
-      },
-      {
-        "date": "2026-11-06",
-        "open": 24115.0,
-        "high": 24140.0,
-        "low": 23820.0,
-        "close": 23840.0
-      },
-      {
-        "date": "2026-11-06",
-        "open": 23840.0,
-        "high": 23900.0,
-        "low": 23820.0,
-        "close": 23875.0
-      },
-      {
-        "date": "2026-11-07",
-        "open": 23875.0,
-        "high": 23935.0,
-        "low": 23855.0,
-        "close": 23910.0
-      },
-      {
-        "date": "2026-11-07",
-        "open": 23910.0,
-        "high": 23970.0,
-        "low": 23890.0,
-        "close": 23945.0
-      },
-      {
-        "date": "2026-11-08",
-        "open": 23945.0,
-        "high": 24005.0,
-        "low": 23925.0,
-        "close": 23980.0
-      },
-      {
-        "date": "2026-11-08",
-        "open": 23980.0,
-        "high": 24040.0,
-        "low": 23960.0,
-        "close": 24015.0
-      },
-      {
-        "date": "2026-11-09",
-        "open": 24015.0,
-        "high": 24075.0,
-        "low": 23995.0,
-        "close": 24050.0
-      },
-      {
-        "date": "2026-11-09",
-        "open": 24050.0,
-        "high": 24110.0,
-        "low": 24030.0,
-        "close": 24085.0
-      },
-      {
-        "date": "2026-11-10",
-        "open": 24085.0,
-        "high": 24145.0,
-        "low": 24065.0,
-        "close": 24120.0
-      },
-      {
-        "date": "2026-11-10",
-        "open": 24120.0,
-        "high": 24180.0,
-        "low": 24100.0,
-        "close": 24155.0
-      },
-      {
-        "date": "2026-11-11",
-        "open": 24155.0,
-        "high": 24180.0,
-        "low": 23860.0,
-        "close": 23880.0
-      },
-      {
-        "date": "2026-11-11",
-        "open": 23880.0,
-        "high": 23940.0,
-        "low": 23860.0,
-        "close": 23915.0
-      },
-      {
-        "date": "2026-11-12",
-        "open": 23915.0,
-        "high": 23975.0,
-        "low": 23895.0,
-        "close": 23950.0
-      },
-      {
-        "date": "2026-11-12",
-        "open": 23950.0,
-        "high": 24010.0,
-        "low": 23930.0,
-        "close": 23985.0
-      },
-      {
-        "date": "2026-11-13",
-        "open": 23985.0,
-        "high": 24045.0,
-        "low": 23965.0,
-        "close": 24020.0
-      },
-      {
-        "date": "2026-11-13",
-        "open": 24020.0,
-        "high": 24080.0,
-        "low": 24000.0,
-        "close": 24055.0
-      },
-      {
-        "date": "2026-11-14",
-        "open": 24055.0,
-        "high": 24115.0,
-        "low": 24035.0,
-        "close": 24090.0
-      },
-      {
-        "date": "2026-11-14",
-        "open": 24090.0,
-        "high": 24150.0,
-        "low": 24070.0,
-        "close": 24125.0
-      },
-      {
-        "date": "2026-11-15",
-        "open": 24125.0,
-        "high": 24185.0,
-        "low": 24105.0,
-        "close": 24160.0
-      },
-      {
-        "date": "2026-11-15",
-        "open": 24160.0,
-        "high": 24220.0,
-        "low": 24140.0,
-        "close": 24195.0
-      },
-      {
-        "date": "2026-11-16",
-        "open": 24195.0,
-        "high": 24220.0,
-        "low": 23900.0,
-        "close": 23920.0
-      },
-      {
-        "date": "2026-11-16",
-        "open": 23920.0,
-        "high": 23980.0,
-        "low": 23900.0,
-        "close": 23955.0
-      },
-      {
-        "date": "2026-11-17",
-        "open": 23955.0,
-        "high": 24015.0,
-        "low": 23935.0,
-        "close": 23990.0
-      },
-      {
-        "date": "2026-11-17",
-        "open": 23990.0,
-        "high": 24050.0,
-        "low": 23970.0,
-        "close": 24025.0
-      },
-      {
-        "date": "2026-11-18",
-        "open": 24025.0,
-        "high": 24085.0,
-        "low": 24005.0,
-        "close": 24060.0
-      },
-      {
-        "date": "2026-11-18",
-        "open": 24060.0,
-        "high": 24120.0,
-        "low": 24040.0,
-        "close": 24095.0
-      },
-      {
-        "date": "2026-11-19",
-        "open": 24095.0,
-        "high": 24155.0,
-        "low": 24075.0,
-        "close": 24130.0
-      },
-      {
-        "date": "2026-11-19",
-        "open": 24130.0,
-        "high": 24190.0,
-        "low": 24110.0,
-        "close": 24165.0
-      },
-      {
-        "date": "2026-11-20",
-        "open": 24165.0,
-        "high": 24225.0,
-        "low": 24145.0,
-        "close": 24200.0
-      },
-      {
-        "date": "2026-11-20",
-        "open": 24200.0,
-        "high": 24260.0,
-        "low": 24180.0,
-        "close": 24235.0
-      }
-    ],
-    "levels": [
-      {
-        "kind": "low",
-        "price": 23860.0
-      },
-      {
-        "kind": "low",
-        "price": 23860.0
-      },
-      {
-        "kind": "high",
-        "price": 24220.0
-      },
-      {
-        "kind": "high",
-        "price": 24220.0
-      },
-      {
-        "kind": "low",
-        "price": 23900.0
-      },
-      {
-        "kind": "low",
-        "price": 23900.0
-      }
-    ],
-    "zones": [
-      {
-        "kind": "bullish",
-        "low": 23820.0,
-        "high": 24140.0,
-        "formed": 10,
-        "broken_at": 19
-      },
-      {
-        "kind": "bullish",
-        "low": 23860.0,
-        "high": 24180.0,
-        "formed": 20,
-        "broken_at": 29
-      },
-      {
-        "kind": "bullish",
-        "low": 23900.0,
-        "high": 24220.0,
-        "formed": 30,
-        "broken_at": 39
-      }
-    ]
-  },
-  "days": [
-    {
-      "date": "2026-12-07",
-      "session_move_pct": null,
-      "updates": [
-        {
-          "slot": "09:00",
-          "title": "Pre-market plan",
-          "published": false,
-          "slot_time": "",
-          "basis": "",
-          "decision": "no_trade",
-          "label": "Not published yet",
-          "champion": "rules",
-          "model_confidence": {
-            "baseline": null,
-            "laya": null,
-            "jev": null
-          },
-          "change_since_prev": null,
-          "indicators": [],
-          "reasons": [],
-          "risk_flags": [],
-          "gate": [],
-          "contract": null,
-          "no_trade_reason": null,
-          "flux": null
-        },
-        {
-          "slot": "12:00",
-          "title": "Post-close plan",
-          "published": true,
-          "slot_time": "12:00",
-          "basis": "Archived NSE bars + live cm-market snapshot",
-          "decision": "no_trade",
-          "label": "Feed unavailable",
-          "champion": "rules",
-          "model_confidence": {
-            "baseline": null,
-            "laya": null,
-            "jev": null
-          },
-          "change_since_prev": null,
-          "indicators": [
-            [
-              "trend",
-              "up"
-            ],
-            [
-              "rsi",
-              "64.0"
-            ],
-            [
-              "macd",
-              "12.0"
-            ],
-            [
-              "macd_signal",
-              "8.5"
-            ],
-            [
-              "atr_pct",
-              "1.1"
-            ],
-            [
-              "volume_ratio",
-              "1.28"
-            ],
-            [
-              "breadth",
-              "0.8943089430894309"
-            ],
-            [
-              "put_call_ratio",
-              "0.92"
-            ],
-            [
-              "oi_change",
-              "1250.0"
-            ],
-            [
-              "dte",
-              "8"
-            ]
-          ],
-          "reasons": ["option_chain_unavailable"],
-          "risk_flags": [],
-          "gate": [],
-          "contract": null,
-          "no_trade_reason": "option_chain_unavailable",
-          "flux": {
-            "trend": "up",
-            "momentum_score": 0.6574,
-            "direction": "bullish",
-            "breadth": 0.8943089430894309,
-            "volume_ratio": 1.28,
-            "put_call_ratio": 0.92,
-            "oi_change": 1250.0,
-            "flow_known": true
-          }
-        }
-      ]
-    }
-  ],
   "equity_intraday": {
     "state": "unavailable",
     "mode": "paper",
@@ -1072,16 +814,129 @@
       "macro_event_calendar",
       "expiry_calendar"
     ],
-    "available": {},
+    "available": {
+      "nifty_50": {
+        "last": 25636.5,
+        "change": -30.2,
+        "perc_change": -0.12,
+        "previous_close": 25666.7,
+        "timestamp": "17-Dec-2026 13:46:33"
+      },
+      "nifty_next_50": {
+        "last": 72802.4,
+        "change": 63.55,
+        "perc_change": 0.09,
+        "previous_close": 72738.85,
+        "timestamp": "17-Dec-2026 13:46:33"
+      },
+      "india_vix": {
+        "last": 14.26,
+        "change": -0.32,
+        "perc_change": -2.17,
+        "previous_close": 14.58,
+        "timestamp": "17-Dec-2026 13:46:33"
+      }
+    },
     "signals": [],
     "metrics": {
       "closed_trades": null,
       "net_pnl_inr": null,
       "net_expectancy": null
+    },
+    "date": "2026-12-17",
+    "generated_at": "2026-12-17T08:16:43.548757+00:00",
+    "evidence": {
+      "trading_days": 1,
+      "evidence_window_days": 1,
+      "metrics_complete": false,
+      "closed_trades": null,
+      "net_pnl_inr": null,
+      "net_expectancy": null,
+      "research_gate_passed": false,
+      "live_trading_enabled": false,
+      "verdict": "paper_only",
+      "reason": "minimum paper window or positive after-cost expectancy not met"
     }
   },
+  "suggestion": {
+    "state": "paper_suggestion",
+    "basis": "live NSE cash index; points, not premium; no order path",
+    "timestamp": "17-Dec-2026 13:46:33",
+    "decision": "bullish",
+    "entry": 25636.5,
+    "stop": 24867.4,
+    "target": 25639.17,
+    "risk_points": 769.1,
+    "reward_points": 2.67,
+    "reward_to_risk": 0.0
+  },
+  "days": [
+    {
+      "date": "2026-12-17",
+      "session_move_pct": null,
+      "updates": [
+        {
+          "slot": "09:00",
+          "title": "Pre-market plan",
+          "published": false,
+          "slot_time": "",
+          "decision": "no_trade",
+          "label": "Not published yet",
+          "basis": "",
+          "champion": "rules",
+          "model_confidence": {
+            "baseline": null,
+            "laya": null,
+            "jev": null
+          },
+          "change_since_prev": null,
+          "indicators": [],
+          "reasons": [],
+          "risk_flags": [],
+          "gate": [],
+          "contract": null,
+          "no_trade_reason": null,
+          "flux": null
+        },
+        {
+          "slot": "12:00",
+          "title": "Post-close plan",
+          "published": true,
+          "slot_time": "12:00",
+          "basis": "Built from the archived session and the published option chain",
+          "decision": "no_trade",
+          "label": "No Trade",
+          "champion": "rules",
+          "model_confidence": {
+            "baseline": null,
+            "laya": null,
+            "jev": null
+          },
+          "change_since_prev": null,
+          "indicators": [],
+          "reasons": [
+            "option_chain_unavailable"
+          ],
+          "risk_flags": [],
+          "gate": [],
+          "contract": null,
+          "no_trade_reason": "option_chain_unavailable",
+          "flux": {
+            "trend": "unknown",
+            "momentum_score": 0.0,
+            "direction": "neutral",
+            "breadth": null,
+            "volume_ratio": null,
+            "put_call_ratio": null,
+            "oi_change": null,
+            "flow_known": false
+          }
+        }
+      ]
+    }
+  ],
   "evidence": {
-    "trading_days": 0,
+    "trading_days": 5,
     "closed_trades": 0,
     "net_expectancy": null,
     "discipline": {
@@ -1090,7 +945,7 @@
         "different_contract": 0,
         "skipped": 0,
         "added": 0,
-        "aligned_no_trade": 0
+        "aligned_no_trade": 5
       },
       "reasons": {
         "bad_setup": 0,
@@ -1104,9 +959,9 @@
       "discretionary_expectancy": null,
       "override_rate_pct": 0.0,
       "added_rate_pct": 0.0,
-      "trading_days": 0,
+      "trading_days": 5,
       "added_count": 0,
-      "added_limit_pct": 5.0,
+      "added_limit_pct": 10.0,
       "discipline_ok": true,
       "discipline_reasons": [],
       "added_note": "Trades taken with no system signal. Each one is either a missed opportunity or uncontrolled risk, never a validated result.",
@@ -1128,10 +983,25 @@
       "note": "A model earns its place by beating the rules-only baseline after charges. No model has been evaluated yet, so there is no comparison to show.",
       "baseline": null
     },
-    "go_no_go": null,
+    "go_no_go": {
+      "state": "ok",
+      "n_labels": 521,
+      "train": 349,
+      "holdout": 172,
+      "should_proceed": false,
+      "brier_score": 0.25000000000000006,
+      "random_entry_brier": 0.0,
+      "p_value": 1.0,
+      "reason": "Brier score does not beat random entry; Brier score 0.2500 exceeds threshold 0.25",
+      "diagnostics": {
+        "sessions": 866,
+        "with_chain": 866,
+        "with_next_bar": 865
+      }
+    },
     "equity_intraday": {
-      "trading_days": 0,
-      "evidence_window_days": 0,
+      "trading_days": 1,
+      "evidence_window_days": 1,
       "metrics_complete": false,
       "closed_trades": null,
       "net_pnl_inr": null,

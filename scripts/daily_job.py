@@ -477,9 +477,13 @@ def run(
             book, float(policy["discretionary"]["max_added_trade_rate_pct"])
         ),
         "contract": outcome["card"],
-        # This job only opens a position; no exit exists to settle. A row with
-        # P&L came from another book and must not be repriced against itself.
-        "ledger": ledger_card([]),
+        # Settlements are append-only rows that point at an entry. Showing them
+        # is the only honest ledger: an open entry has no P&L until the chain
+        # records an exit, and a row from another book must never be repriced.
+        "ledger": ledger_card([
+            row["ledger"] for row in book
+            if row.get("settlement_of") and row.get("ledger")
+        ]),
         "model": model_comparison(None),
     }
     # The equity lab has its own append-only evidence stream. It never joins

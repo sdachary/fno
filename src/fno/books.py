@@ -151,7 +151,14 @@ def system_metrics(trades: list[dict[str, Any]]) -> dict[str, Any]:
     accepting them, so mixing books is not reachable by accident.
     """
     rows = system_book(trades)
-    closed = [r for r in rows if r["action"] == "TAKE" and r.get("net_pnl_inr") is not None]
+    # A settlement is an append-only correction row pointing at its entry, not
+    # an edit of that entry. Both shapes count as closed; counting only TAKE
+    # rows would keep settled paper trades invisible forever.
+    closed = [
+        r for r in rows
+        if r.get("net_pnl_inr") is not None
+        and (r.get("settlement_of") or r["action"] == "TAKE")
+    ]
     pnls = [float(r["net_pnl_inr"]) for r in closed]
     return {
         "closed_trades": len(closed),
@@ -177,6 +184,10 @@ def divergence_summary(trades: list[dict[str, Any]]) -> dict[str, Any]:
     book_pnl: dict[str, list[float]] = {"system": [], "discretionary": []}
 
     for trade in trades:
+        if trade.get("settlement_of"):
+            # A close is not a second decision: counting it as a TAKE or a
+            # NO_TRADE would double-count trades and invent discipline.
+            continue
         counts[_classify(trade)] += 1
         if trade.get("reason") in reasons_tally:
             reasons_tally[trade["reason"]] += 1

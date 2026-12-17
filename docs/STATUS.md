@@ -49,6 +49,14 @@
   fixture only when the cache is genuinely empty; new sessions win on a date
   collision and a smaller set is never written. Backfill re-dispatched with the
   FO window narrowed to one day so only the index archive is re-fetched.
+- **Paper settlements (2026-12-17):** `src/fno/paper.py` closes open TAKE rows
+  with the backtest's own exit rules and `ledger.settle`, appending a new book
+  row with `settlement_of` instead of editing the entry. `books.system_metrics`
+  counts those as closed trades; `divergence_summary` skips them so a close is
+  not read as a second decision. The page's ledger now shows settled rows.
+  `scripts/settle_paper.py` is dry-run by default and refuses the committed
+  300-bar fixture — settling against it would publish a P&L that never happened.
+  Needs the real derived archive cache; 5 offline tests added.
 - **Eval gate / go-no-go:** the `run_eval.eval_set` mismatch was fixed on `main`
   in `2ec0950` and is pinned by `tests/test_finance_eval.py`. The fno go/no-go
   gate and the missing real feed both fail closed (`option_chain_unavailable`,

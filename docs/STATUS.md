@@ -6,14 +6,13 @@
 
 ---
 
-## Current status (2026-12-17, KAN-407) — continuous labels + sealed calibration
+## Current status (2026-12-17, KAN-407) — open-core public, honest go/no-go measured
 
-**Owner decisions (Question tool, 2026-12-17):** (1) tev/Ollama stays **advisory-only** —
-collect and calibrate its predictions offline, never let it change a decision (KAN-403
-stands); (2) training window is the **continuous genuine chain from 2024-07-05 → now**;
-(3) both pieces ship in one task. The "gap" was a URL artifact: the new public path
-serves 2024-07-05, 07-08, 08-01, 09-02, 10-01, 10-31, 11-01, 11-04, 2025-01-02 and
-2026-12-16 (all HTTP 200). There are no missing records to blame in that window.
+**Repository visibility:** `sdachary/fno` is now **public (open-core)**. Owner decision 2026-12-17:
+this is research, so no secret or confidential data is exposed — the git history was scanned
+(no `.env`, wallet, credential paths or token literals), only public NSE hostnames appear in
+tracked files, and `ORACLE_*` / `OLLAMA_BASE_URL` / Cloudflare values remain encrypted GitHub
+Actions secrets. Public repos get unlimited hosted-runner minutes, which unblocked this work.
 
 - `config/eval.toml` — owner-set numbers only (`split.train_fraction = 0.67` carried over
   from `run_gonogo.py`, `go_no_go.brier_threshold = 0.25`, `min_labels = 50`,
@@ -23,12 +22,30 @@ serves 2024-07-05, 07-08, 08-01, 09-02, 10-01, 10-31, 11-01, 11-04, 2025-01-02 a
   test** split; fits `baseline.LogisticBaseline` on train only; Brier + reliability on
   validation and once on the sealed test. `tev_probabilities()` returns `None` when
   `OLLAMA_BASE_URL` is unset, so an unavailable endpoint is never a fabricated number.
+  A single-class outcome is an honest go/no-go NO with base-rate Brier/reliability, not a crash.
 - `scripts/research_pipeline.py` + `.github/workflows/research-train.yml` — dispatch-only,
-  fully cloud: fetch the window into Oracle, build real labels, append a `model_evaluation`
-  row. `scripts/verify_research.py` prints actual stored counts and Brier/reliability.
-- `scripts/oracle_schema.sql` + `src/fno/oracle.py` — append-only `model_evaluation` table.
-- Offline: 679 Python + 11 Node tests OK; new tests pin the sealed split, fail-closed
-  config, tev skip/collect paths and the append-only audit table.
+  fully cloud, with `full` / `count` / `evaluate` modes and a resumable fetch that skips
+  dates already in Oracle. `scripts/verify_research.py` prints actual stored counts and
+  Brier/reliability. `scripts/oracle_schema.sql` + `src/fno/oracle.py` add the append-only
+  `model_evaluation` table.
+- Offline: 680 Python + 11 Node tests OK.
+- **Cloud evidence (2026-12-17):** the first full-window fetch run `50019181188` hit the
+  3-hour runner cap but committed 139 genuine chains; `count` run `50056192313` reported
+  `count 139`, first `2024-07-05`, last `2026-12-16`. After making the repo public,
+  `evaluate` run `50058510928` finished green: **86 labels**, split **57 / 14 / 15**,
+  `state blocked`, reason *single-class training outcomes; no supervised signal to fit*,
+  class balance **57 negative / 0 positive**, validation and sealed-test
+  `base_rate_control` Brier **0.0** with 1 reliability bin, `tev advisory state
+  unavailable`. `VERIFY OK: real labels, a sealed measurement and stored calibration`.
+  A Brier of 0.0 here is the **base-rate control** (every outcome was a loss, so predicting
+  0 is correct) — it is not evidence of a predictive model. No model was promoted, no
+  paper trade was fabricated and no real order was placed.
+
+**Owner decisions (Question tool, 2026-12-17):** tev/Ollama stays **advisory-only**; the
+training window is the **continuous genuine chain from 2024-07-05 → now**; both the baseline
+go/no-go and the tev calibration ship in one task. The "gap" was a URL artifact — the new
+public path returns HTTP 200 for 2024-07-05, 07-08, 08-01, 09-02, 10-01, 10-31, 11-01,
+11-04, 2025-01-02 and 2026-12-16. There are no missing records to blame in that window.
 
 ## Current status (2026-12-17, KAN-406) — genuine daily chain
 

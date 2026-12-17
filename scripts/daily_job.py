@@ -440,6 +440,14 @@ def run(
         # Never fall back to local files or an unofficial source in production.
         print("NOTHING TO PUBLISH: no index cache in Oracle", file=sys.stderr)
         return 2
+    if len(bars) < MIN_INDEX_BARS:
+        # Log the actual count for diagnostics; the backfill should have
+        # populated at least MIN_INDEX_BARS sessions. This indicates a cache
+        # corruption or configuration issue.
+        print(f"WARNING: Oracle index cache has only {len(bars)} sessions "
+              f"(expected at least {MIN_INDEX_BARS}). "
+              f"Date range: {bars[0]['date'] if bars else 'N/A'} "
+              f"to {bars[-1]['date'] if bars else 'N/A'}", file=sys.stderr)
     outcome = decide(day, conditions, policy, conn, bars=bars)
     if outcome["refused"] in ("no_index_data", "insufficient_history"):
         # Nothing to render that would not be a lie. Not the same as a refusal to

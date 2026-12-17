@@ -112,6 +112,17 @@ class TestResearch(unittest.TestCase):
         self.assertTrue(result["frozen_test_score"]["reliability"])
         self.assertEqual(result["frozen_test_score"]["tev"]["state"], "unavailable")
 
+    def test_single_class_labels_block_the_fit_but_record_a_base_rate(self):
+        entries = [{**_entry(i), "labels": {"h1": {"net_return_inr": -100.0}}}
+                   for i in range(120)]
+        with patch.dict(os.environ, {}, clear=True):
+            result = research.evaluate(entries, research.load_eval_config(str(self.config)))
+        self.assertEqual(result["state"], "blocked")
+        self.assertIn("single-class", result["reason"])
+        self.assertEqual(result["class_balance"], {"positive": 0, "negative": 80})
+        self.assertEqual(result["frozen_test_score"]["model"], "base_rate_control")
+        self.assertIn("brier_score", result["frozen_test_score"])
+
     def test_tev_is_advisory_only_and_skips_cleanly_without_endpoint(self):
         entries = [_entry(i) for i in range(3)]
         config = research.load_eval_config(str(self.config))

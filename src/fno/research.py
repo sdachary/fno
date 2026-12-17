@@ -155,6 +155,28 @@ def tev_probabilities(entries: list[dict[str, Any]], config: dict[str, Any]) -> 
     return probabilities
 
 
+def base_rate_score(window: list[dict[str, Any]], config: dict[str, Any],
+                    tev_state: str = "unavailable") -> dict[str, Any] | None:
+    """The random-entry control: computable even when a fit is impossible."""
+    numbers = eval_numbers(config)
+    vectors, usable, outcomes = _vectors_and_outcomes(window, "h1")
+    if not vectors or not outcomes:
+        return None
+    rate = sum(outcomes) / len(outcomes)
+    verdict = gonogo.evaluate_go_no_go(
+        usable, horizon="h1", predictions=[rate] * len(outcomes),
+        brier_threshold=numbers["brier_threshold"], min_labels=1,
+    )
+    return {
+        "model": "base_rate_control", "n": len(usable),
+        "base_rate": rate, "brier_score": verdict.brier_score,
+        "random_entry_brier": verdict.random_entry_brier,
+        "reliability": verdict.reliability,
+        "tev": {"state": tev_state, "reason": "OLLAMA_BASE_URL is not configured"
+                if tev_state == "unavailable" else None},
+    }
+
+
 def evaluate(entries: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, Any]:
     """Fit on train, select on validation, score the frozen test exactly once."""
     numbers = eval_numbers(config)
@@ -164,12 +186,25 @@ def evaluate(entries: list[dict[str, Any]], config: dict[str, Any]) -> dict[str,
     # The 50-label floor applies to the whole study, not to each split: with a
     # 67/16/17 split no single window could ever reach it. Window scores are
     # measurements, so they are computed for whatever the window contains.
-    if len(entries) < min_labels or len(vectors) < 10 or not outcomes_train \
-            or len(set(outcomes_train)) < 2:
+    if len(entries) < min_labels:
         return {
-            "state": "blocked", "reason": "insufficient or single-class training labels",
-            "n_labels": len(entries), "train": len(train),
-            "validation": len(validation), "frozen_test": len(frozen),
+            "state": "blocked", "reason": f"insufficient labels: {len(entries)} < {min_labels}",
+            "n_labels": len(entries), "min_labels": min_labels,
+            "train": len(train), "validation": len(validation), "frozen_test": len(frozen),
+        }
+    if len(vectors) < 10 or not outcomes_train or len(set(outcomes_train)) < 2:
+        # A single-class outcome is a result, not a crash: there is no signal to
+        # fit, and inventing a positive class would be fitting the archive. The
+        # base-rate control still gives an honest Brier/reliability measurement.
+        return {
+            "state": "blocked",
+            "reason": "single-class training outcomes; no supervised signal to fit",
+            "n_labels": len(entries), "min_labels": min_labels,
+            "train": len(train), "validation": len(validation), "frozen_test": len(frozen),
+            "class_balance": {"positive": sum(outcomes_train),
+                              "negative": len(outcomes_train) - sum(outcomes_train)},
+            "validation_score": base_rate_score(validation, config),
+            "frozen_test_score": base_rate_score(frozen, config),
         }
 
     model = baseline.LogisticBaseline.fit(vectors, outcomes_train)

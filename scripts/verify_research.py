@@ -41,22 +41,27 @@ def main(argv: list[str] | None = None) -> int:
     print(f"labels: {result.get('n_labels')}")
     print(f"train/validation/frozen_test: "
           f"{result.get('train')}/{result.get('validation')}/{result.get('frozen_test')}")
-    print(f"validation brier: {validation.get('brier_score')}")
-    print(f"frozen_test brier: {frozen.get('brier_score')}")
+    print(f"reason: {result.get('reason')}")
+    print(f"class balance: {result.get('class_balance')}")
+    print(f"validation model: {validation.get('model')} brier: {validation.get('brier_score')}")
+    print(f"frozen_test model: {frozen.get('model')} brier: {frozen.get('brier_score')}")
     print(f"frozen_test reliability bins: {len(frozen.get('reliability') or [])}")
     print(f"tev advisory state: {tev.get('state')}")
     print(f"tev frozen_test brier: {tev.get('brier_score')}")
 
-    if result.get("state") != "ok":
+    if result.get("state") not in ("ok", "blocked"):
         print(f"VERIFY FAILED: evaluation state is {result.get('state')}", file=sys.stderr)
         return 1
     if (result.get("n_labels") or 0) < minimum:
         print(f"VERIFY FAILED: {result.get('n_labels')} labels < {minimum}", file=sys.stderr)
         return 1
     if not frozen:
-        print("VERIFY FAILED: no sealed frozen-test score", file=sys.stderr)
+        print("VERIFY FAILED: no sealed frozen-test measurement", file=sys.stderr)
         return 1
-    print("VERIFY OK: real labels, a sealed test and stored calibration")
+    if result.get("state") == "blocked" and "single-class" not in str(result.get("reason", "")):
+        print("VERIFY FAILED: blocked without an honest explanation", file=sys.stderr)
+        return 1
+    print("VERIFY OK: real labels, a sealed measurement and stored calibration")
     return 0
 
 

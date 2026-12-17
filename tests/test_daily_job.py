@@ -197,7 +197,9 @@ class DailyFetchCache(unittest.TestCase):
             return {"date": "2026-12-16", "status": "ok"}
 
         with patch.object(daily_job.oracle, "connect", return_value=conn), \
-             patch.object(daily_job.oracle, "load_index_cache", return_value=[{"close": 1.0}]), \
+             patch.object(daily_job.oracle, "load_index_cache", return_value=[
+                 {"date": "2026-12-15", "close": 1.0}
+             ]), \
              patch.object(daily_job.oracle, "upsert_manifest"), \
              patch.object(daily_job.oracle, "put_index_cache") as put, \
              patch.object(daily_job.nse, "fetch_fo_day", ok_fo), \
@@ -206,7 +208,16 @@ class DailyFetchCache(unittest.TestCase):
              patch.object(daily_job, "run", return_value=0), \
              patch.object(sys, "argv", ["daily_job.py", "--fetch", "--day", "2026-12-16"]):
             self.assertEqual(daily_job.main(), 0)
-        put.assert_called_once_with(conn, "archive", "NIFTY", [{"date": "2026-12-16", "close": 1.0}])
+        # Should merge existing (2026-12-15) with fetched (2026-12-16)
+        put.assert_called_once()
+        args, _ = put.call_args
+        self.assertEqual(args[0], conn)
+        self.assertEqual(args[1], "archive")
+        self.assertEqual(args[2], "NIFTY")
+        merged = args[3]
+        self.assertEqual(len(merged), 2)
+        self.assertEqual(merged[0]["date"], "2026-12-15")
+        self.assertEqual(merged[1]["date"], "2026-12-16")
 
 
 class VerdictWording(unittest.TestCase):

@@ -43,6 +43,12 @@
   table in `scripts/oracle_schema.sql`. `oracle.apply_schema()` now applies the
   committed DDL idempotently from the seed workflow. An uncaught job failure
   exits 3, so a crash is no longer reported green as an honest NO_TRADE (rc 1).
+- **Seed must not shrink the cache (2026-12-17):** re-running `seed-oracle.yml`
+  to apply the schema wrote the 300-bar CI fixture over the restored 1,468-bar
+  archive. `seed_oracle.merge_index_cache()` now merges by date and uses the
+  fixture only when the cache is genuinely empty; new sessions win on a date
+  collision and a smaller set is never written. Backfill re-dispatched with the
+  FO window narrowed to one day so only the index archive is re-fetched.
 - **Eval gate / go-no-go:** the `run_eval.eval_set` mismatch was fixed on `main`
   in `2ec0950` and is pinned by `tests/test_finance_eval.py`. The fno go/no-go
   gate and the missing real feed both fail closed (`option_chain_unavailable`,

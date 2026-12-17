@@ -569,20 +569,24 @@ def main(argv: list[str] | None = None) -> int:
                 oracle.upsert_manifest(conn, feed, record)
                 if feed == "index":
                     fetched_bars = nse.read_index_bars(INDEX_DEST)
-                    # Merge with existing archive cache instead of replacing it.
-                    # Load existing archive, merge by date (keep latest per date), store back.
-                    existing_bars = oracle.load_index_cache(conn, "archive", "NIFTY") or []
-                    by_date = {b["date"]: b for b in existing_bars}
-                    for b in fetched_bars:
-                        by_date[b["date"]] = b
-                    merged_bars = sorted(by_date.values(), key=lambda b: b["date"])
-                    oracle.put_index_cache(conn, "archive", "NIFTY", merged_bars)
-                    added = len(merged_bars) - len(existing_bars)
-                    if added:
-                        print(f"{day} index cache updated: +{added} sessions "
-                              f"(total {len(merged_bars)})", file=sys.stderr)
+                    # A missing session file is not an empty history. Writing an
+                    # empty merge over a populated cache is how the 1,476-session
+                    # archive was lost in the first place (KAN-397 follow-up).
+                    if not fetched_bars:
+                        print(f"{day} index cache unchanged: no bars fetched", file=sys.stderr)
                     else:
-                        print(f"{day} index cache unchanged: no new sessions", file=sys.stderr)
+                        existing_bars = oracle.load_index_cache(conn, "archive", "NIFTY") or []
+                        by_date = {b["date"]: b for b in existing_bars}
+                        for b in fetched_bars:
+                            by_date[b["date"]] = b
+                        merged_bars = sorted(by_date.values(), key=lambda b: b["date"])
+                        oracle.put_index_cache(conn, "archive", "NIFTY", merged_bars)
+                        added = len(merged_bars) - len(existing_bars)
+                        if added:
+                            print(f"{day} index cache updated: +{added} sessions "
+                                  f"(total {len(merged_bars)})", file=sys.stderr)
+                        else:
+                            print(f"{day} index cache unchanged: no new sessions", file=sys.stderr)
                 print(f"{record['date']} {fetch.__name__}: {record['status']}")
             except Exception as exc:  # the network may fail; the decision may not
                 print(f"{day} {fetch.__name__} failed: {exc}", file=sys.stderr)

@@ -22,11 +22,17 @@
   bars. A missing session file leaves the existing archive cache intact, so a
   delayed NSE archive can no longer make the published snapshot look stale by
   erasing its own history (KAN-397).
-- **Known issue**: Oracle index cache currently only retains the most recent
-  session instead of the full 1476-session history from the backfill. The
-  daily job correctly fails closed with "insufficient_history" when the cache
-  has fewer than 60 sessions. Root cause under investigation (Oracle cache
-  visibility across workflow runs).
+- **Oracle index cache (root cause found 2026-12-17, fix not yet pushed)**: the
+  1,476-session CLOB was overwritten by the daily `--fetch` step on a fresh
+  runner. Before `86c17e6` it wrote only the one fetched session; KAN-397's
+  merge then removed the `if fetched_bars:` guard, so a `missing` fetch wrote an
+  empty array over the cache. CI runs `49941758138` / `49945258360` show the
+  collapse (1 session → no cache). A separate regression in `0283479` called
+  `lob.read(65536)`; oracledb takes OFFSET first, so small CLOBs read empty and
+  large ones loop forever. Fixed locally: `lob.read()`, the empty-fetch guard
+  restored, and a read-aware fake LOB in the tests. The cache row still needs a
+  `backfill-oracle.yml` re-run to restore the history; until then the job
+  correctly fails closed with `insufficient_history`.
 - Missing values remain unavailable; a real zero is still shown as zero. The
   frontend covers both published daily slots, clears its loading state after
   either feed fails, and retains the last successful live snapshot on a

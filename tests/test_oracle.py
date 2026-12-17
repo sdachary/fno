@@ -57,11 +57,18 @@ class FakeConn:
 
 
 class FakeLob:
-    def __init__(self):
+    def __init__(self, text=""):
         self.chunks = []
+        self.text = text
 
     def write(self, chunk, offset):
         self.chunks.append(chunk)
+        self.text = "".join(self.chunks)
+
+    def read(self, offset=1, amount=None):
+        # oracledb 26.x: offset is the first positional arg, amount the second.
+        start = max(offset - 1, 0)
+        return self.text[start:] if amount is None else self.text[start:start + amount]
 
     def free(self):
         pass
@@ -96,6 +103,35 @@ class TestOracleWrapper(unittest.TestCase):
                          [{"close": 1.0}])
         conn = FakeConn([(json.dumps(42),)])
         self.assertEqual(oracle.load_config(conn, "target"), 42)
+
+    def test_load_index_cache_reads_the_whole_clob(self):
+        bars = [{"date": f"2020-01-{(i % 28) + 1:02d}", "close": i} for i in range(1476)]
+        conn = FakeConn([(FakeLob(json.dumps(bars)),)])
+        self.assertEqual(len(oracle.load_index_cache(conn, "archive", "NIFTY")), 1476)
+
+    def test_load_index_cache_does_not_pass_read_argument_as_offset(self):
+        # read(65536) means "start at char 65536" in oracledb, not "read 65536
+        # chars": it empties small CLOBs and loops forever on large ones.
+        class SpyLob(FakeLob):
+            def __init__(self, text):
+                super().__init__(text)
+                self.calls = []
+
+            def read(self, offset=1, amount=None):
+                self.calls.append((offset, amount))
+                return super().read(offset, amount)
+
+        lob = SpyLob(json.dumps([{"date": "2024-01-01", "close": 1.0}]))
+        conn = FakeConn([(lob,)])
+        self.assertEqual(oracle.load_index_cache(conn, "archive", "NIFTY"),
+                         [{"date": "2024-01-01", "close": 1.0}])
+        self.assertEqual(lob.calls, [(1, None)])
+
+    def test_empty_and_invalid_clob_return_an_empty_cache(self):
+        empty = oracle.load_index_cache(FakeConn([(FakeLob("   "),)]), "archive", "NIFTY")
+        self.assertEqual(empty, [])
+        invalid = oracle.load_index_cache(FakeConn([(FakeLob("not json"),)]), "archive", "NIFTY")
+        self.assertEqual(invalid, [])
 
     def test_base64_wallet_zip_is_extracted_to_a_directory(self):
         buf = io.BytesIO()

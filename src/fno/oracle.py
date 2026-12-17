@@ -184,15 +184,10 @@ def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str
         return None
     lob = row[0]
     if hasattr(lob, "read"):
-        # Read CLOB in chunks to handle large payloads reliably
-        chunks = []
-        chunk_size = 65536
-        while True:
-            chunk = lob.read(chunk_size)
-            if not chunk:
-                break
-            chunks.append(chunk)
-        payload = "".join(chunks)
+        # oracledb's LOB.read(offset=1, amount=None) takes OFFSET first, not
+        # amount: read(65536) would skip the first 64 KiB (and loop forever on
+        # larger payloads). A bare read() returns the whole CLOB at any size.
+        payload = lob.read()
     else:
         payload = lob
     if not payload or not payload.strip():

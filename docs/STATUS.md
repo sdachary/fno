@@ -57,6 +57,12 @@
   `scripts/settle_paper.py` is dry-run by default and refuses the committed
   300-bar fixture — settling against it would publish a P&L that never happened.
   Needs the real derived archive cache; 5 offline tests added.
+- **Cloud-only settlement:** `.github/workflows/settle-paper.yml` is dispatch-only
+  and does the whole job on a runner — fetch FO + index, rebuild the derived
+  cache with `--rebuild`, settle with `--apply`, then verify the closed book in
+  Oracle. No local archive, local DB or committed fixture prices are involved.
+  The backfill re-run restored 900 index sessions (enough for the 60-session
+  warm-up gate), and run `49993022658` is the first cloud settlement.
 - **Eval gate / go-no-go:** the `run_eval.eval_set` mismatch was fixed on `main`
   in `2ec0950` and is pinned by `tests/test_finance_eval.py`. The fno go/no-go
   gate and the missing real feed both fail closed (`option_chain_unavailable`,

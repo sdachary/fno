@@ -425,8 +425,8 @@ class StatelessOraclePath(unittest.TestCase):
             self.assertIsNone(signals["evidence"]["net_expectancy"])
             self.assertEqual(signals["equity_intraday"]["state"], "unavailable")
             self.assertFalse(signals["evidence"]["equity_intraday"]["live_trading_enabled"])
-            self.assertTrue((pathlib.Path(d) / "index.html").exists())
-            headers = (pathlib.Path(d) / "_headers").read_text()
+            self.assertTrue((pathlib.Path(d) / "public" / "index.html").exists())
+            headers = (pathlib.Path(d) / "public" / "_headers").read_text()
             self.assertIn("X-Frame-Options: DENY", headers)
             self.assertIn("frame-ancestors 'none'", headers)
 

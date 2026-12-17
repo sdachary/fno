@@ -232,6 +232,56 @@ def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str
         return []
 
 
+def put_option_chain(conn: Any, session_date: str, symbol: str,
+                     record: dict[str, Any]) -> None:
+    """Persist one genuine daily chain by date, chunked like the index cache.
+
+    Callers must refuse an empty record: a missing session on a fresh runner is
+    not a chain, and writing it would look like a real feed to `decide()`.
+    """
+    rows = record.get("rows") or []
+    if not rows:
+        raise ValueError("refusing to persist an empty option chain")
+    payload = json.dumps(record)
+    lob = conn.createlob(_clob_type())
+    for offset in range(0, len(payload), 32000):
+        lob.write(payload[offset:offset + 32000], offset + 1)
+    with conn.cursor() as cur:
+        cur.execute(
+            "MERGE INTO option_chain c USING "
+            "(SELECT :d session_date, :s symbol FROM dual) x "
+            "ON (c.session_date = x.session_date AND c.symbol = x.symbol) "
+            "WHEN MATCHED THEN UPDATE SET c.source = :src, c.row_count = :n, c.payload = :j, "
+            "c.updated_at = SYSTIMESTAMP "
+            "WHEN NOT MATCHED THEN INSERT (session_date, symbol, source, row_count, payload) "
+            "VALUES (:d, :s, :src, :n, :j)",
+            d=session_date, s=symbol, src=record.get("source", ""), n=len(rows), j=lob,
+        )
+    conn.commit()
+
+
+def load_option_chain(conn: Any, session_date: str, symbol: str) -> dict[str, Any] | None:
+    """Read the chain for one session, or None when it was never persisted."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT payload FROM option_chain WHERE session_date = :d AND symbol = :s",
+            d=session_date, s=symbol,
+        )
+        row = cur.fetchone()
+    if row is None:
+        return None
+    lob = row[0]
+    payload = lob.read() if hasattr(lob, "read") else lob
+    if not payload or not str(payload).strip():
+        return None
+    try:
+        return json.loads(payload)
+    except json.JSONDecodeError as exc:
+        print(f"WARNING: invalid option chain payload for {session_date}: {exc}",
+              file=sys.stderr)
+        return None
+
+
 def put_config(conn: Any, key: str, value: Any) -> None:
     with conn.cursor() as cur:
         cur.setinputsizes(v=_clob_type())

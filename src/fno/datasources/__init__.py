@@ -11,6 +11,7 @@ from .nse_mcp import (
     NSEDirectDataSource,
     create_nse_source,
 )
+from .nse_public_archive import NSEPublicArchiveSource
 from .yahoo import YahooIndexSource
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "NSEMCPDataSource",
     "NSEDirectDataSource",
     "create_nse_source",
+    "NSEPublicArchiveSource",
     "YahooIndexSource",
 ]

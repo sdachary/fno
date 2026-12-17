@@ -33,7 +33,7 @@ class UndecidedIsNotANoTrade(unittest.TestCase):
         """Undecided state should not render as 'No trade'."""
         card = no_trade_card("option_chain_unavailable")
         self.assertEqual(card["state"], "undecided")
-        self.assertIn("NSE discontinued the F&O bhavcopy", card["refusal"])
+        self.assertIn("no genuine daily NIFTY chain persisted", card["refusal"])
 
     def test_undecided_states_no_rejection_count(self):
         """Undecided means no candidates were examined."""
@@ -43,7 +43,7 @@ class UndecidedIsNotANoTrade(unittest.TestCase):
     def test_undecided_explains_itself_in_words(self):
         """Undecided card should explain why."""
         card = no_trade_card("option_chain_unavailable")
-        self.assertIn("05-Jul-2024", card["refusal"])
+        self.assertIn("public F&O archive", card["refusal"])
 
     def test_every_feed_refusal_is_undecided(self):
         """All UNDECIDED codes should produce undecided state."""
@@ -261,6 +261,26 @@ class StatelessOraclePath(unittest.TestCase):
             self.assertTrue(panel.write_page(
                 page, target, {"days": []}, {"capital": {"paper_capital_inr": 100000}}
             ).exists())
+
+    def test_fo_rows_reads_the_persisted_chain_from_oracle(self):
+        rows = [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE", "EXPIRY_DT": "08-Jan-2024",
+                 "STRIKE_PR": "15000", "CLOSE": "100", "CONTRACTS": "1000"}]
+        conn = object()
+        with patch.object(daily_job.oracle, "load_option_chain",
+                          return_value={"rows": rows, "source": "nse_public_archive"}) as load:
+            self.assertEqual(daily_job.fo_rows(date(2024, 1, 8), conn), rows)
+            load.assert_called_once_with(conn, "2024-01-08", "NIFTY")
+        with patch.object(daily_job.oracle, "load_option_chain", return_value=None):
+            self.assertIsNone(daily_job.fo_rows(date(2024, 1, 8), object()))
+
+    def test_decide_fails_closed_without_a_persisted_chain(self):
+        policy = {"capital": {"paper_capital_inr": 100000.0},
+                  "risk": {"max_risk_per_trade_pct": 0.85}}
+        conn = object()
+        with patch.object(daily_job, "fo_rows", return_value=None):
+            outcome = daily_job.decide(date(2026, 12, 16), {"config_version": "x"},
+                                       policy, conn, bars=self.bars)
+        self.assertEqual(outcome["refused"], "option_chain_unavailable")
 
     def test_lot_size_comes_from_oracle_config_with_configured_fallback(self):
         with patch.object(daily_job.oracle, "load_config",

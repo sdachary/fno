@@ -60,12 +60,6 @@ FO_DEST = _SCRATCH / "fo"
 INDEX_DEST = _SCRATCH / "index"
 OUT_DIR = ROOT / "public"
 
-# The last day the free option chain exists, verified live: 05-Jul-2024 returns
-# 200 from NSE and every later date returns 404, while the index feed still
-# returns 200 to the present. Named so the page can say which feed ran out rather
-# than reporting a generic failure.
-FO_FEED_LAST_DAY = date(2024, 7, 5)
-
 # Trading assumptions live in config/trading.toml (KAN-198), not here. A
 # missing or null value fails closed as `unconfigured: <section>.<key>`.
 _TRADING = trading.load_trading()
@@ -82,8 +76,8 @@ REFUSAL_LABELS = {
     "no_index_data": "no index archive to read features from",
     "insufficient_history": f"fewer than {MIN_INDEX_BARS} index sessions of history",
     "option_chain_unavailable": (
-        f"NSE discontinued the F&O bhavcopy after {FO_FEED_LAST_DAY:%d-%b-%Y}; "
-        "no live option chain is available from the archived sources"
+        "no genuine daily NIFTY chain persisted for this session from the "
+        "public F&O archive"
     ),
     "option_chain_not_yet_published": "NSE has not published this session's chain yet",
     "no_call_candidates": "no NIFTY call in the DTE band is liquid enough to consider",
@@ -106,12 +100,17 @@ def load_toml(path: pathlib.Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
-def fo_rows(day: date) -> list[dict[str, str]] | None:
-    """The day's raw bhavcopy rows, or None when the feed has none for that day.
+def fo_rows(day: date, conn: Any | None = None) -> list[dict[str, str]] | None:
+    """The day's raw chain rows, or None when no genuine chain was persisted.
 
-    Found by globbing rather than by rebuilding the filename, so a differently
-    cased archive file is still found instead of being reported as a missing feed.
+    Production always supplies a connection: the chain is read from Oracle by
+    date, never from a local file or a synthesised quote. The `conn is None`
+    branch exists only for offline tests that patch FO_DEST with a small
+    fixture; it must never be reached by the daily job.
     """
+    if conn is not None:
+        record = oracle.load_option_chain(conn, day.isoformat(), "NIFTY")
+        return record["rows"] if record else None
     for path in sorted(FO_DEST.glob(f"fo*{day.year}bhav.csv.zip")):
         if nse._fo_stamp_to_date(path.name) == day:
             try:
@@ -192,16 +191,15 @@ def decide(
             "card": no_trade_card("insufficient_history"),
         }
 
-    rows = fo_rows(day)
+    rows = fo_rows(day, conn)
     if rows is None:
-        # Named precisely: this is a missing feed, not a gate refusal and not a
-        # failed download, and the two need different fixes.
-        code = (
-            "option_chain_unavailable"
-            if day > FO_FEED_LAST_DAY
-            else "option_chain_not_yet_published"
-        )
-        return {"refused": code, "book": [row], "card": no_trade_card(code)}
+        # No persisted chain for this date. Fail closed: a gate refusal would
+        # claim a setup was examined when no genuine chain was ever read.
+        return {
+            "refused": "option_chain_unavailable",
+            "book": [row],
+            "card": no_trade_card("option_chain_unavailable"),
+        }
 
     dte_min = trading.require(_TRADING, "execution.dte_min")
     dte_max = trading.require(_TRADING, "execution.dte_max")

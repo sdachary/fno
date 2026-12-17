@@ -33,6 +33,20 @@ CREATE TABLE index_cache (
     CONSTRAINT index_cache_pk PRIMARY KEY (session_date, symbol)
 );
 
+-- Genuine daily option chain, one record per session and underlying. The
+-- payload is the whole fetch record: raw rows plus provenance (source, URL,
+-- sha256, counts), so a decision can always name the chain it read. Missing
+-- sessions are never written here — an empty fetch is not a chain.
+CREATE TABLE option_chain (
+    session_date VARCHAR2(10) NOT NULL,
+    symbol       VARCHAR2(20) NOT NULL,
+    source       VARCHAR2(60) NOT NULL,
+    row_count    NUMBER NOT NULL,
+    payload      CLOB NOT NULL,
+    updated_at   TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL,
+    CONSTRAINT option_chain_pk PRIMARY KEY (session_date, symbol)
+);
+
 CREATE TABLE config (
     config_key VARCHAR2(100) PRIMARY KEY,
     value      CLOB NOT NULL

@@ -6,6 +6,37 @@
 
 ---
 
+## Current status (2026-12-17, KAN-406) — genuine daily chain
+
+**Owner decision (Question tool, 2026-12-17):** source = *another public daily-F&O archive*;
+the 2026-12-07 "no intraday feed, daily bars only" decision stands. Verified live: the old
+NSE path `/content/historical/DERIVATIVES/.../fo...bhav.csv.zip` 404s after 2024-07-05, while
+NSE's newer public path
+`https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_YYYYMMDD_F_0000.csv.zip`
+serves genuine daily rows through 2026-12-16 (2026-12-17 not yet published). No entitlement,
+no credentials, no third-party trust and no order path. This is a public archive, not a
+licensed feed.
+
+- `src/fno/datasources/nse_public_archive.py` — read-only `DataSource`. UDiFF columns map to
+  the legacy bhavcopy row keys the backtest already reads, so gate/features/selector/cost stay
+  on one code path. `fetch_chain(day)` returns the raw rows plus provenance (source, URL,
+  sha256, counts); a 404 yields a `missing` record with zero rows.
+- `scripts/oracle_schema.sql` + `src/fno/oracle.py` — new `option_chain(session_date, symbol)`
+  table, chunked CLOB write and whole-CLOB `read()` (never `read(65536)`, which is an offset).
+  Empty records are refused, so a missing session cannot erase a real chain.
+- `scripts/daily_job.py` — `decide()` reads the chain by date from Oracle through `fo_rows(day,
+  conn)`; no local file or synthetic quote in production. Missing chain still fails closed as
+  `UNDECIDED (option_chain_unavailable)`. The old "bhavcopy discontinued" wording was replaced
+  with the actual reason. The file-glob branch survives only for offline tests.
+- `scripts/fetch_chain.py` + `.github/workflows/chain-daily.yml` — dispatch-only, fully cloud:
+  fetch on the runner, write Oracle with secrets from env, run the daily job, then
+  `scripts/verify_chain_run.py` prints and checks the actual chain count and decision code.
+  A green workflow alone is not evidence.
+- Offline verification: `PYTHONPATH=src python3 -m unittest discover -s tests -q` → 672 tests OK
+  (20 skipped); `node --test tests/test_live_function.mjs tests/test_frontend.mjs
+  tests/test_visuals.mjs` → 11 passed. A read-only live probe of 2026-12-16 returned 41,101
+  archive rows, 935 NIFTY CE rows and 563 callable candidates.
+
 ## Current status (2026-12-13, KAN-370)
 
 - `web/index.html` is the deployed decision terminal. It reads the published

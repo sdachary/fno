@@ -1,0 +1,109 @@
+name: fno-chain-daily
+
+# Dispatch-only. Fetch one genuine daily NIFTY chain from the public F&O
+# archive, persist it in Oracle, run the normal daily job against that chain,
+# then verify the stored count and the published decision from real state.
+# There is no local archive, no fixture price and no scheduled trigger.
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Session date (YYYY-MM-DD); blank = today UTC"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fno-chain-daily
+  cancel-in-progress: false
+
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      # Secrets are read once here. A step-level `if:` referencing `secrets`
+      # makes GitHub reject the entire file, so the presence gate uses env.
+      HAS_ORACLE: ${{ secrets.ORACLE_USER != '' && secrets.ORACLE_PASSWORD != '' && secrets.ORACLE_DSN != '' && secrets.ORACLE_WALLET_BASE64 != '' }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      ORACLE_PASSWORD: ${{ secrets.ORACLE_PASSWORD }}
+      ORACLE_DSN: ${{ secrets.ORACLE_DSN }}
+      ORACLE_WALLET_BASE64: ${{ secrets.ORACLE_WALLET_BASE64 }}
+      ORACLE_WALLET_PASSWORD: ${{ secrets.ORACLE_WALLET_PASSWORD }}
+      FNO_DAY: ${{ github.event.inputs.day }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refuse to run without Oracle secrets
+        if: env.HAS_ORACLE != 'true'
+        run: |
+          echo "::error::ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN and ORACLE_WALLET_BASE64 secrets are required"
+          exit 1
+
+      - name: Install Oracle thin driver
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Resolve session date
+        id: session
+        run: |
+          if [ -n "$FNO_DAY" ]; then
+            echo "day=$FNO_DAY" >> "$GITHUB_OUTPUT"
+          else
+            echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch and persist the genuine daily chain
+        run: |
+          PYTHONPATH=src python scripts/fetch_chain.py --day "${{ steps.session.outputs.day }}"
+
+      - name: Run the daily job against the persisted chain
+        id: daily
+        run: |
+          # --fetch still adds the session's index bars to the Oracle cache;
+          # the option chain comes only from Oracle, never from a local file.
+          rc=0
+          PYTHONPATH=src python scripts/daily_job.py --day "${{ steps.session.outputs.day }}" --fetch || rc=$?
+          echo "daily_rc=$rc"
+          if [ "$rc" -gt 2 ]; then exit "$rc"; fi
+          if [ "$rc" -eq 2 ]; then
+            echo "::notice::Nothing to publish (rc 2) — no complete index session."
+          fi
+          if [ "$rc" -eq 1 ]; then
+            echo "::notice::Refused to publish (rc 1) — policy or book check failed."
+          fi
+          if [ "$rc" -eq 0 ]; then echo "published=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Verify chain count and the actual decision
+        run: |
+          PYTHONPATH=src python scripts/verify_chain_run.py \
+            --day "${{ steps.session.outputs.day }}" --signals public/signals.json
+
+      - name: Publish the Oracle snapshot to the Pages output
+        if: steps.daily.outputs.published == 'true'
+        run: |
+          # Cloudflare Pages serves web/. Copy only the generated snapshot:
+          # public/index.html is the legacy panel, never the decision terminal.
+          if cmp -s public/signals.json web/signals.json; then
+            echo "Oracle snapshot is unchanged; nothing to publish."
+            exit 0
+          fi
+          cp public/signals.json web/signals.json
+          git add web/signals.json
+          if git diff --cached --quiet; then
+            echo "Oracle snapshot is unchanged; nothing to publish."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: publish genuine-chain Oracle snapshot (KAN-406)"
+          git pull --rebase origin main
+          git push origin HEAD:main

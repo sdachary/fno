@@ -297,6 +297,24 @@ class TestOracleWrapper(unittest.TestCase):
     def test_missing_config_returns_none(self):
         self.assertIsNone(oracle.load_config(FakeConn(), "missing"))
 
+    def test_option_chain_round_trip_reads_the_whole_clob(self):
+        record = {"date": "2026-12-16", "source": "nse_public_archive",
+                  "status": "ok", "row_count": 2,
+                  "rows": [{"SYMBOL": "NIFTY", "OPTION_TYP": "CE"}]}
+        conn = FakeConn()
+        oracle.put_option_chain(conn, "2026-12-16", "NIFTY", record)
+        sql = next(c[0] for c in conn.cursors[0].calls if c[0].startswith("MERGE"))
+        self.assertIn("MERGE INTO option_chain", sql)
+
+        payload = FakeLob(json.dumps(record))
+        loaded = oracle.load_option_chain(FakeConn([(payload,)]), "2026-12-16", "NIFTY")
+        self.assertEqual(loaded, record)
+
+    def test_empty_chain_is_never_persisted_and_missing_reads_none(self):
+        with self.assertRaises(ValueError):
+            oracle.put_option_chain(FakeConn(), "2026-12-16", "NIFTY", {"rows": []})
+        self.assertIsNone(oracle.load_option_chain(FakeConn(), "2026-12-17", "NIFTY"))
+
 
 if __name__ == "__main__":
     unittest.main()

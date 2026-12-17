@@ -195,7 +195,15 @@ def load_index_cache(conn: Any, session_date: str, symbol: str) -> list[dict[str
         payload = "".join(chunks)
     else:
         payload = lob
-    return json.loads(payload)
+    if not payload or not payload.strip():
+        # Empty or whitespace-only payload: treat as empty cache
+        return []
+    try:
+        return json.loads(payload)
+    except json.JSONDecodeError as exc:
+        # Log the error and return empty cache rather than crashing
+        print(f"WARNING: Failed to parse index cache JSON: {exc}", file=sys.stderr)
+        return []
 
 
 def put_config(conn: Any, key: str, value: Any) -> None:

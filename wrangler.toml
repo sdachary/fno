@@ -1,33 +1,31 @@
-# Cloudflare Pages configuration for fno Market Status.
-# Native Git integration builds web/ on push; functions/ is deployed with it.
-# No deploy step in GitHub Actions and no Cloudflare token in CI.
+# Cloudflare Pages configuration for fno (single deployment).
+# Repo is connected to Cloudflare Pages: pushes deploy web/ + functions/.
+# No separate Worker deployments needed.
 
 name = "fno-signals"
-compatibility_date = "2024-11-01"
+compatibility_date = "2024-12-01"
 pages_build_output_dir = "web"
 
-# KV namespace for signals.json (optional, can use R2)
-# kv_namespaces = [
-#   { binding = "SIGNALS_KV", id = "your-kv-namespace-id" }
-# ]
+# Bindings (create resources with wrangler, then bind in Pages dashboard/project)
+#   wrangler kv namespace create SIGNALS_KV
+#   wrangler r2 bucket create fno-data
+#
+# Then add bindings in Cloudflare Pages > Settings > Functions:
+#   KV binding: SIGNALS_KV  -> <namespace id>
+#   R2 binding: DATA_BUCKET -> fno-data
+#
+# Or deploy with:
+#   wrangler pages deploy web --project-name fno-signals
 
-# R2 bucket for historical data (optional)
-# r2_buckets = [
-#   { binding = "DATA_BUCKET", bucket_name = "fno-data" }
-# ]
+[[kv_namespaces]]
+binding = "SIGNALS_KV"
+id = "<SET_KV_NAMESPACE_ID>"
+preview_id = "<SET_KV_PREVIEW_NAMESPACE_ID>"
 
-# Environment variables (set in Cloudflare Pages dashboard)
-# [vars]
-# FNO_CAPITAL = "100000"
-# FNO_TOTAL_LOSS_CAP = "30000"
-# FNO_TARGET_INR = "450"
-# FNO_STOP_PCT = "0.03"
-# FNO_SLIPPAGE_INR = "0.5"
+[[r2_buckets]]
+binding = "DATA_BUCKET"
+bucket_name = "fno-data"
+preview_bucket_name = "fno-data-preview"
 
-# Custom domain (configure in Cloudflare Pages dashboard after deploy)
-# routes = [
-#   { pattern = "fno.vayalabs.in/*", zone_name = "vayalabs.in" }
-# ]
-
-# Build command (Cloudflare Pages runs this automatically for static sites)
-# No build command needed — pure static HTML + JSON
+[vars]
+GITHUB_REPO = "sdachary/fno"

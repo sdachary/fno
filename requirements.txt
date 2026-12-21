@@ -1,3 +1,16 @@
-# The only third-party runtime dependency: Oracle thin-mode driver.
-# Pinned so a CI run cannot silently pick up a new release.
+# Core dependencies
+pyarrow==18.1.0
+pandas==2.2.3
+pyyaml==6.0.2
+tomli==2.2.1
+httpx==0.28.1
+tenacity==8.5.0
+
+# Oracle thin-mode driver (pinned)
 oracledb==26.2.0
+
+# Optional: for finance embeddings
+transformers==4.49.0
+tokenizers==0.21.1
+accelerate==1.3.0
+sentence-transformers==3.4.1

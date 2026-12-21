@@ -1,0 +1,164 @@
+name: FNO Daily Pipeline
+
+on:
+  schedule:
+    # NSE pre-market plan (03:45 UTC = 09:15 IST)
+    - cron: "45 3 * * 1-5"
+    # NSE close (10:30 UTC = 16:00 IST)
+    - cron: "30 10 * * 1-5"
+    # US pre-market (14:00 UTC = 09:00 ET)
+    - cron: "0 14 * * 1-5"
+    # US close (20:30 UTC = 15:30 ET)
+    - cron: "30 20 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "Market (nse_equity, us_equity, both)"
+        required: false
+        default: "both"
+      slot:
+        description: "Slot (plan, close)"
+        required: false
+        default: "plan"
+      force:
+        description: "Force run regardless of time"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+jobs:
+  compute-signals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas pyarrow pyyaml httpx tenacity tomli
+
+      - name: Determine market and slot
+        id: params
+        run: |
+          HOUR=$(date -u +%H)
+          DOW=$(date -u +%u)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "market=${{ github.event.inputs.market }}" >> $GITHUB_OUTPUT
+            echo "slot=${{ github.event.inputs.slot }}" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          if [ "$DOW" -gt 5 ]; then
+            echo "market=none" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          if [ "$HOUR" -eq 3 ]; then
+            echo "market=nse_equity" >> $GITHUB_OUTPUT
+            echo "slot=plan" >> $GITHUB_OUTPUT
+          elif [ "$HOUR" -eq 10 ]; then
+            echo "market=nse_equity" >> $GITHUB_OUTPUT
+            echo "slot=close" >> $GITHUB_OUTPUT
+          elif [ "$HOUR" -eq 14 ]; then
+            echo "market=us_equity" >> $GITHUB_OUTPUT
+            echo "slot=plan" >> $GITHUB_OUTPUT
+          elif [ "$HOUR" -eq 20 ]; then
+            echo "market=us_equity" >> $GITHUB_OUTPUT
+            echo "slot=close" >> $GITHUB_OUTPUT
+          else
+            echo "market=both" >> $GITHUB_OUTPUT
+            echo "slot=plan" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Fetch Yahoo data
+        if: steps.params.outputs.market != 'none'
+        run: |
+          python scripts/fetch_yahoo.py \
+            --market "${{ steps.params.outputs.market }}" \
+            --interval 5m \
+            --lookback-days 10 \
+            --output-dir data
+
+      - name: Compute signals
+        if: steps.params.outputs.market != 'none'
+        run: |
+          python scripts/compute_signals.py \
+            --market "${{ steps.params.outputs.market }}" \
+            --slot "${{ steps.params.outputs.slot }}" \
+            --capital "${{ vars.FNO_CAPITAL || '100000' }}" \
+            --risk-pct "${{ vars.FNO_RISK_PCT || '0.0085' }}" \
+            --strategy "${{ vars.FNO_STRATEGY || 'momentum' }}" \
+            --data-dir data \
+            --output-dir public
+
+      - name: Install wrangler
+        if: steps.params.outputs.market != 'none'
+        run: npm install -g wrangler@4
+
+      - name: Publish signals to Cloudflare KV/R2 (wrangler)
+        if: steps.params.outputs.market != 'none'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
+          CF_R2_BUCKET: ${{ vars.CF_R2_BUCKET || 'fno-data' }}
+        run: |
+          set -euo pipefail
+          DAY=$(date -u +%Y-%m-%d)
+          for f in public/signals.*.json; do
+            [ -f "$f" ] || continue
+            market=$(basename "$f" | sed 's/^signals\.//; s/\.json$//')
+            echo "Publishing $market"
+            if [ -n "${CF_KV_NAMESPACE_ID:-}" ]; then
+              npx wrangler kv key put --namespace-id="$CF_KV_NAMESPACE_ID" "signals:${market}:latest" --path="$f"
+              npx wrangler kv key put --namespace-id="$CF_KV_NAMESPACE_ID" "signals:${market}:${DAY}" --path="$f"
+            fi
+            npx wrangler r2 object put "${CF_R2_BUCKET}/signals/${market}/latest.json" --file="$f" --content-type=application/json || true
+            npx wrangler r2 object put "${CF_R2_BUCKET}/signals/${market}/${DAY}.json" --file="$f" --content-type=application/json || true
+          done
+          if [ -f public/signals.json ] && [ -n "${CF_KV_NAMESPACE_ID:-}" ]; then
+            npx wrangler kv key put --namespace-id="$CF_KV_NAMESPACE_ID" "signals:nse_equity:latest" --path=public/signals.json
+          fi
+
+      - name: Upload signals artifact
+        if: steps.params.outputs.market != 'none'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signals-${{ steps.params.outputs.market }}-${{ github.run_id }}
+          path: public/signals*.json
+          retention-days: 30
+
+      - name: Notify Telegram
+        if: steps.params.outputs.market != 'none' && env.TELEGRAM_BOT_TOKEN != ''
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          MARKET="${{ steps.params.outputs.market }}"
+          SLOT="${{ steps.params.outputs.slot }}"
+          SUMMARY=$(python3 - <<'PY'
+          import json,glob,os
+          parts=[]
+          for p in sorted(glob.glob('public/signals.*.json')):
+              d=json.load(open(p))
+              m=d.get('market',os.path.basename(p))
+              u=(d.get('days') or [{}])[0].get('updates') or [{}]
+              last=u[-1] if u else {}
+              parts.append(f"{m}: {last.get('label','?')} ({last.get('decision','?')})")
+          print(' | '.join(parts)[:900] if parts else 'no signals')
+          PY
+          )
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n --arg chat_id "$TELEGRAM_CHAT_ID" --arg text "fno $MARKET/$SLOT $SUMMARY" '{chat_id:$chat_id,text:$text}')" || true

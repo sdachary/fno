@@ -853,16 +853,21 @@ async function pollLive(){
   }catch(error){liveFailure(errorText(error));}
 }
 async function loadDb(){
-  try{
-    const data=await getJSON('/signals.json?ts='+Date.now());
-    if(!data||!Array.isArray(data.days))throw new Error('invalid snapshot');
-    SIGNALS=data;clearFailure('snapshot');renderSignals(SIGNALS);
-  }catch(error){
-    const message=errorText(error);
-    if(SIGNALS)put('db-asof','Database refresh failed ('+message+'). Showing the last successful snapshot.');
-    else{renderMissingSnapshot();put('db-asof','Database snapshot unavailable: '+message+'.');}
-    announceFailure('snapshot','Published snapshot unavailable: '+message);
+  const params=new URLSearchParams(location.search);
+  const market=params.get('market')||'nse_equity';
+  const candidates=[`/api/signals?market=${encodeURIComponent(market)}&ts=${Date.now()}`,`/signals.${market}.json?ts=${Date.now()}`,`/signals.json?ts=${Date.now()}`];
+  let lastError=null;
+  for(const url of candidates){
+    try{
+      const data=await getJSON(url);
+      if(!data||!Array.isArray(data.days))throw new Error('invalid snapshot');
+      SIGNALS=data;clearFailure('snapshot');renderSignals(SIGNALS);return;
+    }catch(error){lastError=error;}
   }
+  const message=errorText(lastError);
+  if(SIGNALS)put('db-asof','Database refresh failed ('+message+'). Showing the last successful snapshot.');
+  else{renderMissingSnapshot();put('db-asof','Database snapshot unavailable: '+message+'.');}
+  announceFailure('snapshot','Published snapshot unavailable: '+message);
 }
 async function repeat(task,delay){
   try{await task();}finally{setTimeout(()=>repeat(task,delay),delay);}

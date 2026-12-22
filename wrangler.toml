@@ -17,15 +17,9 @@ pages_build_output_dir = "web"
 # Or deploy with:
 #   wrangler pages deploy web --project-name fno-signals
 
-[[kv_namespaces]]
-binding = "SIGNALS_KV"
-id = "<SET_KV_NAMESPACE_ID>"
-preview_id = "<SET_KV_PREVIEW_NAMESPACE_ID>"
-
-[[r2_buckets]]
-binding = "DATA_BUCKET"
-bucket_name = "fno-data"
-preview_bucket_name = "fno-data-preview"
+# Bindings stay unset here until the real KV namespace / R2 bucket IDs exist:
+# placeholder IDs in this file break the Cloudflare Pages deploy stage.
+# Configure SIGNALS_KV and DATA_BUCKET in Cloudflare Pages > Settings > Functions.
 
 [vars]
 GITHUB_REPO = "sdachary/fno"

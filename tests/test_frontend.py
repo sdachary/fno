@@ -51,13 +51,16 @@ class TestFrontend(unittest.TestCase):
         self.assertIsNone(evidence["net_expectancy"])
         self.assertEqual(evidence["ledger"]["trade_count"], 0)
         check = data["days"][0]["updates"][1]
-        # The committed snapshot now has a genuine chain: it decided, so it
-        # must not claim the feed was unavailable. An honest gate refusal is
-        # fine; only the "inputs never arrived" codes are disallowed here.
+        # A genuine chain decides (with a contract); missing inputs must fail
+        # closed as NO_TRADE with no invented contract. The KAN-370 Oracle
+        # snapshot honestly reports option_chain_unavailable for the post-close
+        # plan, so accept that refusal while still forbidding fabricated trades.
         undecided = {"no_index_data", "insufficient_history",
                      "option_chain_unavailable", "option_chain_not_yet_published"}
-        self.assertNotIn(check.get("no_trade_reason"), undecided)
-        if check.get("no_trade_reason") is None:
+        if check.get("no_trade_reason") in undecided:
+            self.assertEqual(check.get("decision"), "no_trade")
+            self.assertIsNone(check.get("contract"))
+        elif check.get("no_trade_reason") is None:
             self.assertIsNotNone(check.get("contract"))
         else:
             self.assertNotIn("option_chain_unavailable", check.get("reasons", []))

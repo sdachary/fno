@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T17:18:38.233015+00:00",
+  "generated_at": "2026-12-25T17:15:56.032718+00:00",
   "instrument": "NIFTY",
   "shadow_advisory": null,
   "sector": {
@@ -488,9 +488,9 @@
       "timeVal": "24-Dec-2026 15:50",
       "comparisons": {
         "oneWeekAgo": {
-          "baseDate": "17-Dec-2026",
-          "baseValue": 25660.25,
-          "changePct": -1.48
+          "baseDate": "18-Dec-2026",
+          "baseValue": 25728.55,
+          "changePct": -1.74
         },
         "oneMonthAgo": {
           "baseDate": "23-Nov-2026",
@@ -498,9 +498,9 @@
           "changePct": -0.27
         },
         "oneYearAgo": {
-          "baseDate": "23-Dec-2025",
-          "baseValue": 26177.15,
-          "changePct": -3.43
+          "baseDate": "24-Dec-2025",
+          "baseValue": 26142.1,
+          "changePct": -3.3
         }
       }
     },
@@ -831,11 +831,11 @@
       "net_pnl_inr": null,
       "net_expectancy": null
     },
-    "date": "2026-12-24",
-    "generated_at": "2026-12-24T17:18:36.496076+00:00",
+    "date": "2026-12-25",
+    "generated_at": "2026-12-25T17:15:53.813435+00:00",
     "evidence": {
-      "trading_days": 5,
-      "evidence_window_days": 9,
+      "trading_days": 6,
+      "evidence_window_days": 10,
       "metrics_complete": false,
       "closed_trades": null,
       "net_pnl_inr": null,
@@ -860,7 +860,7 @@
   },
   "days": [
     {
-      "date": "2026-12-24",
+      "date": "2026-12-25",
       "session_move_pct": null,
       "updates": [
         {
@@ -924,7 +924,7 @@
     }
   ],
   "evidence": {
-    "trading_days": 9,
+    "trading_days": 10,
     "closed_trades": 0,
     "net_expectancy": null,
     "discipline": {
@@ -933,7 +933,7 @@
         "different_contract": 0,
         "skipped": 0,
         "added": 0,
-        "aligned_no_trade": 9
+        "aligned_no_trade": 10
       },
       "reasons": {
         "bad_setup": 0,
@@ -947,7 +947,7 @@
       "discretionary_expectancy": null,
       "override_rate_pct": 0.0,
       "added_rate_pct": 0.0,
-      "trading_days": 9,
+      "trading_days": 10,
       "added_count": 0,
       "added_limit_pct": 10.0,
       "discipline_ok": true,
@@ -988,8 +988,8 @@
       }
     },
     "equity_intraday": {
-      "trading_days": 5,
-      "evidence_window_days": 9,
+      "trading_days": 6,
+      "evidence_window_days": 10,
       "metrics_complete": false,
       "closed_trades": null,
       "net_pnl_inr": null,

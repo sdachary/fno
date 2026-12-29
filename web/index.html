@@ -645,7 +645,8 @@ function renderSignals(s){
       put('c-name',[contract.expiry,contract.strike,contract.type].filter(v=>v!==null&&v!==undefined&&v!=='').join(' '));
       put('c-entry',money(contract.entry));put('c-stop',money(contract.stop));put('c-target',money(contract.target));
       put('c-lots',finite(contract.lots)===null?'—':String(finite(contract.lots)));
-      put('c-loss',rupees(contract.max_loss_inr));
+      const usd=String(s.currency||'').toUpperCase()==='USD';
+      put('c-loss',usd?(finite(contract.max_loss_inr)===null?'—':'$'+num(contract.max_loss_inr)):rupees(contract.max_loss_inr));
       put('c-time',contract.time_stop||'—');
     }
   }

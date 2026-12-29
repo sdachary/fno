@@ -9,6 +9,7 @@
 | Dashboard UI + static fallback JSON | Cloudflare Worker static assets (`web/`, binding `ASSETS`) |
 | API (`/api/*`, signals ingest/read, Fyers OAuth, Telegram webhook, trigger, analyze) | Cloudflare Worker (`worker.js` -> `functions/api/[[path]].js`) |
 | Signals compute / Yahoo fetch | GitHub Actions (`.github/workflows/fno-daily.yml`) |
+| Options signals (paper) | GitHub Actions — NSE public F&O archive + Yahoo options (no login) |
 | Worker deploy | GitHub Actions (`.github/workflows/deploy-worker.yml`) |
 | State (latest signals, fyers token, decisions) | Cloudflare KV (`SIGNALS_KV`) |
 | History/archive | Cloudflare R2 (`DATA_BUCKET`) |

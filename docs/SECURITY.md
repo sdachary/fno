@@ -50,8 +50,9 @@ All credentials live in **GitHub repository Secrets** / Cloudflare Worker secret
 
 - Dependencies are pinned in `requirements.txt` (`oracledb==26.2.0`); workflows install from that file.
 - `backfill-oracle.yml` passes dispatch inputs through `env` and validates them before use. GitHub expressions are never embedded directly in a `run:` shell string.
-- Only `fno.yml` is scheduled for the Oracle/options snapshot. `fno-daily.yml` is scheduled for equity signals; it carries no Cloudflare deploy token.
+- Only `fno.yml` is scheduled for the Oracle/options snapshot. `fno-daily.yml` is scheduled for equity and options signals; it carries no Cloudflare deploy token.
 - The daily signal job fails closed when `INGEST_SECRET` is missing and does not publish partial unauthenticated data.
+- The options lane (`scripts/compute_options_signals.py`) reads only public, no-login sources: the NSE public F&O daily archive (UDiFF bhavcopy) for the genuine NIFTY chain and Yahoo's public option chain for SPY. It stores no credentials and never places an order. US sizing uses declared assumptions (flat fee per round trip, R-multiple target) surfaced in the signal's `evidence.options_lane` block; the flux gate remains the only entry gate and every missing input fails closed to `NO_TRADE`.
 
 ## Page output
 

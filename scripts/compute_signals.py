@@ -360,52 +360,6 @@ def build_unavailable_json(
     }
 
 
-def build_options_placeholder(market: str, slot: str = "plan") -> dict:
-    """Fail-closed options lane until a no-login source is wired."""
-    config = MARKET_CONFIG[market]
-    now = datetime.now(timezone.utc)
-    today = date.today().isoformat()
-    slot_info = {
-        "plan": {"label": "Session Plan", "time": "09:00" if market == "nse_options" else "14:30"},
-        "check": {"label": "Mid-Session", "time": "12:00" if market == "nse_options" else "17:00"},
-        "close": {"label": "Market Close", "time": "15:30" if market == "nse_options" else "21:00"},
-    }
-    slot_meta_info = slot_info.get(slot, slot_info["plan"])
-    reason = "options_source_not_wired"
-    return {
-        "generated_at": now.isoformat(),
-        "market": market,
-        "kind": "options",
-        "instrument": config["symbol"],
-        "name": config["name"],
-        "currency": config["currency"],
-        "days": [{
-            "date": today,
-            "session_move_pct": None,
-            "updates": [{
-                "slot": slot_meta_info["time"],
-                "title": slot_meta_info["label"],
-                "published": True,
-                "basis": "Fail-closed: options data source not wired (paper only)",
-                "decision": "no_trade",
-                "label": "Options unavailable",
-                "champion": "rules",
-                "model_confidence": {"baseline": None, "laya": None, "jev": None},
-                "change_since_prev": None,
-                "indicators": [],
-                "reasons": [reason, "no_login_source_required"],
-                "risk_flags": ["options_unavailable"],
-                "gate": [{"rule": "options_source_available", "pass": False, "detail": reason}],
-                "contract": None,
-                "no_trade_reason": reason,
-                "flux": None,
-            }],
-        }],
-        "equity_intraday": {"state": "not_applicable", "mode": "paper", "reason": "options_lane", "missing_fields": [], "available": {}, "signals": [], "metrics": {}, "date": today, "generated_at": now.isoformat()},
-        "evidence": {"options_lane": {"state": "planned", "source": config.get("source"), "paper_only": True}},
-    }
-
-
 def build_signals_json(
     market: str,
     slot: str,
@@ -527,11 +481,17 @@ def main():
 
         config = MARKET_CONFIG[market]
         if config.get("kind") == "options":
-            signals = build_options_placeholder(market, slot=args.slot)
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from compute_options_signals import compute_options_signal
+            signals = compute_options_signal(
+                market, slot=args.slot, capital=args.capital, risk_pct=args.risk_pct,
+            )
             args.output_dir.mkdir(parents=True, exist_ok=True)
             out_path = args.output_dir / f"signals.{market}.json"
             out_path.write_text(json.dumps(signals, indent=2))
-            print(f"  -> options placeholder: {out_path}")
+            update = signals["days"][0]["updates"][0]
+            print(f"  -> options {update['decision']}: {update.get('no_trade_reason') or 'signal'}")
+            print(f"  -> wrote {out_path}")
             continue
         data = load_market_data(market, args.data_dir)
 

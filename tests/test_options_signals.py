@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
 from compute_options_signals import (  # noqa: E402
+    cboe_call_candidates,
     compute_options_signal,
     us_call_candidates,
     us_select,
@@ -54,6 +55,33 @@ class TestUsSizing(unittest.TestCase):
         candidates = us_call_candidates(_fixture_chain(), DAY, 3, 21, 1000)
         self.assertIsNone(us_select(candidates, risk_usd=100.0, capital_usd=100_000.0, stop_pct=0.03))
         self.assertIsNone(us_select([], risk_usd=850.0, capital_usd=100_000.0, stop_pct=0.03))
+
+
+class TestCboeSizing(unittest.TestCase):
+    def _rows(self):
+        return [
+            {"expiry": DAY + timedelta(days=10), "strike": 700.0, "right": "CE",
+             "bid": 5.0, "ask": 5.5, "volume": 5000, "open_interest": 9000, "last": 5.2},
+            {"expiry": DAY + timedelta(days=10), "strike": 710.0, "right": "CE",
+             "bid": 0.0, "ask": 0.0, "volume": 0, "open_interest": 0, "last": 0.0},
+            {"expiry": DAY + timedelta(days=60), "strike": 700.0, "right": "CE",
+             "bid": 20.0, "ask": 21.0, "volume": 9000, "open_interest": 9000, "last": 20.5},
+            {"expiry": DAY + timedelta(days=10), "strike": 700.0, "right": "PE",
+             "bid": 4.0, "ask": 4.5, "volume": 5000, "open_interest": 5000, "last": 4.2},
+        ]
+
+    def test_candidates_keep_only_liquid_in_window_calls(self):
+        candidates = cboe_call_candidates(self._rows(), DAY, 3, 21, 1000)
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]["strike"], 700.0)
+        self.assertEqual(candidates[0]["right"], "CE")
+
+    def test_sizing_matches_the_yahoo_path(self):
+        candidates = cboe_call_candidates(self._rows(), DAY, 3, 21, 1000)
+        chosen = us_select(candidates, risk_usd=850.0, capital_usd=100_000.0, stop_pct=0.03)
+        self.assertIsNotNone(chosen)
+        self.assertLessEqual(chosen["max_loss_inr"], 850.0)
+        self.assertGreater(chosen["net_target_inr"], 0)
 
 
 class TestNseFailClosed(unittest.TestCase):

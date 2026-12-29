@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import http.cookiejar
 import json
+import re
 import sys
 import tomllib
 import urllib.error
@@ -132,6 +133,86 @@ def latest_archive_chain(lookback_days: int = 10) -> tuple[date | None, dict[str
 def _http_open(opener, url: str, timeout: int = 30):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
     return opener.open(request, timeout=timeout)
+
+
+_CBOE_URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{symbol}.json"
+_CBOE_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
+    "Accept": "application/json, text/plain, */*",
+    "Referer": "https://www.cboe.com/",
+}
+_OCC_SUFFIX = re.compile(r"^(\d{6})([CP])(\d{8})$")
+
+
+def cboe_call_rows(symbol: str = "SPY") -> list[dict[str, Any]] | None:
+    """CBOE delayed option quotes parsed into raw chain rows. No crumb, no login.
+
+    Returns None only when the feed itself is unreachable; an empty or stale
+    chain is a data condition the caller fails closed on, not an error here.
+    """
+    url = _CBOE_URL.format(symbol=urllib.parse.quote(symbol))
+    try:
+        request = urllib.request.Request(url, headers=_CBOE_HEADERS)
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.load(response)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Warning: CBOE fetch failed for {symbol}: {exc}", file=sys.stderr)
+        return None
+    rows: list[dict[str, Any]] = []
+    for item in (payload.get("data") or {}).get("options") or []:
+        symbol_text = str(item.get("option") or "")
+        match = _OCC_SUFFIX.match(symbol_text[-15:])
+        if not match:
+            continue
+        try:
+            expiry = datetime.strptime(match.group(1), "%y%m%d").date()
+            strike = int(match.group(3)) / 1000.0
+        except ValueError:
+            continue
+        rows.append({
+            "expiry": expiry,
+            "strike": strike,
+            "right": "CE" if match.group(2) == "C" else "PE",
+            "bid": float(item.get("bid") or 0.0),
+            "ask": float(item.get("ask") or 0.0),
+            "volume": int(item.get("volume") or 0),
+            "open_interest": int(item.get("open_interest") or 0),
+            "last": float(item.get("last_trade_price") or 0.0),
+        })
+    return rows
+
+
+def cboe_call_candidates(
+    rows: list[dict[str, Any]],
+    day: date,
+    dte_min: int,
+    dte_max: int,
+    min_volume: int,
+) -> list[dict[str, Any]]:
+    """Liquid in-window calls from parsed CBOE rows, in the shared candidate shape."""
+    candidates: list[dict[str, Any]] = []
+    for row in rows:
+        if row["right"] != "CE":
+            continue
+        if row["bid"] <= 0 or row["ask"] <= 0 or row["bid"] > row["ask"]:
+            continue
+        if row["volume"] < min_volume:
+            continue
+        dte = (row["expiry"] - day).days
+        if not (dte_min <= dte <= dte_max):
+            continue
+        candidates.append({
+            "expiry": row["expiry"].isoformat(),
+            "strike": row["strike"],
+            "right": "CE",
+            "dte": dte,
+            "volume": row["volume"],
+            "bid": row["bid"],
+            "ask": row["ask"],
+            "close": row["last"] or round((row["bid"] + row["ask"]) / 2, 2),
+        })
+    return candidates
 
 
 def us_option_chain(symbol: str = "SPY") -> dict[str, Any] | None:
@@ -451,19 +532,28 @@ def nse_options_signal(slot: str, capital: float, risk_pct: float) -> dict[str, 
 def us_options_signal(slot: str, capital: float, risk_pct: float) -> dict[str, Any]:
     conditions = load_conditions()
     trading_config = load_trading()
-    opt = us_option_chain("SPY")
-    if not opt:
-        return _signal("us_options", slot, None, "option_chain_unavailable", None,
-                       {"source": "yahoo_options"})
     day = datetime.now(timezone.utc).date()
     dte_min = int(trading.require(trading_config, "execution.dte_min"))
     dte_max = int(trading.require(trading_config, "execution.dte_max"))
     min_volume = int(trading.require(trading_config, "execution.min_volume"))
-    candidates = us_call_candidates(opt, day, dte_min, dte_max, min_volume)
+
+    # CBOE delayed quotes are the primary no-login source; Yahoo's crumb-gated
+    # endpoint is the fallback. Both failing fails closed, never synthesises.
+    source = "cboe_delayed_quotes"
+    cboe_rows = cboe_call_rows("SPY")
+    if cboe_rows is not None:
+        candidates = cboe_call_candidates(cboe_rows, day, dte_min, dte_max, min_volume)
+    else:
+        source = "yahoo_options"
+        opt = us_option_chain("SPY")
+        if not opt:
+            return _signal("us_options", slot, None, "option_chain_unavailable", None,
+                           {"source": source})
+        candidates = us_call_candidates(opt, day, dte_min, dte_max, min_volume)
     bars = fetch_daily_bars("SPY")
     if len(bars) < MIN_INDEX_BARS:
         return _signal("us_options", slot, None, "insufficient_history", day,
-                       {"source": "yahoo_options", "candidates": len(candidates)})
+                       {"source": source, "candidates": len(candidates)})
     computed = features.compute(bars, index_changes=None, option_rows=None, day=day)
     computed["flux"] = flux.compute_flux(computed, conditions)
     computed["flux_direction"] = computed["flux"].get("direction")
@@ -475,19 +565,19 @@ def us_options_signal(slot: str, capital: float, risk_pct: float) -> dict[str, A
         )
     except gates.NoTrade as refusal:
         return _signal("us_options", slot, None, refusal.reason, day,
-                       {"source": "yahoo_options", "candidates": len(candidates),
+                       {"source": source, "candidates": len(candidates),
                         "gate_detail": refusal.detail})
     if not candidates:
         return _signal("us_options", slot, None, "no_liquid_candidates", day,
-                       {"source": "yahoo_options",
+                       {"source": source,
                         "dte_window": [dte_min, dte_max], "min_volume": min_volume})
     chosen = us_select(candidates, capital * risk_pct, capital,
                        float(trading.require(trading_config, "execution.stop_pct")))
     if chosen is None:
         return _signal("us_options", slot, None, "no_affordable_contract", day,
-                       {"source": "yahoo_options", "candidates": len(candidates)})
+                       {"source": source, "candidates": len(candidates)})
     signal = _signal("us_options", slot, chosen, None, day, {
-        "source": "yahoo_options",
+        "source": source,
         "candidates": len(candidates),
         "contract_size": US_CONTRACT_SIZE,
         "fee_per_round_trip_usd": US_FEE_PER_ROUND_TRIP_USD,

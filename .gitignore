@@ -37,3 +37,7 @@ Thumbs.db
 
 # hallmark local state (data registry)
 .hm/
+
+# Cloudflare Worker local state
+.wrangler/
+.dev.vars

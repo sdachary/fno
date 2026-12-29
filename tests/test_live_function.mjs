@@ -28,7 +28,7 @@ test('live proxy merges the three NSE tools', async () => {
     return mcp({ equityIndices: { rose: 110, fell: 11 } });
   };
   try {
-    const response = await onRequest({ request: new Request('https://fno-signals.pages.dev/api/live') });
+    const response = await onRequest({ request: new Request('https://fno.vayalabs.in/api/live') });
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.state, 'ok');
@@ -48,7 +48,7 @@ test('live proxy fails closed on an MCP error', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response('down', { status: 503 });
   try {
-    const response = await onRequest({ request: new Request('https://fno-signals.pages.dev/api/live') });
+    const response = await onRequest({ request: new Request('https://fno.vayalabs.in/api/live') });
     assert.equal(response.status, 502);
     assert.equal((await response.json()).state, 'unavailable');
   } finally {

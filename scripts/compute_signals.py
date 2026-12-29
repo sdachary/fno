@@ -42,12 +42,12 @@ MARKET_CONFIG = {
         "trading_hours": ("09:15", "15:30"),
         "timezone": "Asia/Kolkata",
         "charges": {
-            "brokerage_per_order": 20.0,
-            "stt_pct": 0.025,      # STT on sell side
-            "exchange_pct": 0.00345,
-            "sebi_pct": 0.0001,
-            "stamp_pct": 0.003,    # Stamp duty on buy side
-            "gst_pct": 18.0,
+            "brokerage_per_order_inr": 20.0,
+            "stt_sell_pct": 0.025,   # % on sell turnover (equity intraday)
+            "exchange_pct": 0.00345, # %
+            "sebi_pct": 0.0001,      # %
+            "stamp_buy_pct": 0.003,  # % on buy turnover
+            "gst_pct": 18.0,         # %
         },
         "universe": ["^NSEI", "^NSEBANK"],  # Nifty 50, Bank Nifty
     },
@@ -60,14 +60,42 @@ MARKET_CONFIG = {
         "trading_hours": ("09:30", "16:00"),
         "timezone": "America/New_York",
         "charges": {
-            "brokerage_per_order": 0.0,    # Zero commission brokers
-            "stt_pct": 0.0,                # No STT
-            "exchange_pct": 0.0005,        # Exchange fees
-            "sebi_pct": 0.0,               # No SEBI
-            "stamp_pct": 0.0,              # No stamp duty
-            "gst_pct": 0.0,                # No GST
+            "brokerage_per_order_inr": 0.0, # Zero commission brokers
+            "stt_sell_pct": 0.0,            # No STT
+            "exchange_pct": 0.0005,         # Exchange fees (%)
+            "sebi_pct": 0.0,                # No SEBI
+            "stamp_buy_pct": 0.0,           # No stamp duty
+            "gst_pct": 0.0,                 # No GST
         },
         "universe": ["SPY", "QQQ", "IWM", "DIA"],  # Major ETFs
+    },
+    "nse_options": {
+        "symbol": "NIFTY_OPT",
+        "yahoo_symbol": "^NSEI",
+        "name": "Nifty Options (paper)",
+        "currency": "INR",
+        "lot_size": 25,
+        "trading_hours": ("09:15", "15:30"),
+        "timezone": "Asia/Kolkata",
+        "charges": {},
+        "universe": [],
+        "kind": "options",
+        "source": "nse_udiff_eod",
+        "status": "planned",
+    },
+    "us_options": {
+        "symbol": "SPY_OPT",
+        "yahoo_symbol": "SPY",
+        "name": "US Options (paper)",
+        "currency": "USD",
+        "lot_size": 100,
+        "trading_hours": ("09:30", "16:00"),
+        "timezone": "America/New_York",
+        "charges": {},
+        "universe": ["SPY"],
+        "kind": "options",
+        "source": "yahoo_options",
+        "status": "planned",
     },
 }
 
@@ -158,6 +186,7 @@ def compute_features_for_symbol(
     )
 
     flux_reading = flux.compute_flux(computed, conditions)
+    computed["close"] = float(bars[-1]["close"])
     computed["flux"] = flux_reading
     computed["flux_direction"] = flux_reading.get("direction")
     # NSE indices often report zero volume on Yahoo; keep gate honest but don't block on missing index volume.
@@ -200,15 +229,14 @@ def select_equity_trade(
 ) -> dict | None:
     """Select equity trade based on strategy and risk management."""
     risk_inr = capital * risk_pct
-    
+
     # Get current price (last close)
-    current_price = features.get("close", 0)
-    if not current_price:
+    current_price = features.get("close") or 0
+    if current_price <= 0 or risk_inr <= 0:
         return None
 
-    # ATR for stop/target
-    atr_pct = features.get("atr_pct", 0.02)
-    atr_value = current_price * atr_pct
+    # ATR for stop/target (5m bar ATR%; conservative 1% fallback if missing)
+    atr_pct = features.get("atr_pct") or 0.01
 
     strategy_config = STRATEGIES[strategy]
     params = strategy_config["params"]
@@ -221,28 +249,22 @@ def select_equity_trade(
     # Calculate stop and target
     stop_pct = params["stop_atr_multiple"] * atr_pct
     target_pct = stop_pct * params["target_r_multiple"]
+    if stop_pct <= 0 or stop_pct >= 0.5:
+        return None
 
     stop_price = current_price * (1 - stop_pct)
     target_price = current_price * (1 + target_pct)
 
-    # Position sizing: risk_inr = qty * (entry - stop)
+    # Position sizing: bounded by both risk budget and 1x paper capital notional.
     risk_per_share = current_price - stop_price
     if risk_per_share <= 0:
         return None
 
-    qty = int(risk_inr / risk_per_share)
+    qty = min(int(risk_inr / risk_per_share), int(capital / current_price))
     if qty < 1:
         return None
-
-    # Check max position size (e.g., 10% of capital)
-    max_position = capital * 0.10
     position_value = qty * current_price
-    if position_value > max_position:
-        qty = int(max_position / current_price)
-        if qty < 1:
-            return None
 
-    # Calculate charges
     charges = ledger.equity_round_trip_charges(
         entry_fill=current_price,
         exit_fill=target_price,
@@ -250,9 +272,19 @@ def select_equity_trade(
         rates=market_config["charges"],
         side="long",
     )
+    stop_charges = ledger.equity_round_trip_charges(
+        entry_fill=current_price,
+        exit_fill=stop_price,
+        quantity=qty,
+        rates=market_config["charges"],
+        side="long",
+    )
 
-    max_loss = qty * (current_price - stop_price) + charges["total"]
+    # Honest max loss and net target include round-trip charges at stop / target.
+    max_loss = qty * (current_price - stop_price) + stop_charges["total"]
     net_target = qty * (target_price - current_price) - charges["total"]
+    if net_target <= 0 or max_loss <= 0:
+        return None
 
     return {
         "symbol": market_config["symbol"],
@@ -266,9 +298,111 @@ def select_equity_trade(
         "risk_per_share": risk_per_share,
         "max_loss": max_loss,
         "net_target": net_target,
-        "reward_risk": target_pct / stop_pct if stop_pct > 0 else 0,
+        "reward_risk": net_target / max_loss,
         "charges": charges,
         "atr_pct": atr_pct,
+    }
+
+
+def slot_meta(slot: str) -> tuple[str, str]:
+    """Map run slot to the dashboard slot grid ('09:00' plan, '12:00' check/close)."""
+    if slot == "plan":
+        return "09:00", "Pre-market Plan"
+    if slot == "close":
+        return "12:00", "Session Close"
+    return "12:00", "Mid-day Check"
+
+
+def build_unavailable_json(
+    market: str,
+    slot: str,
+    market_config: dict,
+    reason: str,
+    missing_fields: list[str] | None = None,
+) -> dict:
+    """Fail-closed NO_TRADE snapshot when market data or features are unavailable."""
+    slot_label, title = slot_meta(slot)
+    now = datetime.now(timezone.utc).isoformat()
+    missing = missing_fields or ["ohlcv_feed"]
+    return {
+        "generated_at": now,
+        "instrument": market_config["symbol"],
+        "market": market,
+        "currency": market_config["currency"],
+        "days": [{
+            "date": date.today().isoformat(),
+            "session_move_pct": None,
+            "updates": [{
+                "slot": slot_label,
+                "title": title,
+                "published": True,
+                "basis": "Fail-closed: market data unavailable",
+                "decision": "no_trade",
+                "label": "Feed Unavailable",
+                "champion": "rules",
+                "model_confidence": {"baseline": None, "laya": None, "jev": None},
+                "change_since_prev": None,
+                "indicators": [],
+                "reasons": [reason],
+                "risk_flags": ["data_unavailable"],
+                "gate": [{"rule": reason, "pass": False, "detail": "Input data unavailable"}],
+                "contract": None,
+                "no_trade_reason": reason,
+                "flux": None,
+            }],
+        }],
+        "equity_intraday": {
+            "state": "unavailable",
+            "reason": [reason],
+            "missing_fields": missing,
+            "available": {},
+        },
+    }
+
+
+def build_options_placeholder(market: str, slot: str = "plan") -> dict:
+    """Fail-closed options lane until a no-login source is wired."""
+    config = MARKET_CONFIG[market]
+    now = datetime.now(timezone.utc)
+    today = date.today().isoformat()
+    slot_info = {
+        "plan": {"label": "Session Plan", "time": "09:00" if market == "nse_options" else "14:30"},
+        "check": {"label": "Mid-Session", "time": "12:00" if market == "nse_options" else "17:00"},
+        "close": {"label": "Market Close", "time": "15:30" if market == "nse_options" else "21:00"},
+    }
+    slot_meta_info = slot_info.get(slot, slot_info["plan"])
+    reason = "options_source_not_wired"
+    return {
+        "generated_at": now.isoformat(),
+        "market": market,
+        "kind": "options",
+        "instrument": config["symbol"],
+        "name": config["name"],
+        "currency": config["currency"],
+        "days": [{
+            "date": today,
+            "session_move_pct": None,
+            "updates": [{
+                "slot": slot_meta_info["time"],
+                "title": slot_meta_info["label"],
+                "published": True,
+                "basis": "Fail-closed: options data source not wired (paper only)",
+                "decision": "no_trade",
+                "label": "Options unavailable",
+                "champion": "rules",
+                "model_confidence": {"baseline": None, "laya": None, "jev": None},
+                "change_since_prev": None,
+                "indicators": [],
+                "reasons": [reason, "no_login_source_required"],
+                "risk_flags": ["options_unavailable"],
+                "gate": [{"rule": "options_source_available", "pass": False, "detail": reason}],
+                "contract": None,
+                "no_trade_reason": reason,
+                "flux": None,
+            }],
+        }],
+        "equity_intraday": {"state": "not_applicable", "mode": "paper", "reason": "options_lane", "missing_fields": [], "available": {}, "signals": [], "metrics": {}, "date": today, "generated_at": now.isoformat()},
+        "evidence": {"options_lane": {"state": "planned", "source": config.get("source"), "paper_only": True}},
     }
 
 
@@ -284,6 +418,7 @@ def build_signals_json(
     """Build signals.json in the dashboard schema."""
     now = datetime.now(timezone.utc)
     day_str = date.today().isoformat()
+    slot_label, title = slot_meta(slot)
 
     # Determine decision
     if trade:
@@ -300,14 +435,14 @@ def build_signals_json(
     if trade:
         contract = {
             "expiry": "Intraday",
-            "strike": trade["entry"],
+            "strike": round(trade["entry"], 4),
             "type": "EQ",
-            "entry": trade["entry"],
-            "stop": trade["stop"],
-            "target": trade["target"],
+            "entry": round(trade["entry"], 4),
+            "stop": round(trade["stop"], 4),
+            "target": round(trade["target"], 4),
             "time_stop": market_config["trading_hours"][1],
             "lots": trade["quantity"],
-            "max_loss_inr": trade["max_loss"],
+            "max_loss_inr": round(trade["max_loss"], 2),
         }
 
     # Indicators for display
@@ -338,8 +473,9 @@ def build_signals_json(
             "date": day_str,
             "session_move_pct": None,
             "updates": [{
-                "slot": "09:00" if slot == "plan" else "12:00",
-                "title": "Pre-market Plan" if slot == "plan" else "Mid-day Check",
+                "slot": slot_label,
+                "title": title,
+                "published": True,
                 "basis": f"Built from {slot} data",
                 "decision": decision,
                 "label": label,
@@ -360,9 +496,9 @@ def build_signals_json(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compute equity intraday signals")
-    parser.add_argument("--market", choices=["nse_equity", "us_equity", "both"], default="both")
-    parser.add_argument("--slot", choices=["plan", "check"], default="plan")
+    parser = argparse.ArgumentParser(description="Compute equity/option paper signals")
+    parser.add_argument("--market", choices=["nse_equity", "us_equity", "nse_options", "us_options", "both", "all"], default="all")
+    parser.add_argument("--slot", choices=["plan", "check", "close"], default="plan")
     parser.add_argument("--capital", type=float, default=100000)
     parser.add_argument("--risk-pct", type=float, default=0.0085)
     parser.add_argument("--strategy", choices=list(STRATEGIES.keys()), default="momentum")
@@ -370,7 +506,12 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("public"))
     args = parser.parse_args()
 
-    markets = ["nse_equity", "us_equity"] if args.market == "both" else [args.market]
+    if args.market == "both":
+        markets = ["nse_equity", "us_equity"]
+    elif args.market == "all":
+        markets = ["nse_equity", "us_equity", "nse_options", "us_options"]
+    else:
+        markets = [args.market]
 
     # Validate policy
     policy = load_policy(Path(__file__).resolve().parents[1] / "config" / "policy.toml")
@@ -385,39 +526,18 @@ def main():
         print(f"{'='*50}")
 
         config = MARKET_CONFIG[market]
+        if config.get("kind") == "options":
+            signals = build_options_placeholder(market, slot=args.slot)
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            out_path = args.output_dir / f"signals.{market}.json"
+            out_path.write_text(json.dumps(signals, indent=2))
+            print(f"  -> options placeholder: {out_path}")
+            continue
         data = load_market_data(market, args.data_dir)
 
         if not data:
             print(f"No data found for {market}", file=sys.stderr)
-            # Create empty signals
-            empty_signals = {
-                "generated_at": datetime.now(timezone.utc).isoformat(),
-                "instrument": config["symbol"],
-                "market": market,
-                "currency": config["currency"],
-                "days": [{
-                    "date": date.today().isoformat(),
-                    "session_move_pct": None,
-                    "updates": [{
-                        "slot": "09:00" if args.slot == "plan" else "12:00",
-                        "title": "Pre-market Plan" if args.slot == "plan" else "Mid-day Check",
-                        "basis": "No data available",
-                        "decision": "no_trade",
-                        "label": "No Data",
-                        "champion": "rules",
-                        "model_confidence": {"baseline": None, "laya": None, "jev": None},
-                        "change_since_prev": None,
-                        "indicators": [],
-                        "reasons": ["No market data available"],
-                        "risk_flags": [],
-                        "gate": [],
-                        "contract": None,
-                        "no_trade_reason": "no_data",
-                        "flux": None,
-                    }]
-                }],
-                "equity_intraday": {"state": "unavailable", "reason": "no_data"},
-            }
+            empty_signals = build_unavailable_json(market, args.slot, config, "no_data")
             args.output_dir.mkdir(parents=True, exist_ok=True)
             (args.output_dir / f"signals.{market}.json").write_text(json.dumps(empty_signals, indent=2))
             continue
@@ -439,9 +559,14 @@ def main():
         features_dict = compute_features_for_symbol(df, primary_symbol, config, conditions)
         if "error" in features_dict:
             print(f"Feature computation failed: {features_dict['error']}", file=sys.stderr)
+            fail_closed = build_unavailable_json(
+                market, args.slot, config, "insufficient_history", ["ohlcv_history"]
+            )
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            (args.output_dir / f"signals.{market}.json").write_text(json.dumps(fail_closed, indent=2))
             continue
 
-        print(f"Features: trend={features_dict.get('trend')}, "
+        print(f"Features: close={features_dict.get('close'):.2f}, trend={features_dict.get('trend')}, "
               f"rsi={features_dict.get('rsi'):.1f}, "
               f"flux={features_dict.get('flux', {}).get('direction')}")
 
@@ -479,13 +604,13 @@ def main():
                 "symbol": trade["symbol"],
                 "setup": trade["strategy"],
                 "side": trade["side"],
-                "entry": trade["entry"],
-                "stop": trade["stop"],
-                "target": trade["target"],
+                "entry": round(trade["entry"], 4),
+                "stop": round(trade["stop"], 4),
+                "target": round(trade["target"], 4),
                 "quantity": trade["quantity"],
-                "notional_inr": trade["position_value"],
-                "planned_loss_inr": trade["max_loss"],
-                "net_reward_risk": trade["reward_risk"],
+                "notional_inr": round(trade["position_value"], 2),
+                "planned_loss_inr": round(trade["max_loss"], 2),
+                "net_reward_risk": round(trade["reward_risk"], 2),
             }] if trade else [],
             "available": {},
             "missing_fields": [],

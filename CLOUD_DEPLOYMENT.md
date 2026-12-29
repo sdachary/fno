@@ -1,121 +1,108 @@
-# FNO Cloud Deployment (single Cloudflare Pages project)
+# FNO Cloud Deployment (one Cloudflare Worker)
 
-**Cost: $0/month.** One Pages deployment (static `web/` + Pages Functions in `functions/`). No separate Workers.
+**Cost: $0/month** on Cloudflare free tier (Worker + Static Assets + KV + R2) plus GitHub Actions minutes for the public repo.
 
 ## What runs where
 
 | Piece | Runs on |
 |---|---|
-| Dashboard UI | Cloudflare Pages (`web/`) |
-| API (`/api/*`, signals, Fyers OAuth, Telegram webhook, trigger, analyze) | Cloudflare Pages Functions (`functions/`) |
+| Dashboard UI + static fallback JSON | Cloudflare Worker static assets (`web/`, binding `ASSETS`) |
+| API (`/api/*`, signals ingest/read, Fyers OAuth, Telegram webhook, trigger, analyze) | Cloudflare Worker (`worker.js` -> `functions/api/[[path]].js`) |
 | Signals compute / Yahoo fetch | GitHub Actions (`.github/workflows/fno-daily.yml`) |
+| Worker deploy | GitHub Actions (`.github/workflows/deploy-worker.yml`) |
 | State (latest signals, fyers token, decisions) | Cloudflare KV (`SIGNALS_KV`) |
 | History/archive | Cloudflare R2 (`DATA_BUCKET`) |
 
-## 1) Create Cloudflare resources (wrangler)
+## 1) Cloudflare resources
+
+Already provisioned in account `sdachary` (zone `vayalabs.in`):
+- KV namespace: `SIGNALS_KV` id `67f162a8c80847e7813fe3d82d6f9bbc`
+- R2 bucket: `fno-data`
+- Worker custom domain route: `fno.vayalabs.in` -> `fno-signals`
+
+`wrangler.toml` is the source of truth for bindings/routes.
+
+## 2) GitHub Actions secrets/vars
+
+Repo secrets:
+- `CLOUDFLARE_API_TOKEN` (Workers deploy + KV/R2 read/write as needed)
+- `CLOUDFLARE_ACCOUNT_ID` (`58282ee997b7a801c27e7d0276f9ae8e`)
+- `INGEST_SECRET` (random; must match Worker secret `INGEST_SECRET`)
+- `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` (optional notify step in fno-daily)
+
+Repo variable:
+- `FNO_PAGES_URL=https://fno.vayalabs.in` (publish target for fno-daily)
+
+## 3) Worker secrets (Cloudflare)
+
+Set with `wrangler secret put <NAME>` (never print values):
+- `INGEST_SECRET` — same value as GitHub `INGEST_SECRET`
+- `GITHUB_TOKEN` — fine-grained PAT with Actions: Read+Write on `sdachary/fno` (for `/trigger`)
+- `TELEGRAM_BOT_TOKEN` — chosen bot token
+- `TELEGRAM_WEBHOOK_SECRET` — random secret; also passed to Telegram `setWebhook`
+- `AUTHORIZED_USERS` — comma-separated Telegram numeric user IDs (fail-closed if empty)
+- `FYERS_APP_ID` — Fyers app id (`A98F1U74PT-100`)
+- `FYERS_SECRET` — Fyers secret id
+- `OPENROUTER_API_KEY` — optional; `/analyze` returns a clean error when missing/invalid
+
+## 4) Fyers daily login (SEBI-compliant)
+
+In the Fyers developer app for `FYERS_APP_ID`, set Redirect URL to:
+
+```text
+https://fno.vayalabs.in/api/fyers/callback
+```
+
+Then daily: send `/login` to the Telegram bot, open the one-time link on phone, complete Fyers login. The Worker stores the access token in KV with TTL (daily re-login required).
+
+## 5) Telegram webhook
+
+```bash
+curl -sS -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+  -H content-type:application/json \
+  -d '{
+    "url":"https://fno.vayalabs.in/api/telegram",
+    "secret_token":"'"$TELEGRAM_WEBHOOK_SECRET"'",
+    "allowed_updates":["message"]
+  }'
+```
+
+Verify:
+
+```bash
+curl -sS "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo"
+```
+
+Commands: `/login`, `/status`, `/signals [nse|us]`, `/trigger [nse|us|both] [plan|check|close]`, `/analyze [nse|us] [question]`.
+
+## 6) Deploy / verify
 
 ```bash
 cd fno
-wrangler login
-wrangler r2 bucket create fno-data
-wrangler kv namespace create SIGNALS_KV
-wrangler kv namespace create SIGNALS_KV --preview
-# or: ./scripts/cf_setup.sh fno-signals fno-data
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=58282ee997b7a801c27e7d0276f9ae8e npx wrangler deploy
+curl -sS https://fno.vayalabs.in/api/health
+curl -sS "https://fno.vayalabs.in/api/signals?market=nse_equity"
 ```
 
-Note the KV namespace IDs printed by wrangler.
-
-## 2) Wire the repo to Cloudflare Pages (one project)
-
-Cloudflare Dashboard → Pages → create project → connect `sdachary/fno`.
-
-Build settings:
-- Framework preset: None
-- Build command: *(empty)*
-- Build output directory: `web`
-
-`wrangler.toml` is included for local/dev consistency; Pages dashboard bindings are the source of truth for production.
-
-### Pages bindings (Settings → Functions)
-- KV namespace binding: `SIGNALS_KV` = `<your KV namespace id>`
-- R2 bucket binding: `DATA_BUCKET` = `fno-data`
-
-### Pages env vars / secrets (Settings → Environment variables)
-Secrets:
-- `FYERS_APP_ID` (Fyers app_id, e.g. `XXXXXX-100`)
-- `FYERS_SECRET`
-- `GITHUB_TOKEN` (fine-grained PAT with Actions:write on `sdachary/fno`)
-- `TELEGRAM_BOT_TOKEN`
-- `AUTHORIZED_USERS` (comma-separated Telegram numeric user IDs)
-- `OPENROUTER_API_KEY` (optional, for `/analyze`)
-
-Vars:
-- `GITHUB_REPO` = `sdachary/fno`
-
-## 3) GitHub Actions secrets/vars (publishes signals to KV/R2)
-
-Repo → Settings → Secrets and variables → Actions:
-
-Secrets:
-- `CLOUDFLARE_API_TOKEN` (Workers R2 Storage:Edit + Workers KV Storage:Edit + Pages:Read as needed)
-- `CLOUDFLARE_ACCOUNT_ID`
-- `CF_KV_NAMESPACE_ID` (the production KV namespace id)
-
-Vars (optional):
-- `CF_R2_BUCKET` = `fno-data`
-- `FNO_CAPITAL` = `100000`
-- `FNO_RISK_PCT` = `0.0085`
-- `FNO_STRATEGY` = `momentum`
-
-The workflow fetches Yahoo 5m bars, computes signals, then publishes via `wrangler kv key put` / `wrangler r2 object put` (no S3 keys).
-
-## 4) Fyers app (daily login, SEBI-compliant)
-
-Create a Fyers API app (non-trading/data as per your setup). Set redirect URL to:
-
-```
-https://<your-pages-domain>/api/fyers/callback
-```
-
-Login (once per day after ~06:00 IST):
-- Mobile/web: open `https://<your-pages-domain>/api/fyers/auth`
-- Telegram: `/login` (bot replies with link)
-
-Token is stored in KV (TTL 1 day). No refresh-token flow.
-
-## 5) Telegram bot
-
-Create bot via @BotFather, set `TELEGRAM_BOT_TOKEN` secret. Then set webhook:
+Manual signal publish test (uses ingest key):
 
 ```bash
-curl -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
-  -H content-type:application/json \
-  -d '{"url":"https://<your-pages-domain>/api/telegram"}'
-```
-
-Commands: `/login`, `/status`, `/signals nse_equity|us_equity`, `/trigger [market] [slot]`, `/analyze [market] [question]`.
-
-## 6) Local dev / manual deploy
-
-```bash
-# local (needs wrangler login; uses preview bindings if configured)
-wrangler pages dev web
-
-# manual deploy (if not using Git integration)
-wrangler pages deploy web --project-name fno-signals
+curl -sS -X POST "https://fno.vayalabs.in/api/signals?market=nse_equity" \
+  -H "X-Ingest-Key: $INGEST_SECRET" -H "content-type: application/json" \
+  --data-binary @public/signals.nse_equity.json
 ```
 
 ## 7) Test checklist
 
-- `GET /api/health` → `{ok:true}`
-- `GET /api/signals?market=nse_equity` → signals JSON (after workflow run)
-- `GET /api/fyers/auth` on mobile → redirects to Fyers → callback stores token → `/api/fyers/status` shows connected
-- Telegram `/login`, `/status`, `/signals nse_equity`, `/trigger both plan`
-- GitHub Actions manual dispatch `market=both slot=plan` publishes to KV/R2
+- `GET /api/health` → `{ok:true,service:"fno-worker"}`
+- `GET /api/signals?market=nse_equity` / `us_equity` after workflow run
+- Dashboard loads at `https://fno.vayalabs.in` and shows published slots
+- Telegram `/status`, `/signals nse`, `/trigger both plan` work only for `AUTHORIZED_USERS`
+- `/api/trigger` and `/api/analyze` reject requests without `X-Ingest-Key`
+- Fyers `/login` link works on mobile and callback stores token
 
 ## Notes / safety
 
 - Paper/research only. No order placement.
-- F&O options forward test remains blocked until a genuine live option chain source exists.
-- Signals fail closed (NO_TRADE) when gates/data are missing.
-- `AUTHORIZED_USERS` must be set before exposing Telegram webhook publicly.
+- Signals fail closed (NO_TRADE / unavailable) when data is missing.
+- Do not print secrets. Rotate any token that was pasted into chat/logs.

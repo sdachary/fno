@@ -5,16 +5,22 @@ import unittest
 
 
 class TestDeployConfig(unittest.TestCase):
-    def test_pages_uses_native_git_integration(self):
+    def test_worker_static_assets_config(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         wrangler = (root / "wrangler.toml").read_text()
-        workflow = (root / ".github/workflows/fno.yml").read_text()
+        oracle_workflow = (root / ".github/workflows/fno.yml").read_text()
         self.assertIn('name = "fno-signals"', wrangler)
-        self.assertIn('pages_build_output_dir = "web"', wrangler)
-        self.assertNotIn("wrangler pages deploy", workflow)
-        self.assertNotIn("CLOUDFLARE_API_TOKEN", workflow)
-        self.assertNotIn("fno-market-status", wrangler + workflow)
+        self.assertIn('main = "worker.js"', wrangler)
+        self.assertIn('[assets]', wrangler)
+        self.assertIn('directory = "./web"', wrangler)
+        self.assertIn('binding = "ASSETS"', wrangler)
+        self.assertIn('pattern = "fno.vayalabs.in"', wrangler)
+        self.assertIn('custom_domain = true', wrangler)
+        self.assertNotIn("wrangler pages deploy", oracle_workflow)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", oracle_workflow)
+        self.assertNotIn("fno-market-status", wrangler + oracle_workflow)
         self.assertTrue((root / "web/index.html").exists())
+        self.assertTrue((root / "worker.js").exists())
 
     def test_ci_is_stateless_and_oracle_backed(self):
         root = pathlib.Path(__file__).resolve().parents[1]

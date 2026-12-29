@@ -1,25 +1,24 @@
-# Cloudflare Pages configuration for fno (single deployment).
-# Repo is connected to Cloudflare Pages: pushes deploy web/ + functions/.
-# No separate Worker deployments needed.
-
+# Cloudflare Worker `fno-signals`: API + Telegram webhook + Workers Static Assets (web/).
 name = "fno-signals"
+main = "worker.js"
 compatibility_date = "2024-12-01"
-pages_build_output_dir = "web"
+workers_dev = false
 
-# Bindings (create resources with wrangler, then bind in Pages dashboard/project)
-#   wrangler kv namespace create SIGNALS_KV
-#   wrangler r2 bucket create fno-data
-#
-# Then add bindings in Cloudflare Pages > Settings > Functions:
-#   KV binding: SIGNALS_KV  -> <namespace id>
-#   R2 binding: DATA_BUCKET -> fno-data
-#
-# Or deploy with:
-#   wrangler pages deploy web --project-name fno-signals
+[assets]
+directory = "./web"
+binding = "ASSETS"
 
-# Bindings stay unset here until the real KV namespace / R2 bucket IDs exist:
-# placeholder IDs in this file break the Cloudflare Pages deploy stage.
-# Configure SIGNALS_KV and DATA_BUCKET in Cloudflare Pages > Settings > Functions.
+[[kv_namespaces]]
+binding = "SIGNALS_KV"
+id = "67f162a8c80847e7813fe3d82d6f9bbc"
+
+[[r2_buckets]]
+binding = "DATA_BUCKET"
+bucket_name = "fno-data"
+
+[[routes]]
+pattern = "fno.vayalabs.in"
+custom_domain = true
 
 [vars]
 GITHUB_REPO = "sdachary/fno"

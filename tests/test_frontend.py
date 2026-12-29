@@ -18,7 +18,7 @@ class TestFrontend(unittest.TestCase):
         html = (ROOT / "web/index.html").read_text()
         for marker in ("requestAnimationFrame", "pointermove", "@keyframes shimmer",
                        "prefers-reduced-motion", "/api/live", "<canvas",
-                       "/signals.json", "color-scheme", "aria-busy",
+                       "/api/signals?market=", "color-scheme", "aria-busy",
                        'role="status"', "prefers-color-scheme",
                        "AbortSignal.timeout", "Promise.allSettled",
                        "Not published yet", "Intraday paper lab",
@@ -26,7 +26,8 @@ class TestFrontend(unittest.TestCase):
                        "Notional target", "Missing required inputs",
                        "theme-toggle", "price-map", "action-headline",
                        "Paper gate", "What the published state means",
-                       "snapshotAgeHours", "snapshot stale"):
+                       "snapshotAgeHours", "snapshot stale",
+                       "data-market=\"nse_equity\"", "data-market=\"us_equity\"", "data-market=\"nse_options\""):
             self.assertIn(marker, html)
         self.assertIn("transition:width .7s", html)
         self.assertNotIn(".innerHTML", html)

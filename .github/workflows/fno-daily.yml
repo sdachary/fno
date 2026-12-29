@@ -13,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       market:
-        description: "Market (nse_equity, us_equity, both)"
+        description: "Market (nse_equity, us_equity, nse_options, us_options, both, all)"
         required: false
-        default: "both"
+        default: "all"
       slot:
-        description: "Slot (plan, close)"
+        description: "Slot (plan, check, close)"
         required: false
         default: "plan"
       force:
@@ -42,7 +42,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: "pip"
 
       - name: Install dependencies
@@ -84,11 +84,22 @@ jobs:
       - name: Fetch Yahoo data
         if: steps.params.outputs.market != 'none'
         run: |
-          python scripts/fetch_yahoo.py \
-            --market "${{ steps.params.outputs.market }}" \
-            --interval 5m \
-            --lookback-days 10 \
-            --output-dir data
+          # Yahoo fetch supports nse_equity/us_equity/both only. Options lanes are
+          # computed without a market fetch (fail-closed placeholder until wired).
+          FETCH_MARKET="${{ steps.params.outputs.market }}"
+          case "$FETCH_MARKET" in
+            all|both) FETCH_MARKET="both" ;;
+            nse_options|us_options) FETCH_MARKET="none" ;;
+          esac
+          if [ "$FETCH_MARKET" != "none" ]; then
+            python scripts/fetch_yahoo.py \
+              --market "$FETCH_MARKET" \
+              --interval 5m \
+              --lookback-days 10 \
+              --output-dir data
+          else
+            echo "No Yahoo fetch for $FETCH_MARKET"
+          fi
 
       - name: Compute signals
         if: steps.params.outputs.market != 'none'
@@ -102,34 +113,33 @@ jobs:
             --data-dir data \
             --output-dir public
 
-      - name: Install wrangler
-        if: steps.params.outputs.market != 'none'
-        run: npm install -g wrangler@4
-
-      - name: Publish signals to Cloudflare KV/R2 (wrangler)
+      - name: Publish signals to Worker KV/R2
         if: steps.params.outputs.market != 'none'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
-          CF_R2_BUCKET: ${{ vars.CF_R2_BUCKET || 'fno-data' }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+          PAGES_URL: ${{ vars.FNO_PAGES_URL || 'https://fno.vayalabs.in' }}
         run: |
           set -euo pipefail
-          DAY=$(date -u +%Y-%m-%d)
-          for f in public/signals.*.json; do
-            [ -f "$f" ] || continue
-            market=$(basename "$f" | sed 's/^signals\.//; s/\.json$//')
-            echo "Publishing $market"
-            if [ -n "${CF_KV_NAMESPACE_ID:-}" ]; then
-              npx wrangler kv key put --namespace-id="$CF_KV_NAMESPACE_ID" "signals:${market}:latest" --path="$f"
-              npx wrangler kv key put --namespace-id="$CF_KV_NAMESPACE_ID" "signals:${market}:${DAY}" --path="$f"
-            fi
-            npx wrangler r2 object put "${CF_R2_BUCKET}/signals/${market}/latest.json" --file="$f" --content-type=application/json || true
-            npx wrangler r2 object put "${CF_R2_BUCKET}/signals/${market}/${DAY}.json" --file="$f" --content-type=application/json || true
-          done
-          if [ -f public/signals.json ] && [ -n "${CF_KV_NAMESPACE_ID:-}" ]; then
-            npx wrangler kv key put --namespace-id="$CF_KV_NAMESPACE_ID" "signals:nse_equity:latest" --path=public/signals.json
+          if [ -z "${INGEST_SECRET:-}" ]; then
+            echo "INGEST_SECRET not set; cannot publish signals" >&2
+            exit 1
           fi
+          shopt -s nullglob
+          files=(public/signals.*.json)
+          if [ ${#files[@]} -eq 0 ]; then echo "No signal files to publish" >&2; exit 1; fi
+          PUBLISHED=0
+          for f in "${files[@]}"; do
+            market=$(basename "$f" .json | sed 's/^signals\.//')
+            echo "Publishing $market to $PAGES_URL"
+            code=$(curl -sS -o /tmp/ingest_resp.txt -w "%{http_code}" \
+              -X POST "$PAGES_URL/api/signals?market=$market" \
+              -H "X-Ingest-Key: $INGEST_SECRET" \
+              -H "Content-Type: application/json" \
+              --data-binary "@$f")
+            cat /tmp/ingest_resp.txt; echo
+            if [ "$code" = "200" ]; then PUBLISHED=$((PUBLISHED+1)); else echo "Publish failed: HTTP $code" >&2; exit 1; fi
+          done
+          [ "$PUBLISHED" -gt 0 ]
 
       - name: Upload signals artifact
         if: steps.params.outputs.market != 'none'
@@ -140,11 +150,15 @@ jobs:
           retention-days: 30
 
       - name: Notify Telegram
-        if: steps.params.outputs.market != 'none' && env.TELEGRAM_BOT_TOKEN != ''
+        if: steps.params.outputs.market != 'none'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram secrets not set; skipping notify"
+            exit 0
+          fi
           MARKET="${{ steps.params.outputs.market }}"
           SLOT="${{ steps.params.outputs.slot }}"
           SUMMARY=$(python3 - <<'PY'

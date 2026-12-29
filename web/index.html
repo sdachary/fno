@@ -212,8 +212,8 @@ footer p{margin:4px 0;max-inline-size:90ch}
     <section class="card s12 dash-insight" aria-labelledby="read-h">
       <h2 id="read-h">What the published state means</h2>
       <p class="verdict small" id="action-headline">Reading the published session…</p>
-      <p class="why" id="action-detail">The decision, contract and evidence below are taken from one Oracle-backed snapshot.</p>
-      <p class="note" id="action-next">Nothing here places an order; treat every number as paper research.</p>
+      <p class="why" id="action-detail">Signals are paper research only. A published NO_TRADE means the gate refused or data was missing.</p>
+      <p class="note" id="action-next">Nothing here places an order; treat every number as paper research. Feed unavailable = no signal.</p>
     </section>
     <section class="card s7 dash-decision" aria-labelledby="decision-h">
       <p class="eyebrow">System decision · published session</p>
@@ -236,7 +236,15 @@ footer p{margin:4px 0;max-inline-size:90ch}
     </section>
 
     <section class="card s5 dash-live" aria-labelledby="live-h">
-      <h2 id="live-h">Live cash market</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <h2 id="live-h">Live cash market</h2>
+        <div class="chips" id="market-tabs" role="group" aria-label="Market view">
+          <button class="chip" type="button" data-market="nse_equity">NSE Equity</button>
+          <button class="chip" type="button" data-market="us_equity">US Equity</button>
+          <button class="chip" type="button" data-market="nse_options">NSE Options</button>
+          <button class="chip" type="button" data-market="us_options">US Options</button>
+        </div>
+      </div>
       <div class="fig" id="nifty">—</div>
       <div class="bar" aria-hidden="true"><i id="breadth-bar" style="width:50%;background:var(--up)"></i></div>
       <p class="note" id="breadth">Waiting for NSE…</p>
@@ -318,7 +326,7 @@ footer p{margin:4px 0;max-inline-size:90ch}
     </article>
 
     <section class="card s12 dash-evidence" aria-labelledby="evidence-h">
-      <h2 id="evidence-h">Oracle evidence · published daily</h2>
+      <h2 id="evidence-h">Evidence · published snapshot</h2>
       <div class="evidence">
         <div class="ev"><h3>Paper gate</h3><div class="v" id="ev-gonogo">—</div><p class="n" id="ev-gonogo-n">No gate result published yet.</p></div>
         <div class="ev"><h3>Expectancy</h3><div class="v" id="ev-exp">—</div><p class="n" id="ev-exp-n">No closed trade has an expectancy.</p></div>
@@ -342,6 +350,23 @@ footer p{margin:4px 0;max-inline-size:90ch}
 const $=id=>document.getElementById(id);
 const C={};
 const SLOT_TIMES=['09:00','12:00'];
+const MARKET_DEFAULT='nse_equity';
+const MARKET_LABEL={nse_equity:'NSE Equity',us_equity:'US Equity',nse_options:'NSE Options',us_options:'US Options'};
+function selectedMarket(){
+  const params=new URLSearchParams(location.search);
+  const m=params.get('market')||localStorage.getItem('fno_market')||MARKET_DEFAULT;
+  return MARKET_LABEL[m]?m:MARKET_DEFAULT;
+}
+let CURRENT_MARKET=selectedMarket();
+function setMarket(m){
+  if(!MARKET_LABEL[m])return;
+  CURRENT_MARKET=m;localStorage.setItem('fno_market',m);
+  const u=new URL(location.href);u.searchParams.set('market',m);history.replaceState(null,'',u);
+  document.querySelectorAll('[data-market]').forEach(b=>{
+    const on=b.dataset.market===m; b.classList.toggle('ok',on); b.setAttribute('aria-pressed',String(on));
+  });
+  loadDb();
+}
 const ease=t=>1-Math.pow(1-t,3);
 let LIVE=null, SIGNALS=null, PREV=null, T0=0, LAST_MSG='', LAST_FAILURE={};
 let CHART_BARS=[], CHART_INDEX=-1;
@@ -521,7 +546,7 @@ function renderAction(s,update,evidence){
   if(!s||!update){
     headline.textContent='NO PUBLISHED DECISION';
     headline.className='verdict small flat';
-    detail.textContent='The Oracle snapshot has no published update. Nothing here should be read as a trade.';
+    detail.textContent='No published update for this market. Nothing here should be read as a trade.';
     next.textContent='Wait for the next published session, or fix the missing snapshot. Nothing here places an order.';
     return;
   }
@@ -565,24 +590,24 @@ function renderAction(s,update,evidence){
 
 function renderMissingSnapshot(){
   renderAction(null,null,null);
-  const h=$('decision-h');h.textContent='SNAPSHOT UNAVAILABLE';h.className='verdict flat';
-  put('decision-why','The published Oracle snapshot could not be loaded. No session decision is being invented.');
-  $('gate').replaceChildren(chip('status: snapshot unavailable','bad'));
+  const h=$('decision-h');h.textContent='NO SIGNAL YET';h.className='verdict flat';
+  put('decision-why','No published signal snapshot was found for this market. No trade is implied.');
+  $('gate').replaceChildren(chip('status: no signal published','bad'));
   $('contract-kv').hidden=true;
   $('contract-map').hidden=true;
   $('slots').replaceChildren(...SLOT_TIMES.map(slot=>{
     const article=document.createElement('article');article.className='slot';
     const head=document.createElement('div');head.className='slot-head';
     const name=document.createElement('b');name.textContent=slot+' · Session update';
-    const state=document.createElement('span');state.textContent='Unavailable';
+    const state=document.createElement('span');state.textContent='Not published yet';
     head.append(name,state);
-    const verdict=document.createElement('strong');verdict.textContent='Unavailable';
-    const reason=document.createElement('p');reason.textContent='The published snapshot could not be loaded.';
+    const verdict=document.createElement('strong');verdict.textContent='Not published yet';
+    const reason=document.createElement('p');reason.textContent='No snapshot published for this slot.';
     article.append(head,verdict,reason);return article;
   }));
   for(const id of ['ev-gonogo','ev-exp','ev-ledger','ev-disc','ev-model'])put(id,'Unavailable');
   for(const id of ['ev-gonogo-n','ev-exp-n','ev-ledger-n','ev-disc-n','ev-model-n'])
-    put(id,'Unavailable because the published snapshot could not be loaded.');
+    put(id,'Unavailable because no published signal snapshot was loaded.');
   renderEquity(null,null);
 }
 
@@ -629,7 +654,7 @@ function renderSignals(s){
   const evidence=s.evidence;
   if(!evidence||typeof evidence!=='object'){
     for(const id of ['ev-gonogo','ev-exp','ev-ledger','ev-disc','ev-model'])put(id,'Unavailable');
-    put('ev-gonogo-n','No Oracle evidence block was published.');
+    put('ev-gonogo-n','No evidence block was published.');
     put('ev-exp-n','Expectancy is unavailable.');
     put('ev-ledger-n','Ledger evidence is unavailable.');
     put('ev-disc-n','Discipline evidence is unavailable.');
@@ -645,7 +670,7 @@ function renderSignals(s){
       put('ev-gonogo-n',(equityGate.reason||'Research gate not met')+'. Live trading stays disabled.');
     }else{
       put('ev-gonogo','Not run');
-      put('ev-gonogo-n','No gate result was published in the Oracle snapshot.');
+      put('ev-gonogo-n','No gate result was published in the snapshot.');
     }
     const expectancy=finite(evidence.net_expectancy),closed=finite(evidence.closed_trades);
     put('ev-exp',expectancy===null?'—':rupees(expectancy));
@@ -663,7 +688,7 @@ function renderSignals(s){
   }
   renderEquity(s.equity_intraday,evidence?.equity_intraday);
   renderAction(s,update,evidence);
-  put('db-asof','Database snapshot: '+(s.generated_at||'unknown')+' · session '+(day.date||'unknown')+' · live values are refreshed separately every 30 s.');
+  put('db-asof','Snapshot: '+(s.generated_at||'unknown')+' · session '+(day.date||'unknown')+' · market '+(CURRENT_MARKET||'')+' · live values refresh separately.');
 }
 
 function tiles(d){
@@ -853,8 +878,7 @@ async function pollLive(){
   }catch(error){liveFailure(errorText(error));}
 }
 async function loadDb(){
-  const params=new URLSearchParams(location.search);
-  const market=params.get('market')||'nse_equity';
+  const market=CURRENT_MARKET||selectedMarket();
   const candidates=[`/api/signals?market=${encodeURIComponent(market)}&ts=${Date.now()}`,`/signals.${market}.json?ts=${Date.now()}`,`/signals.json?ts=${Date.now()}`];
   let lastError=null;
   for(const url of candidates){
@@ -865,15 +889,17 @@ async function loadDb(){
     }catch(error){lastError=error;}
   }
   const message=errorText(lastError);
-  if(SIGNALS)put('db-asof','Database refresh failed ('+message+'). Showing the last successful snapshot.');
-  else{renderMissingSnapshot();put('db-asof','Database snapshot unavailable: '+message+'.');}
+  if(SIGNALS)put('db-asof','Snapshot refresh failed ('+message+'). Showing the last successful snapshot.');
+  else{renderMissingSnapshot();put('db-asof','Snapshot unavailable: '+message+'.');}
   announceFailure('snapshot','Published snapshot unavailable: '+message);
 }
 async function repeat(task,delay){
   try{await task();}finally{setTimeout(()=>repeat(task,delay),delay);}
 }
 
-Promise.allSettled([loadDb(),pollLive()]).then(()=>{
+document.querySelectorAll('[data-market]').forEach(b=>b.addEventListener('click',()=>setMarket(b.dataset.market)));
+setMarket(CURRENT_MARKET);
+Promise.allSettled([pollLive()]).then(()=>{
   ready();repeat(pollLive,30000);repeat(loadDb,60000);
 });
 addEventListener('resize',()=>{if(LIVE)renderLive(LIVE);});

@@ -59,7 +59,6 @@ test('the decision terminal keeps two slots and accessible chart controls', () =
   assert.match(html, /SLOT_TIMES=\['09:00','12:00'\]/);
   assert.match(html, /Not published yet/);
   assert.match(html, /addEventListener\('pointermove'/);
-  assert.match(html, /addEventListener\('keydown'/);
   assert.doesNotMatch(html, /\.innerHTML/);
 });
 

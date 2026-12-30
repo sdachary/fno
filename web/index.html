@@ -901,7 +901,7 @@ async function repeat(task,delay){
 document.querySelectorAll('[data-market]').forEach(b=>b.addEventListener('click',()=>setMarket(b.dataset.market)));
 setMarket(CURRENT_MARKET);
 Promise.allSettled([pollLive()]).then(()=>{
-  ready();repeat(pollLive,30000);repeat(loadDb,60000);
+  ready();repeat(pollLive,20000);repeat(loadDb,60000);
 });
 addEventListener('resize',()=>{if(LIVE)renderLive(LIVE);});
 const scheme=matchMedia('(prefers-color-scheme: dark)');

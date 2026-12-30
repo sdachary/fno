@@ -52,34 +52,25 @@ jobs:
 
       - name: Determine market and slot
         id: params
+        # Inputs arrive through env, never spliced into the shell. The cron
+        # expression picks the slot: the wall clock drifts when runs queue.
+        env:
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          IN_MARKET: ${{ github.event.inputs.market }}
+          IN_SLOT: ${{ github.event.inputs.slot }}
         run: |
-          HOUR=$(date -u +%H)
-          DOW=$(date -u +%u)
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "market=${{ github.event.inputs.market }}" >> $GITHUB_OUTPUT
-            echo "slot=${{ github.event.inputs.slot }}" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-          if [ "$DOW" -gt 5 ]; then
-            echo "market=none" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-          if [ "$HOUR" -eq 3 ]; then
-            echo "market=nse_equity" >> $GITHUB_OUTPUT
-            echo "slot=plan" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 10 ]; then
-            echo "market=nse_equity" >> $GITHUB_OUTPUT
-            echo "slot=close" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 14 ]; then
-            echo "market=us_equity" >> $GITHUB_OUTPUT
-            echo "slot=plan" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 20 ]; then
-            echo "market=us_equity" >> $GITHUB_OUTPUT
-            echo "slot=close" >> $GITHUB_OUTPUT
-          else
-            echo "market=both" >> $GITHUB_OUTPUT
-            echo "slot=plan" >> $GITHUB_OUTPUT
-          fi
+          options=""
+          case "$EVENT:$CRON" in
+            "schedule:45 3 * * 1-5")  market=nse_equity; slot=plan;  options=nse_options ;;
+            "schedule:30 10 * * 1-5") market=nse_equity; slot=close; options=nse_options ;;
+            "schedule:0 14 * * 1-5")  market=us_equity;  slot=plan;  options=us_options ;;
+            "schedule:30 20 * * 1-5") market=us_equity;  slot=close; options=us_options ;;
+            *) market="${IN_MARKET:-all}"; slot="${IN_SLOT:-plan}" ;;
+          esac
+          case "$market" in nse_equity|us_equity|nse_options|us_options|both|all) ;; *) echo "bad market" >&2; exit 1 ;; esac
+          case "$slot" in plan|check|close) ;; *) echo "bad slot" >&2; exit 1 ;; esac
+          { echo "market=$market"; echo "slot=$slot"; echo "options=$options"; } >> "$GITHUB_OUTPUT"
 
       - name: Fetch Yahoo data
         if: steps.params.outputs.market != 'none'
@@ -112,6 +103,14 @@ jobs:
             --strategy "${{ vars.FNO_STRATEGY || 'momentum' }}" \
             --data-dir data \
             --output-dir public
+          OPTIONS="${{ steps.params.outputs.options }}"
+          if [ -n "$OPTIONS" ]; then
+            python scripts/compute_signals.py --market "$OPTIONS" \
+              --slot "${{ steps.params.outputs.slot }}" \
+              --capital "${{ vars.FNO_CAPITAL || '100000' }}" \
+              --risk-pct "${{ vars.FNO_RISK_PCT || '0.0085' }}" \
+              --output-dir public
+          fi
 
       - name: Publish signals to Worker KV/R2
         if: steps.params.outputs.market != 'none'

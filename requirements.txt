@@ -8,9 +8,3 @@ tenacity==8.5.0
 
 # Oracle thin-mode driver (pinned)
 oracledb==26.2.0
-
-# Optional: for finance embeddings
-transformers==4.49.0
-tokenizers==0.21.1
-accelerate==1.3.0
-sentence-transformers==3.4.1

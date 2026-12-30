@@ -3,6 +3,7 @@ name: fno
 on:
   push:
     branches: [main]
+  pull_request:
   # One evidence run per session just after the 15:30 IST close (10:15 UTC).
   # The live view does NOT depend on this: the browser polls /api/live every
   # 30 s through the Pages Function. This run rebuilds the paper book, daily
@@ -26,6 +27,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Test
         # The archive is gitignored, so 34 of the 291 tests skip here rather
         # than fail on an empty directory. `unittest -q` reports that as
@@ -43,7 +47,7 @@ jobs:
           fi
 
       - name: Test the Pages Function and visuals
-        run: node --test tests/test_live_function.mjs tests/test_visuals.mjs tests/test_frontend.mjs
+        run: node --test tests/*.mjs
 
   daily:
     # Only on the schedule or a manual trigger: a push to main should not publish

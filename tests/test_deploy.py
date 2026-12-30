@@ -104,7 +104,7 @@ class TestDeployConfig(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/fno.yml").read_text()
         self.assertIn(
-            "node --test tests/test_live_function.mjs tests/test_visuals.mjs tests/test_frontend.mjs",
+            "node --test tests/*.mjs",
             workflow,
         )
 

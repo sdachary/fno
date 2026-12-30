@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from fno import contract
+from fno import contract, gates
 from fno.backtest import nifty_call_candidates
 from fno.datasources.nse_public_archive import normalise_rows
 
@@ -22,6 +22,16 @@ CSV = (
     "TradDt,TckrSymb,FinInstrmTp,OptnTp,XpryDt,StrkPric,ClsPric,TtlTradgVol,NewBrdLotQty\n"
     "2026-12-29,NIFTY,IDO,CE,2027-01-05,26500,10.0,5000,65\n"
 )
+
+
+class TestFluxGate(unittest.TestCase):
+    def test_strong_reading_satisfies_its_own_direction_only(self):
+        gates.evaluate_or_raise({"flux_direction": "strong_bullish"},
+                                {"flux_direction": "bullish"})
+        for reading in ("neutral", "bearish", "strong_bearish"):
+            with self.assertRaises(gates.NoTrade):
+                gates.evaluate_or_raise({"flux_direction": reading},
+                                        {"flux_direction": "bullish"})
 
 
 class TestExchangeLot(unittest.TestCase):

@@ -196,7 +196,11 @@ def evaluate_gates(
     if "flux_direction" in conditions:
         # The visual state is the owner's agreed entry condition. It is derived
         # from the bias thresholds already in config, not from a new number.
-        gate("flux_direction", features.get("flux_direction") == conditions["flux_direction"],
+        # A strong reading in the required direction satisfies it; refusing
+        # "strong_bullish" under "bullish" rejected the best setups.
+        wanted = conditions["flux_direction"]
+        gate("flux_direction",
+             features.get("flux_direction") in (wanted, "strong_" + wanted),
              features.get("flux_direction"))
     if "event_day" in conditions:
         # `False` in the config means "no entry on an event day". A missing or

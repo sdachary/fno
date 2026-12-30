@@ -387,6 +387,10 @@ function signed(v,d=2){const n=finite(v);return n===null?'—':(n>=0?'+':'')+n.t
 function signedPct(v,d=2){const n=finite(v);return n===null?'—':(n>=0?'+':'')+n.toFixed(d)+'%';}
 function diagnostic(item){const parts=[];if(finite(item?.last)!==null)parts.push(num(item.last));if(finite(item?.perc_change)!==null)parts.push(signedPct(item.perc_change));if(typeof item?.timestamp==='string'&&item.timestamp.trim())parts.push(item.timestamp.trim());return parts.length?parts.join(' · '):'—'}
 function money(v,d=2){const n=finite(v);return n===null?'—':'₹'+n.toFixed(d);}
+function cash(v,currency,d=2){
+  if(String(currency||'').toUpperCase()!=='USD')return money(v,d);
+  const n=finite(v);return n===null?'—':'$'+n.toFixed(d);
+}
 function rupees(v){const n=finite(v);return n===null?'—':'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});}
 function snapshotAgeHours(value,now=Date.now()){
   const stamp=Date.parse(value||'');return Number.isFinite(stamp)?(now-stamp)/3600000:null;
@@ -435,7 +439,9 @@ function decisionReason(update){
 
 function renderSlots(day){
   const updates=Array.isArray(day?.updates)?day.updates:[];
-  $('slots').replaceChildren(...SLOT_TIMES.map(slot=>{
+  const extra=updates.filter(item=>item?.published===true&&item.slot&&!SLOT_TIMES.includes(item.slot)).map(item=>item.slot);
+  const times=extra.length&&!updates.some(item=>item?.published===true&&SLOT_TIMES.includes(item.slot))?extra:[...SLOT_TIMES,...extra];
+  $('slots').replaceChildren(...times.map(slot=>{
     const update=updates.find(item=>item?.slot===slot);
     const published=update?.published===true;
     const article=document.createElement('article');article.className='slot';
@@ -452,6 +458,7 @@ function renderSlots(day){
 }
 
 function renderEquity(state,evidence){
+  const currency=SIGNALS?.currency;
   const current=state&&typeof state==='object'?state:{};
   const summary=evidence&&typeof evidence==='object'?evidence:{};
   const stateNode=$('equity-state');
@@ -500,13 +507,13 @@ function renderEquity(state,evidence){
     for(const signal of signals.slice(0,3))signalBox.appendChild(chip(String(signal.symbol||'—')+' · setup '+(signal.setup||'—')+' · '+String(signal.side||'')));
     const top=signals[0];
     put('eq-name',[top.symbol,top.setup,top.side].filter(Boolean).join(' · '));
-    put('eq-entry',money(top.entry));
-    put('eq-stop',money(top.stop));
-    put('eq-target',money(top.target));
+    put('eq-entry',cash(top.entry,currency));
+    put('eq-stop',cash(top.stop,currency));
+    put('eq-target',cash(top.target,currency));
     put('eq-quantity',finite(top.quantity)===null?'—':String(finite(top.quantity)));
-    put('eq-notional',rupees(top.notional_inr));
+    put('eq-notional',String(currency||'').toUpperCase()==='USD'?cash(top.notional_inr,currency,0):rupees(top.notional_inr));
     put('eq-notional-target',top.notional_target_met===true?'Met':top.notional_target_met===false?'Not met':'—');
-    put('eq-loss',rupees(top.planned_loss_inr));
+    put('eq-loss',String(currency||'').toUpperCase()==='USD'?cash(top.planned_loss_inr,currency,0):rupees(top.planned_loss_inr));
     put('eq-rr',num(top.net_reward_risk));
   }else{
     for(const id of ['eq-name','eq-entry','eq-stop','eq-target','eq-quantity','eq-notional','eq-notional-target','eq-loss','eq-rr'])put(id,'—');
@@ -619,7 +626,7 @@ function renderSignals(s){
     $('contract-map').hidden=!contract;
     if(contract){
       put('c-name',[contract.expiry,contract.strike,contract.type].filter(v=>v!==null&&v!==undefined&&v!=='').join(' '));
-      put('c-entry',money(contract.entry));put('c-stop',money(contract.stop));put('c-target',money(contract.target));
+      put('c-entry',cash(contract.entry,s.currency));put('c-stop',cash(contract.stop,s.currency));put('c-target',cash(contract.target,s.currency));
       put('c-lots',finite(contract.lots)===null?'—':String(finite(contract.lots)));
       const usd=String(s.currency||'').toUpperCase()==='USD';
       put('c-loss',usd?(finite(contract.max_loss_inr)===null?'—':'$'+num(contract.max_loss_inr)):rupees(contract.max_loss_inr));
@@ -696,7 +703,6 @@ function unavailableTiles(reason){
 function renderLive(d){
   if(!d||d.state!=='ok'){liveFailure(d?.reason||'unknown');return;}
   LIVE=d;clearFailure('live');
-  PREV=Array.isArray(LIVE.sparkline)?LIVE.sparkline.map(point=>finite(point.close)):null;
   $('dot').classList.remove('off');
   put('status','LIVE · '+(d.timestamp||'—'));
   put('live-clock','live '+utcStamp(d.generated_at));
@@ -717,9 +723,6 @@ function renderLive(d){
   put('sug-ends',paper?num(suggestion.entry)+' · '+num(suggestion.stop):'—');
   put('sug-target',paper?num(suggestion.target):'—');
   put('sug-rr',paper?num(suggestion.reward_to_risk):'—');
-  ladder($('spark'),d.sparkline,PREV);
-  chart($('chart'),d.structure||{});
-  put('spark-note',(d.sparkline||[]).length+' sessions · close series');
   $('sector').replaceChildren(...((d.sector||{}).rows||[]).slice(0,10).map(row=>{
     const value=finite(row.vs_benchmark_pct);
     return chip(row.name+'  '+signedPct(value),value===null?'':value>=0?'ok':'bad');
@@ -735,8 +738,6 @@ function liveFailure(reason){
     put('nifty','NIFTY —');put('breadth','Live breadth is unavailable. No value is synthesized.');
     put('flux','—');put('flux-note','Live momentum is unavailable.');
     put('sug-decision','Unavailable');put('sug-ends','—');put('sug-target','—');put('sug-rr','—');
-    put('spark-summary','The live close chart is unavailable.');
-    put('chart-summary','The live candlestick chart is unavailable.');
     unavailableTiles(message);
   }
   announceFailure('live','Live feed unavailable: '+message);
@@ -752,22 +753,16 @@ function errorText(error){
   if(error?.name==='AbortError')return 'request aborted';
   return error?.message||'request failed';
 }
-document.querySelectorAll('#nifty').forEach(el=>{
-  el.addEventListener('pointermove',e=>{
-    const rect=el.getBoundingClientRect();
-    const tip=$('nifty-tooltip');
-    if(!tip)return;
-    tip.style.left=Math.min(e.clientX+14,innerWidth-240)+'px';
-    tip.style.top=(e.clientY+14)+'px';
-    tip.style.display='block';
-  });
-  el.addEventListener('pointerleave',()=>{$('nifty-tooltip').style.display='none');});
-}
+$('nifty').addEventListener('pointermove',()=>{$('nifty').title='NSE cash index, delayed 1–3 minutes';});
 async function pollLive(){
   try{
     const data=await getJSON('/api/live');
     renderLive(data);
   }catch(error){liveFailure(errorText(error));}
+}
+function snapshotMatches(data,market){
+  // The committed Oracle fallback has no market field; it is an NSE snapshot.
+  return data?.market?data.market===market:market.startsWith('nse_');
 }
 async function loadDb(){
   const market=CURRENT_MARKET||selectedMarket();
@@ -777,16 +772,20 @@ async function loadDb(){
     try{
       const data=await getJSON(url);
       if(!data||!Array.isArray(data.days))throw new Error('invalid snapshot');
+      if(!snapshotMatches(data,market))throw new Error('no snapshot for this market');
+      if(market!==CURRENT_MARKET)return;
       SIGNALS=data;clearFailure('snapshot');renderSignals(SIGNALS);return;
     }catch(error){lastError=error;}
   }
   const message=errorText(lastError);
-  if(SIGNALS)put('db-asof','Snapshot refresh failed ('+message+'). Showing the last successful snapshot.');
-  else{renderMissingSnapshot();put('db-asof','Snapshot unavailable: '+message+'.');}
+  if(market!==CURRENT_MARKET)return;
+  if(SIGNALS&&snapshotMatches(SIGNALS,market))put('db-asof','Snapshot refresh failed ('+message+'). Showing the last successful snapshot.');
+  else{SIGNALS=null;renderMissingSnapshot();put('db-asof','Snapshot unavailable: '+message+'.');}
   announceFailure('snapshot','Published snapshot unavailable: '+message);
 }
 async function repeat(task,delay){
-  try{await task();}finally{requestAnimationFrame(()=>repeat(task,delay));}}
+  await new Promise(resolve=>setTimeout(resolve,delay));
+  requestAnimationFrame(async()=>{try{await task();}finally{repeat(task,delay);}});
 }
 
 document.querySelectorAll('[data-market]').forEach(b=>b.addEventListener('click',()=>setMarket(b.dataset.market)));

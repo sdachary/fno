@@ -10,7 +10,8 @@ dte_min = 3
 dte_max = 21
 min_volume = 1000
 # Lot fallback for dates the derived timeline does not cover.
-lot_fallback_nifty = 75
+# NIFTY lot is 65 from the January 2026 expiries (NSE/FAOP/70616).
+lot_fallback_nifty = 65
 lot_fallback_before = 25
 lot_fallback_cutover = "2025-11-20"
 

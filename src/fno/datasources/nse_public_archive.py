@@ -47,6 +47,7 @@ _COLUMNS = {
     "OpnIntrst": "OPEN_INT",
     "ChngInOpnIntrst": "CHG_IN_OI",
     "TradDt": "TRAD_DT",
+    "NewBrdLotQty": "LOT_SIZE",
 }
 _INSTRUMENTS = {"IDO": "OPTIDX", "IDF": "FUTIDX", "STO": "OPTSTK", "STF": "FUTSTK"}
 

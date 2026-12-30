@@ -521,7 +521,7 @@ def nse_options_signal(slot: str, capital: float, risk_pct: float) -> dict[str, 
     signal = _signal("nse_options", slot, chosen, None, chain_day, {
         "source": "nse_public_archive",
         "chain_rows": record["row_count"],
-        "lot": lot,
+        "lot": chosen["lot"],
         "flux_direction": flux_reading.get("direction"),
         "momentum_score": flux_reading.get("momentum_score"),
     })

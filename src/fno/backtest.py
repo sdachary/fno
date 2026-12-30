@@ -119,18 +119,21 @@ def nifty_call_candidates(
         volume = _num(row, "CONTRACTS")
         if close is None or volume is None:
             continue
-        candidates.append(
-            {
-                "expiry": expiry.isoformat(),
-                "strike": strike,
-                "right": "CE",
-                "dte": (expiry - day).days,
-                "volume": int(volume),
-                "bid": close,
-                "ask": close,
-                "close": close,
-            }
-        )
+        candidate = {
+            "expiry": expiry.isoformat(),
+            "strike": strike,
+            "right": "CE",
+            "dte": (expiry - day).days,
+            "volume": int(volume),
+            "bid": close,
+            "ask": close,
+            "close": close,
+        }
+        # UDiFF files publish the lot per contract; legacy files do not.
+        lot = _num(row, "LOT_SIZE")
+        if lot is not None and lot > 0:
+            candidate["lot"] = int(lot)
+        candidates.append(candidate)
     return candidates
 
 

@@ -84,9 +84,10 @@ def select_contract(
     """Choose one contract and price its full risk, or raise `NoViableContract`.
 
     Each candidate needs `strike`, `expiry`, `dte`, `right`, `bid`, `ask` and
-    `volume`. Bids and asks rather than a single price, because a long option is
-    bought lifted and sold into the bid, and booking the mid books a spread
-    nobody can capture.
+    `volume`; a candidate's own `lot` (published by the exchange) overrides
+    the `lot` argument. Bids and asks rather than a single price, because a
+    long option is bought lifted and sold into the bid, and booking the mid
+    books a spread nobody can capture.
     """
     _check_pct("stop_pct", stop_pct)
     if stop_slippage is None:
@@ -108,6 +109,7 @@ def select_contract(
         "target_under_net_floor": 0,
     }
     for c in candidates:
+        c_lot = c.get("lot") or lot
         if not (min_dte <= c["dte"] <= max_dte):
             rejected["outside_expiry_window"] += 1
             continue
@@ -118,7 +120,7 @@ def select_contract(
         row = settle(
             entry_ask=c["ask"],
             exit_bid=c["bid"],
-            lot=lot,
+            lot=c_lot,
             slippage=slippage,
         )
         # The limit bounds the maximum loss, not the ticket cost. A long option
@@ -128,9 +130,9 @@ def select_contract(
             rejected["max_loss_over_limit"] += 1
             continue
 
-        target_premium = row["entry_fill"] + target_inr / lot
+        target_premium = row["entry_fill"] + target_inr / c_lot
         net_at_target = (
-            (target_premium - row["entry_fill"]) * lot - row["charges"]["total"]
+            (target_premium - row["entry_fill"]) * c_lot - row["charges"]["total"]
         )
         if net_at_target < min_net_inr:
             rejected["target_under_net_floor"] += 1
@@ -140,7 +142,7 @@ def select_contract(
         stop_row = settle(
             entry_ask=c["ask"],
             exit_bid=stop_premium,
-            lot=lot,
+            lot=c_lot,
             slippage=stop_slippage,
         )
         scored.append(
@@ -152,7 +154,7 @@ def select_contract(
                 "right": c["right"],
                 "volume": c["volume"],
                 "entry_fill": row["entry_fill"],
-                "lot": lot,
+                "lot": c_lot,
                 "cost_inr": row["cost_inr"],
                 "stop_premium": stop_premium,
                 "stop_loss_inr": stop_row["net_pnl_inr"] * -1,

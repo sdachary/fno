@@ -15,7 +15,7 @@ export const FLUX = {
 export const SUGGESTION = {
   stopPct: 0.03,
   targetInr: 200.0,
-  lotFallback: 75,
+  lotFallback: 65,
 };
 
 export const CHART = { lookback: 3, window: 40, zoneLife: 12 };

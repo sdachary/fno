@@ -176,10 +176,11 @@ def compute_features_for_symbol(
             "volume": float(row["volume"]),
         })
 
-    index_changes = [bars[i]["close"] - bars[i - 1]["close"] for i in range(1, len(bars))]
+    # Breadth is a cross-index reading. Bar-to-bar moves of one symbol are not
+    # breadth, so this lane reports it as unknown.
     computed = features.compute(
         bars=bars,
-        index_changes=index_changes,
+        index_changes=None,
         option_rows=None,
         day=df.index[-1].date() if hasattr(df.index[-1], "date") else df.index[-1],
         expiry=None,
@@ -261,6 +262,18 @@ def select_equity_trade(
         return None
 
     qty = min(int(risk_inr / risk_per_share), int(capital / current_price))
+    if qty < 1:
+        return None
+
+    # The risk budget bounds the loss including charges, so shrink until it fits.
+    while qty >= 1:
+        at_stop = ledger.equity_round_trip_charges(
+            entry_fill=current_price, exit_fill=stop_price, quantity=qty,
+            rates=market_config["charges"], side="long",
+        )
+        if qty * risk_per_share + at_stop["total"] <= risk_inr:
+            break
+        qty -= 1
     if qty < 1:
         return None
     position_value = qty * current_price
